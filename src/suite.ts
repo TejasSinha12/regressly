@@ -22,9 +22,14 @@ export interface Suite {
   model?: string;
   system?: string;
   prompt: string;
-  /** Sampling temperature. Defaults to 0 so runs are as repeatable as the model allows. */
+  /**
+   * Sampling temperature for OpenAI-compatible models (default 0, for repeatable runs). Current Claude models don't
+   * accept a temperature, so it's not sent to them.
+   */
   temperature: number;
   maxTokens: number;
+  /** Claude effort level: low, medium, high, xhigh or max. Leave unset to use the model's default. */
+  effort?: Effort;
   /** Checks applied to every case, on top of the case's own. */
   expect: Check[];
   cases: Case[];
@@ -35,6 +40,9 @@ export interface Case {
   vars: Record<string, string>;
   expect: Check[];
 }
+
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
 
 export class SuiteError extends Error {}
 
@@ -76,8 +84,10 @@ export function parseSuite(text: string, file: string): Suite {
   if (!Array.isArray(s.cases) || s.cases.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case`);
   const temperature = s.temperature === undefined ? 0 : Number(s.temperature);
   if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) throw new SuiteError(`${file}: "temperature" must be between 0 and 2`);
-  const maxTokens = s["max-tokens"] === undefined ? 1024 : Number(s["max-tokens"]);
+  // generous by default: on thinking models, reasoning counts toward the limit, and a cut-off answer fails checks
+  const maxTokens = s["max-tokens"] === undefined ? 16000 : Number(s["max-tokens"]);
   if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new SuiteError(`${file}: "max-tokens" must be a whole number above 0`);
+  if (s.effort !== undefined && !EFFORTS.includes(s.effort as Effort)) throw new SuiteError(`${file}: "effort" must be one of ${EFFORTS.join(", ")}`);
 
   const names = new Set<string>();
   const cases = s.cases.map((c, i): Case => {
@@ -105,6 +115,7 @@ export function parseSuite(text: string, file: string): Suite {
     prompt: s.prompt,
     temperature,
     maxTokens,
+    effort: s.effort as Effort | undefined,
     expect: shared,
     cases,
   };

@@ -23,7 +23,8 @@ describe("suite files", () => {
     const s = parseSuite(good, "tests/support.yaml");
     expect(s.name).toBe("support");
     expect(s.temperature).toBe(0);
-    expect(s.maxTokens).toBe(1024);
+    expect(s.maxTokens).toBe(16000);
+    expect(s.effort).toBeUndefined();
     expect(s.cases.map((c) => c.name)).toEqual(["refund", "case 2"]);
     expect(s.cases[1].vars.extra).toBe("3");
     expect(s.expect).toHaveLength(1);
@@ -44,6 +45,7 @@ describe("suite files", () => {
       /two cases are called "x"/,
     );
     expect(() => parseSuite("prompt: [", "a.yaml")).toThrow(SuiteError);
+    expect(() => parseSuite("prompt: hi\neffort: huge\ncases:\n  - expect: [{equals: a}]", "a.yaml")).toThrow(/"effort" must be one of/);
   });
 
   it("finds suites in folders, sorted, and rejects duplicate names", async () => {
