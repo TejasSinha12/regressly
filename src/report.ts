@@ -1,0 +1,82 @@
+import type { Comparison } from "./compare.js";
+import type { RunResult } from "./run.js";
+
+const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code: string) => (text: string | number) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : String(text));
+export const green = paint("32");
+export const red = paint("31");
+export const yellow = paint("33");
+export const dim = paint("2");
+export const bold = paint("1");
+
+export function formatCost(dollars?: number): string {
+  if (dollars === undefined) return "-";
+  if (dollars === 0) return "$0";
+  return dollars < 0.01 ? `$${dollars.toFixed(4)}` : `$${dollars.toFixed(2)}`;
+}
+
+export function formatMs(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+}
+
+function shorten(text: string, max = 100): string {
+  const one = text.replace(/\s+/g, " ").trim();
+  return one.length > max ? one.slice(0, max - 1) + "…" : one;
+}
+
+function percentChange(before?: number, after?: number): string {
+  if (before === undefined || after === undefined || before === 0) return "";
+  const p = Math.round((100 * (after - before)) / before);
+  if (p === 0) return dim("(same)");
+  return p < 0 ? green(`(${p}%)`) : red(`(+${p}%)`);
+}
+
+/** The terminal summary of one run: a line per suite, then the failing cases with their reasons. */
+export function formatRun(result: RunResult, options: { verbose?: boolean } = {}): string {
+  const lines: string[] = [""];
+  const width = Math.max(...result.suites.map((s) => s.name.length), 5) + 2;
+  for (const s of result.suites) {
+    const ok = s.passed === s.total;
+    const mark = (ok ? green : red)(`${ok ? "✓" : "✗"} ${s.passed}/${s.total}`.padEnd(8));
+    lines.push(`  ${s.name.padEnd(width)} ${mark}  quality ${String(s.quality).padStart(3)}  ${dim(s.model)}`);
+    for (const c of s.cases) {
+      if (c.pass && !options.verbose) continue;
+      lines.push(`    ${c.pass ? green("✓") : red("✗")} ${c.name}`);
+      if (c.error) lines.push(red(`      ${c.error}`));
+      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${check.reason}`));
+      if (options.verbose && c.output) lines.push(dim(`      answer: ${shorten(c.output)}`));
+    }
+  }
+  lines.push("");
+  lines.push(`  Quality  ${bold(result.quality)}/100   Cases ${result.passed}/${result.total} passed`);
+  const costs = result.suites.map((s) => s.cost);
+  if (result.cost !== undefined) lines.push(`  Cost     ${formatCost(result.cost)} per run`);
+  else if (costs.some((c) => c !== undefined)) lines.push(dim("  Cost     unknown for some models"));
+  const times = result.suites.map((s) => s.ms).filter((ms) => ms > 0);
+  if (times.length) lines.push(`  Speed    ${formatMs(Math.max(...times))} median answer (slowest suite)`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** The terminal summary of a comparison: what broke, what got fixed, and how quality and cost moved. */
+export function formatComparison(c: Comparison): string {
+  const lines: string[] = [""];
+  const diff = c.qualityAfter - c.qualityBefore;
+  const arrow = diff > 0 ? green(`+${diff}`) : diff < 0 ? red(String(diff)) : dim("±0");
+  lines.push(`  Quality  ${c.qualityBefore} -> ${bold(c.qualityAfter)}  ${arrow}`);
+  if (c.costBefore !== undefined || c.costAfter !== undefined) {
+    lines.push(`  Cost     ${formatCost(c.costBefore)} -> ${formatCost(c.costAfter)}  ${percentChange(c.costBefore, c.costAfter)}`);
+  }
+  lines.push("");
+  for (const s of c.suites) {
+    const q = s.qualityBefore === undefined ? dim("new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
+    const status = s.broke.length ? red(`${s.broke.length} broke`) : s.fixed.length ? green(`${s.fixed.length} fixed`) : dim("no change");
+    lines.push(`  ${s.name}  quality ${q}  ${status}`);
+    for (const name of s.broke) lines.push(red(`    ✗ ${name} passed before, fails now`));
+    for (const name of s.fixed) lines.push(green(`    ✓ ${name} failed before, passes now`));
+    if (s.stillFailing.length) lines.push(dim(`    still failing (not a regression): ${s.stillFailing.join(", ")}`));
+  }
+  for (const name of c.removed) lines.push(dim(`  ${name}  removed`));
+  lines.push("", c.regressed ? red("Quality dropped. Failing.") : green("No regressions."), "");
+  return lines.join("\n");
+}
