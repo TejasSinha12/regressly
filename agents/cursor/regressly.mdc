@@ -1,0 +1,13 @@
+---
+description: Test LLM prompts with regressly before and after changing them
+alwaysApply: false
+---
+
+When asked to test prompts or add LLM evals, or before changing a prompt or the model an app uses:
+
+1. Find each prompt the app sends and write `regressly/<what-it-does>.yaml`: the exact prompt with `{{placeholders}}`,
+   the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
+   checks for what the code relies on (`json`, `max-words`, `icontains`, `not-contains`, `regex`).
+2. Save a baseline: `npx regressly test --out .regressly/baseline.json`.
+3. After each change: `npx regressly test --compare .regressly/baseline.json`. Exit code 1 means something that
+   passed now fails: fix or undo the change instead of editing the test.
