@@ -1,0 +1,193 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { Effort } from "./suite.js";
+
+/** What every model call returns, whichever provider ran it. */
+export interface Completion {
+  text: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Cost in US dollars, when the model's price is known. */
+  cost?: number;
+  ms: number;
+  /** The model declined to answer (Claude's "refusal" stop reason). Its checks fail, and the report says why. */
+  refused?: boolean;
+  /** The answer hit the token limit and was cut off. */
+  truncated?: boolean;
+}
+
+export interface Request {
+  system?: string;
+  prompt: string;
+  temperature: number;
+  maxTokens: number;
+  effort?: Effort;
+}
+
+export interface Provider {
+  /** "provider:model", as written in the test file, e.g. "anthropic:claude-opus-5-5". */
+  id: string;
+  complete(request: Request): Promise<Completion>;
+}
+
+export class ProviderError extends Error {}
+
+/** Claude prices in US dollars per million tokens (input, output), from Anthropic's pricing page. */
+export const CLAUDE_PRICES: Record<string, [number, number]> = {
+  "claude-fable-5-2": [8, 40],
+  "claude-opus-5-5": [4, 20],
+  "claude-opus-5": [5, 25],
+  "claude-sonnet-5-5": [2, 10],
+  "claude-sonnet-5": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
+  "claude-haiku-4-5": [1, 5],
+};
+
+export function priceOf(model: string, inputTokens?: number, outputTokens?: number): number | undefined {
+  const price = CLAUDE_PRICES[model];
+  if (!price || inputTokens === undefined || outputTokens === undefined) return undefined;
+  return (inputTokens * price[0] + outputTokens * price[1]) / 1_000_000;
+}
+
+/**
+ * Returns the prompt it was given. It needs no key and no network, so it's how regressly tests itself and how
+ * you can check a new test file's checks before spending money on a real model.
+ */
+export function echoProvider(): Provider {
+  return {
+    id: "echo",
+    async complete(request) {
+      const start = performance.now();
+      return { text: request.prompt, ms: Math.round(performance.now() - start) };
+    },
+  };
+}
+
+/** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
+export function anthropicProvider(model: string, client: Anthropic = new Anthropic()): Provider {
+  return {
+    id: `anthropic:${model}`,
+    async complete(request) {
+      const start = performance.now();
+      try {
+        // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
+        const response = await client.messages.create({
+          model,
+          max_tokens: request.maxTokens,
+          ...(request.system ? { system: request.system } : {}),
+          ...(request.effort ? { output_config: { effort: request.effort } } : {}),
+          messages: [{ role: "user", content: request.prompt }],
+        });
+        const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+        const { input_tokens: inputTokens, output_tokens: outputTokens } = response.usage;
+        return {
+          text,
+          inputTokens,
+          outputTokens,
+          cost: priceOf(model, inputTokens, outputTokens),
+          ms: Math.round(performance.now() - start),
+          refused: response.stop_reason === "refusal" || undefined,
+          truncated: response.stop_reason === "max_tokens" || undefined,
+        };
+      } catch (error) {
+        if (error instanceof Anthropic.AuthenticationError) throw new ProviderError("Claude rejected the API key. Set ANTHROPIC_API_KEY to a valid key.");
+        if (error instanceof Anthropic.NotFoundError) throw new ProviderError(`Claude has no model called "${model}". Check the model name in your test file.`);
+        if (error instanceof Anthropic.BadRequestError) throw new ProviderError(`Claude rejected the request: ${error.message}`);
+        if (error instanceof Anthropic.RateLimitError) throw new ProviderError("Claude rate limit hit, even after retries. Run with a lower --concurrency.");
+        if (error instanceof Anthropic.APIError) throw new ProviderError(`Claude API error ${error.status ?? ""}: ${error.message}`.trim());
+        throw error;
+      }
+    },
+  };
+}
+
+/**
+ * Any OpenAI-compatible chat API: OpenAI itself, Ollama, LM Studio, vLLM, OpenRouter and others.
+ * Retries rate limits and server errors twice, with a growing pause.
+ */
+export function openaiCompatibleProvider(id: string, model: string, baseUrl: string, apiKey?: string, fetchImpl: typeof fetch = fetch): Provider {
+  const url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
+  return {
+    id,
+    async complete(request) {
+      const start = performance.now();
+      const messages = [
+        ...(request.system ? [{ role: "system", content: request.system }] : []),
+        { role: "user", content: request.prompt },
+      ];
+      const body = JSON.stringify({ model, messages, temperature: request.temperature, max_tokens: request.maxTokens });
+      for (let attempt = 0; ; attempt++) {
+        let response: Response;
+        try {
+          response = await fetchImpl(url, {
+            method: "POST",
+            headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+            body,
+            signal: AbortSignal.timeout(300_000),
+          });
+        } catch (error) {
+          if (attempt < 2) {
+            await sleep(1000 * 2 ** attempt);
+            continue;
+          }
+          throw new ProviderError(`Could not reach ${url}: ${(error as Error).message}`);
+        }
+        if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+          await sleep(1000 * 2 ** attempt);
+          continue;
+        }
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 300);
+          if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
+          throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
+        }
+        const data = (await response.json()) as {
+          choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+        };
+        const choice = data.choices?.[0];
+        return {
+          text: choice?.message?.content ?? "",
+          inputTokens: data.usage?.prompt_tokens,
+          outputTokens: data.usage?.completion_tokens,
+          ms: Math.round(performance.now() - start),
+          truncated: choice?.finish_reason === "length" || undefined,
+        };
+      }
+    },
+  };
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Turn "provider:model" into a provider.
+ *   echo                         no model, returns the prompt (free, for trying out checks)
+ *   anthropic:claude-opus-5-5    Claude (ANTHROPIC_API_KEY)
+ *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
+ *   ollama:<model>               a local Ollama (OLLAMA_HOST, default http://127.0.0.1:11434)
+ */
+export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env): Provider {
+  if (spec === "echo") return echoProvider();
+  const colon = spec.indexOf(":");
+  const kind = colon > 0 ? spec.slice(0, colon) : "";
+  const model = colon > 0 ? spec.slice(colon + 1) : "";
+  if (!kind || !model) throw new ProviderError(`"${spec}" is not a model. Write it as provider:model, e.g. anthropic:claude-opus-5-5`);
+  switch (kind) {
+    case "anthropic":
+      return anthropicProvider(model);
+    case "openai": {
+      const key = env.OPENAI_API_KEY;
+      const base = env.OPENAI_BASE_URL || "https://api.openai.com/v1";
+      if (!key && !env.OPENAI_BASE_URL) throw new ProviderError("Set OPENAI_API_KEY to use openai: models.");
+      return openaiCompatibleProvider(spec, model, base, key);
+    }
+    case "ollama": {
+      const host = (env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/+$/, "");
+      return openaiCompatibleProvider(spec, model, (/^https?:\/\//.test(host) ? host : `http://${host}`) + "/v1");
+    }
+    default:
+      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ollama or echo.`);
+  }
+}

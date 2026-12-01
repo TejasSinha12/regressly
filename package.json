@@ -46,6 +46,7 @@
     "url": "https://github.com/TejasSinha12/regressly/issues"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
