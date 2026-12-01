@@ -63,12 +63,14 @@ export function echoProvider(): Provider {
 }
 
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
-export function anthropicProvider(model: string, client: Anthropic = new Anthropic()): Provider {
+export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
     id: `anthropic:${model}`,
     async complete(request) {
       const start = performance.now();
       try {
+        // created on first use, so a missing key is reported as a clear error for this model only
+        client ??= new Anthropic();
         // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
         const response = await client.messages.create({
           model,
@@ -94,7 +96,9 @@ export function anthropicProvider(model: string, client: Anthropic = new Anthrop
         if (error instanceof Anthropic.BadRequestError) throw new ProviderError(`Claude rejected the request: ${error.message}`);
         if (error instanceof Anthropic.RateLimitError) throw new ProviderError("Claude rate limit hit, even after retries. Run with a lower --concurrency.");
         if (error instanceof Anthropic.APIError) throw new ProviderError(`Claude API error ${error.status ?? ""}: ${error.message}`.trim());
-        throw error;
+        // the SDK reports missing credentials with a plain Error, before any request is sent
+        const message = (error as Error).message.replace(/\.$/, "");
+        throw new ProviderError(`Could not call Claude: ${message}. If no key is set, set ANTHROPIC_API_KEY or run \`ant auth login\`.`);
       }
     },
   };
