@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { CheckError } from "./checks.js";
+import { compare } from "./compare.js";
+import { ProviderError } from "./providers.js";
+import { bold, dim, formatComparison, formatRun, green, red } from "./report.js";
+import { run, type RunResult } from "./run.js";
+import { loadSuites, SuiteError } from "./suite.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_DIR = "regressly";
+
+const HELP = `regressly: regression tests for prompts and LLM apps
+
+Usage
+  regressly test [files or folders]     Run the test files (default: ./${DEFAULT_DIR})
+      --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5
+      --compare <run.json>       compare with an earlier run; fail only if something got worse
+      --out <file>               also save the results as JSON (always saved to .regressly/last.json)
+      --concurrency <n>          model calls at once (default 4)
+      --json                     print JSON instead of the summary
+      --verbose                  show passing cases and each answer
+  regressly compare <before.json> <after.json>
+                                        Show what changed between two saved runs
+  regressly init                        Create ${DEFAULT_DIR}/example.yaml to start from
+
+Models
+  anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
+  ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
+
+Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
+
+Examples
+  regressly init && regressly test
+  regressly test --out .regressly/baseline.json
+  regressly test --compare .regressly/baseline.json
+  regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
+`;
+
+const EXAMPLE = `# A regressly test file. Each case fills the {{placeholders}} in the prompt, calls the model,
+# and checks the answer. Change "model" to a real one, e.g. anthropic:claude-opus-5-5,
+# openai:<model> or ollama:<model>. "echo" just returns the prompt, so this file runs for free.
+model: echo
+
+system: You are the support assistant for Acme. Answer in under 60 words.
+prompt: "Customer question: {{question}}"
+
+# checks every case must pass
+expect:
+  - max-words: 60
+  - not-contains: As an AI
+
+cases:
+  - name: refund policy
+    vars:
+      question: Can I get a refund within 30 days?
+    expect:
+      - icontains: 30 days
+
+  - name: opening hours
+    vars:
+      question: When are you open?
+    expect:
+      - regex: /open|hours/i
+`;
+
+class UsageError extends Error {}
+
+async function exists(path: string) {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function save(result: RunResult, out?: string) {
+  const text = JSON.stringify(result, null, 2) + "\n";
+  await mkdir(".regressly", { recursive: true });
+  await writeFile(join(".regressly", "last.json"), text);
+  if (out) {
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, text);
+  }
+}
+
+async function load(file: string): Promise<RunResult> {
+  let data: RunResult;
+  try {
+    data = JSON.parse(await readFile(file, "utf8"));
+  } catch {
+    throw new UsageError(`Could not read ${file}. Save a run with: regressly test --out ${file}`);
+  }
+  if (data?.version !== 1 || !Array.isArray(data.suites)) throw new UsageError(`${file} is not a regressly run.`);
+  return data;
+}
+
+async function test(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      model: { type: "string" },
+      compare: { type: "string" },
+      out: { type: "string" },
+      concurrency: { type: "string" },
+      json: { type: "boolean" },
+      verbose: { type: "boolean" },
+    },
+  });
+  const concurrency = values.concurrency === undefined ? 4 : Number(values.concurrency);
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
+  let paths = positionals;
+  if (!paths.length) {
+    if (!(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
+    paths = [DEFAULT_DIR];
+  }
+  const baseline = values.compare ? await load(values.compare) : undefined;
+  const suites = await loadSuites(paths);
+  const cases = suites.reduce((n, s) => n + s.cases.length, 0);
+  const quiet = values.json || !process.stderr.isTTY;
+  if (!values.json) console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}...`));
+  let done = 0;
+  const result = await run(suites, {
+    model: values.model,
+    concurrency,
+    onCase: () => {
+      done++;
+      if (!quiet) process.stderr.write(`\r${dim(`${done}/${cases}`)}`);
+    },
+  });
+  if (!quiet) process.stderr.write("\r\x1b[K");
+  await save(result, values.out);
+
+  if (result.total > 0 && result.suites.every((s) => s.cases.every((c) => c.error))) {
+    const first = result.suites[0].cases[0].error;
+    throw new ProviderError(`Every model call failed. First error: ${first}`);
+  }
+
+  const comparison = baseline ? compare(baseline, result) : undefined;
+  if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
+  else {
+    console.log(formatRun(result, { verbose: values.verbose }));
+    if (comparison) console.log(bold("Compared with " + values.compare) + formatComparison(comparison));
+    else if (result.passed === result.total) console.log(green("All cases passed.\n"));
+    else console.log(red(`${result.total - result.passed} case${result.total - result.passed === 1 ? "" : "s"} failed.\n`));
+  }
+  // with a baseline, only getting worse fails the build; known failures don't block unrelated changes
+  if (comparison ? comparison.regressed : result.passed < result.total) process.exitCode = 1;
+}
+
+async function compareCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" } } });
+  if (positionals.length !== 2) throw new UsageError("Give two saved runs: regressly compare before.json after.json");
+  const result = compare(await load(positionals[0]), await load(positionals[1]));
+  if (values.json) console.log(JSON.stringify(result, null, 2));
+  else console.log(formatComparison(result));
+  if (result.regressed) process.exitCode = 1;
+}
+
+async function init() {
+  const file = join(DEFAULT_DIR, "example.yaml");
+  if (await exists(file)) throw new UsageError(`${file} already exists.`);
+  await mkdir(DEFAULT_DIR, { recursive: true });
+  await writeFile(file, EXAMPLE);
+  console.log(`Created ${file}. Run it with: regressly test`);
+}
+
+async function main() {
+  const [command, ...rest] = process.argv.slice(2);
+  if (!command || command === "help" || command === "--help" || command === "-h") return console.log(HELP);
+  if (command === "--version" || command === "-v") {
+    const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+    return console.log(pkg.version);
+  }
+  if (command === "test") return test(rest);
+  if (command === "compare") return compareCommand(rest);
+  if (command === "init") return init();
+  throw new UsageError(`Unknown command "${command}". Run regressly help to see the commands.`);
+}
+
+main().catch((error: unknown) => {
+  const known = error instanceof UsageError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
+  console.error(known ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
+  process.exitCode = 2;
+});

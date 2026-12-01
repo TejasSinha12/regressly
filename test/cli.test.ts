@@ -1,0 +1,58 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const exec = promisify(execFile);
+const CLI = resolve("dist/cli.js");
+let dir: string;
+
+/** Run the built CLI in a scratch folder, with no API keys, and return its output and exit code. */
+async function cli(...args: string[]) {
+  try {
+    const { stdout, stderr } = await exec("node", [CLI, ...args], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, HOME: dir, NO_COLOR: "1" },
+    });
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    const e = error as { code: number; stdout: string; stderr: string };
+    return { code: e.code, stdout: e.stdout, stderr: e.stderr };
+  }
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "regressly-cli-"));
+});
+
+describe("cli (built)", () => {
+  it("init, test, then catches a regression against the saved baseline", async () => {
+    expect((await cli("init")).stdout).toContain("Created regressly/example.yaml");
+    const first = await cli("test", "--out", ".regressly/base.json");
+    expect(first.code).toBe(0);
+    expect(first.stdout).toContain("All cases passed.");
+    expect(JSON.parse(await readFile(join(dir, ".regressly/last.json"), "utf8")).passed).toBe(2);
+
+    // a prompt change that drops the refund wording: the case that passed now fails
+    const file = join(dir, "regressly/example.yaml");
+    await writeFile(file, (await readFile(file, "utf8")).replace("Can I get a refund within 30 days?", "Can I get my money back?"));
+    const second = await cli("test", "--compare", ".regressly/base.json");
+    expect(second.code).toBe(1);
+    expect(second.stdout).toContain("refund policy passed before, fails now");
+
+    const json = await cli("compare", ".regressly/base.json", ".regressly/last.json", "--json");
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
+  });
+
+  it("explains setup problems with exit code 2", async () => {
+    expect((await cli("test", "--model", "nope")).stderr).toContain("provider:model");
+    const noKey = await cli("test", "--model", "anthropic:claude-haiku-5-5");
+    expect(noKey.code).toBe(2);
+    expect(noKey.stderr).toContain("ANTHROPIC_API_KEY");
+    expect((await cli("test", "missing-folder")).stderr).toContain("missing-folder does not exist");
+    expect((await cli("frobnicate")).code).toBe(2);
+  });
+});
