@@ -1,0 +1,56 @@
+{
+  "name": "regressly",
+  "version": "0.1.0",
+  "description": "Regression tests for prompts and LLM apps. Your coding agent writes the tests; regressly catches quality drops, cost jumps and broken outputs before they ship.",
+  "type": "module",
+  "bin": {
+    "regressly": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "agents",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "dev": "tsc -p tsconfig.json --watch",
+    "prepublishOnly": "npm run build && npm test",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "llm",
+    "evals",
+    "prompt-testing",
+    "regression-testing",
+    "ai-agents",
+    "claude-code",
+    "cursor",
+    "codex",
+    "agent-skills",
+    "ci"
+  ],
+  "author": "Tejas Sinha",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TejasSinha12/regressly.git"
+  },
+  "homepage": "https://github.com/TejasSinha12/regressly#readme",
+  "bugs": {
+    "url": "https://github.com/TejasSinha12/regressly/issues"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
