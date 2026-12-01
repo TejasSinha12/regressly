@@ -1,0 +1,145 @@
+import { readdir, readFile, stat } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
+import { parse } from "yaml";
+import { parseCheck, type Check } from "./checks.js";
+
+/**
+ * One test file. A suite is a prompt plus the cases it must keep passing, e.g.
+ *
+ *   model: anthropic:claude-haiku-5-5
+ *   system: You are a support agent for Acme.
+ *   prompt: "Customer: {{question}}"
+ *   cases:
+ *     - name: refund policy
+ *       vars: { question: Can I get a refund? }
+ *       expect:
+ *         - contains: 30 days
+ *         - max-words: 120
+ */
+export interface Suite {
+  name: string;
+  file: string;
+  model?: string;
+  system?: string;
+  prompt: string;
+  /** Sampling temperature. Defaults to 0 so runs are as repeatable as the model allows. */
+  temperature: number;
+  maxTokens: number;
+  /** Checks applied to every case, on top of the case's own. */
+  expect: Check[];
+  cases: Case[];
+}
+
+export interface Case {
+  name: string;
+  vars: Record<string, string>;
+  expect: Check[];
+}
+
+export class SuiteError extends Error {}
+
+const EXTENSIONS = new Set([".yaml", ".yml"]);
+
+/** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
+export function render(template: string, vars: Record<string, string>, where: string): string {
+  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key: string) => {
+    if (!(key in vars)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
+    return vars[key];
+  });
+}
+
+function checksOf(value: unknown, where: string): Check[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new SuiteError(`${where}: "expect" must be a list of checks`);
+  return value.map((entry, i) => parseCheck(entry, `${where}, check ${i + 1}`));
+}
+
+function varsOf(value: unknown, where: string): Record<string, string> {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) throw new SuiteError(`${where}: "vars" must be a map of name: value`);
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+  );
+}
+
+/** Parse and validate one suite. Errors name the file and the case, in words a person can act on. */
+export function parseSuite(text: string, file: string): Suite {
+  let raw: unknown;
+  try {
+    raw = parse(text);
+  } catch (error) {
+    throw new SuiteError(`${file} is not valid YAML: ${(error as Error).message.split("\n")[0]}`);
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
+  const s = raw as Record<string, unknown>;
+  if (typeof s.prompt !== "string" || !s.prompt.trim()) throw new SuiteError(`${file}: "prompt" is missing`);
+  if (!Array.isArray(s.cases) || s.cases.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case`);
+  const temperature = s.temperature === undefined ? 0 : Number(s.temperature);
+  if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) throw new SuiteError(`${file}: "temperature" must be between 0 and 2`);
+  const maxTokens = s["max-tokens"] === undefined ? 1024 : Number(s["max-tokens"]);
+  if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new SuiteError(`${file}: "max-tokens" must be a whole number above 0`);
+
+  const names = new Set<string>();
+  const cases = s.cases.map((c, i): Case => {
+    if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
+    const entry = c as Record<string, unknown>;
+    const name = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : `case ${i + 1}`;
+    if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
+    names.add(name);
+    const where = `${file}, case "${name}"`;
+    const vars = varsOf(entry.vars, where);
+    render(s.prompt as string, vars, where);
+    if (typeof s.system === "string") render(s.system, vars, where);
+    return { name, vars, expect: checksOf(entry.expect, where) };
+  });
+
+  const shared = checksOf(s.expect, file);
+  for (const c of cases) {
+    if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
+  }
+  return {
+    name: typeof s.name === "string" && s.name.trim() ? s.name.trim() : basename(file, extname(file)),
+    file,
+    model: typeof s.model === "string" ? s.model : undefined,
+    system: typeof s.system === "string" ? s.system : undefined,
+    prompt: s.prompt,
+    temperature,
+    maxTokens,
+    expect: shared,
+    cases,
+  };
+}
+
+/** Find suites: each path may be a .yaml file or a folder searched recursively. Sorted, so runs are stable. */
+export async function findSuiteFiles(paths: string[]): Promise<string[]> {
+  const out: string[] = [];
+  async function walk(path: string) {
+    const info = await stat(path).catch(() => null);
+    if (!info) throw new SuiteError(`${path} does not exist`);
+    if (info.isFile()) {
+      out.push(path);
+      return;
+    }
+    for (const entry of await readdir(path, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) await walk(child);
+      else if (EXTENSIONS.has(extname(entry.name))) out.push(child);
+    }
+  }
+  for (const p of paths) await walk(p);
+  return [...new Set(out)].sort();
+}
+
+export async function loadSuites(paths: string[]): Promise<Suite[]> {
+  const files = await findSuiteFiles(paths);
+  if (!files.length) throw new SuiteError(`No test files found in ${paths.join(", ")}. Test files end in .yaml`);
+  const suites = await Promise.all(files.map(async (f) => parseSuite(await readFile(f, "utf8"), f)));
+  const seen = new Map<string, string>();
+  for (const s of suites) {
+    const other = seen.get(s.name);
+    if (other) throw new SuiteError(`${s.file} and ${other} are both called "${s.name}". Give one a different "name".`);
+    seen.set(s.name, s.file);
+  }
+  return suites;
+}

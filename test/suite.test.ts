@@ -1,0 +1,60 @@
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadSuites, parseSuite, render, SuiteError } from "../src/suite.js";
+
+const good = `
+model: echo
+system: You answer for {{company}}.
+prompt: "Q: {{question}}"
+expect:
+  - max-words: 100
+cases:
+  - name: refund
+    vars: { company: Acme, question: Refund? }
+    expect:
+      - contains: refund
+  - vars: { company: Acme, question: Hours?, extra: 3 }
+`;
+
+describe("suite files", () => {
+  it("parses a suite with shared checks, defaults and unnamed cases", () => {
+    const s = parseSuite(good, "tests/support.yaml");
+    expect(s.name).toBe("support");
+    expect(s.temperature).toBe(0);
+    expect(s.maxTokens).toBe(1024);
+    expect(s.cases.map((c) => c.name)).toEqual(["refund", "case 2"]);
+    expect(s.cases[1].vars.extra).toBe("3");
+    expect(s.expect).toHaveLength(1);
+  });
+
+  it("fills placeholders and refuses unknown ones", () => {
+    expect(render("Hi {{ name }}", { name: "Tejas" }, "t")).toBe("Hi Tejas");
+    expect(() => parseSuite("prompt: Hi {{nme}}\ncases:\n  - vars: { name: x }\n    expect: [{ contains: x }]", "a.yaml")).toThrow(
+      /uses \{\{nme\}\} but the case has no var called "nme"/,
+    );
+  });
+
+  it("explains what is wrong", () => {
+    expect(() => parseSuite("cases: []", "a.yaml")).toThrow(/"prompt" is missing/);
+    expect(() => parseSuite("prompt: hi\ncases: []", "a.yaml")).toThrow(/at least one case/);
+    expect(() => parseSuite("prompt: hi\ncases:\n  - name: x", "a.yaml")).toThrow(/nothing to check/);
+    expect(() => parseSuite("prompt: hi\ncases:\n  - { name: x, expect: [{equals: a}] }\n  - { name: x, expect: [{equals: a}] }", "a.yaml")).toThrow(
+      /two cases are called "x"/,
+    );
+    expect(() => parseSuite("prompt: [", "a.yaml")).toThrow(SuiteError);
+  });
+
+  it("finds suites in folders, sorted, and rejects duplicate names", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-"));
+    await mkdir(join(dir, "nested"));
+    await writeFile(join(dir, "b.yaml"), good);
+    await writeFile(join(dir, "nested", "a.yml"), good.replace("system", "name: other\nsystem"));
+    await writeFile(join(dir, "notes.txt"), "ignored");
+    const suites = await loadSuites([dir]);
+    expect(suites.map((s) => s.name)).toEqual(["b", "other"]);
+    await writeFile(join(dir, "nested", "b.yaml"), good);
+    await expect(loadSuites([dir])).rejects.toThrow(/both called "b"/);
+  });
+});
