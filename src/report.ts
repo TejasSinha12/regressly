@@ -84,3 +84,57 @@ export function formatComparison(c: Comparison): string {
   lines.push("", c.regressed ? red("Quality dropped. Failing.") : green("No regressions."), "");
   return lines.join("\n");
 }
+
+function cell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The same results as Markdown, for a pull request comment or a GitHub Actions job summary. No colors, short
+ * enough to read in a PR, with the details of failing cases folded away.
+ */
+export function formatMarkdown(result: RunResult, comparison?: Comparison, label?: string): string {
+  const lines: string[] = [];
+  const headline = comparison
+    ? comparison.regressed
+      ? "❌ **regressly: quality dropped**"
+      : "✅ **regressly: no regressions**"
+    : result.passed === result.total
+      ? "✅ **regressly: all cases passed**"
+      : `❌ **regressly: ${result.total - result.passed} of ${result.total} cases failed**`;
+  lines.push(headline, "");
+  const q = comparison ? `${comparison.qualityBefore} → **${comparison.qualityAfter}**` : `**${result.quality}**`;
+  const cost = comparison && (comparison.costBefore !== undefined || comparison.costAfter !== undefined)
+    ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
+    : formatCost(result.cost);
+  const costPart = cost === "-" || cost === "- → -" ? "" : ` · Cost ${cost} per run`;
+  lines.push(`Quality ${q}/100 · Cases ${result.passed}/${result.total} passed${costPart}${label ? ` · compared with \`${label}\`` : ""}`, "");
+
+  const changes = new Map(comparison?.suites.map((s) => [s.name, s]));
+  lines.push("| Test file | Cases | Quality | Model | Change |", "|---|---|---|---|---|");
+  for (const s of result.suites) {
+    const c = changes.get(s.name);
+    const quality = c?.qualityBefore !== undefined && c.qualityBefore !== s.quality ? `${c.qualityBefore} → ${s.quality}` : String(s.quality);
+    const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `${c.broke.length} broke` : c.fixed.length ? `${c.fixed.length} fixed` : "no change";
+    lines.push(`| ${cell(s.name)} | ${s.passed}/${s.total} | ${quality} | \`${cell(s.model)}\` | ${change} |`);
+  }
+  for (const name of comparison?.removed ?? []) lines.push(`| ${cell(name)} | | | | removed |`);
+
+  const broke = comparison?.suites.flatMap((s) => s.broke.map((name) => `${s.name}: ${name}`)) ?? [];
+  if (broke.length) lines.push("", "**Passed before, fail now:**", ...broke.map((b) => `- ${cell(b)}`));
+  const fixed = comparison?.suites.flatMap((s) => s.fixed.map((name) => `${s.name}: ${name}`)) ?? [];
+  if (fixed.length) lines.push("", "**Fixed:**", ...fixed.map((f) => `- ${cell(f)}`));
+
+  const failing = result.suites.flatMap((s) => s.cases.filter((c) => !c.pass).map((c) => ({ suite: s.name, c })));
+  if (failing.length) {
+    lines.push("", `<details><summary>${failing.length} failing case${failing.length === 1 ? "" : "s"}</summary>`, "");
+    for (const { suite, c } of failing) {
+      const runs = c.runs && c.runs > 1 ? ` (passed ${c.passes} of ${c.runs} runs)` : "";
+      lines.push(`- **${cell(suite)}: ${cell(c.name)}**${runs}`);
+      if (c.error) lines.push(`  - ${cell(c.error)}`);
+      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(`  - ${cell(check.reason ?? check.check)}`);
+    }
+    lines.push("", "</details>");
+  }
+  return lines.join("\n") + "\n";
+}

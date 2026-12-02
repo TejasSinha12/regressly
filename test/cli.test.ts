@@ -39,9 +39,10 @@ describe("cli (built)", () => {
     // a prompt change that drops the refund wording: the case that passed now fails
     const file = join(dir, "regressly/example.yaml");
     await writeFile(file, (await readFile(file, "utf8")).replace("Can I get a refund within 30 days?", "Can I get my money back?"));
-    const second = await cli("test", "--compare", ".regressly/base.json");
+    const second = await cli("test", "--compare", ".regressly/base.json", "--markdown", "out/summary.md");
     expect(second.code).toBe(1);
     expect(second.stdout).toContain("refund policy passed before, fails now");
+    expect(await readFile(join(dir, "out/summary.md"), "utf8")).toContain("**Passed before, fail now:**\n- example: refund policy");
 
     const json = await cli("compare", ".regressly/base.json", ".regressly/last.json", "--json");
     expect(json.code).toBe(1);

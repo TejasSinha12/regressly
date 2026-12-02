@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { compare } from "../src/compare.js";
+import { formatMarkdown } from "../src/report.js";
+import type { CaseResult, RunResult } from "../src/run.js";
+
+const kase = (name: string, pass: boolean, reason?: string): CaseResult => ({
+  name,
+  pass,
+  output: "",
+  ms: 10,
+  checks: [{ check: "contains", pass, ...(reason ? { reason } : {}) }],
+});
+
+const runOf = (cases: CaseResult[], cost?: number): RunResult => {
+  const passed = cases.filter((c) => c.pass).length;
+  const quality = Math.round((100 * passed) / cases.length);
+  return {
+    version: 1,
+    ranAt: "2026-12-02T00:00:00Z",
+    quality,
+    passed,
+    total: cases.length,
+    cost,
+    suites: [{ name: "support|bot", file: "s.yaml", model: "anthropic:claude-haiku-5-5", quality, passed, total: cases.length, cost, ms: 10, cases }],
+  };
+};
+
+describe("markdown report", () => {
+  it("summarises a plain run, with failing cases folded away", () => {
+    const md = formatMarkdown(runOf([kase("refund", true), kase("hours", false, 'answer does not contain "9am"')], 0.004));
+    expect(md).toContain("❌ **regressly: 1 of 2 cases failed**");
+    expect(md).toContain("Cost $0.0040 per run");
+    // a | in a name would break the table
+    expect(md).toContain("| support\\|bot | 1/2 | 50 | `anthropic:claude-haiku-5-5` |  |");
+    expect(md).toContain("<details><summary>1 failing case</summary>");
+    expect(md).toContain('  - answer does not contain "9am"');
+  });
+
+  it("shows what broke and what got fixed against a baseline", () => {
+    const before = runOf([kase("refund", true), kase("hours", false, "x")], 0.01);
+    const after = runOf([kase("refund", false, "answer does not contain \"30 days\""), kase("hours", true)], 0.005);
+    const md = formatMarkdown(after, compare(before, after), "main (abc1234)");
+    expect(md).toContain("❌ **regressly: quality dropped**");
+    expect(md).toContain("Quality 50 → **50**/100");
+    expect(md).toContain("Cost $0.01 → $0.0050 per run · compared with `main (abc1234)`");
+    expect(md).toContain("| 1 broke |");
+    expect(md).toContain("**Passed before, fail now:**\n- support\\|bot: refund");
+    expect(md).toContain("**Fixed:**\n- support\\|bot: hours");
+  });
+
+  it("says so plainly when nothing got worse", () => {
+    const r = runOf([kase("refund", true)]);
+    const md = formatMarkdown(r, compare(r, r), "base.json");
+    expect(md.startsWith("✅ **regressly: no regressions**")).toBe(true);
+    expect(md).toContain("| no change |");
+    expect(md).not.toContain("<details>");
+    // no price known: say nothing rather than "Cost -"
+    expect(md).not.toContain("Cost");
+  });
+});
