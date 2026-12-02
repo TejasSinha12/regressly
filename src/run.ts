@@ -18,6 +18,11 @@ export interface CaseResult {
   truncated?: boolean;
   /** The answer came from the cache: no model call, no cost this time. */
   cached?: boolean;
+  /** With --repeat: how many times the case ran, and how many of those passed. */
+  runs?: number;
+  passes?: number;
+  /** Passed some runs and failed others: the answer is not reliable. */
+  flaky?: boolean;
 }
 
 export interface SuiteResult {
@@ -52,6 +57,8 @@ export interface RunOptions {
   model?: string;
   /** How many model calls run at once (default 4). */
   concurrency?: number;
+  /** Run every case this many times (default 1). A case passes only if every run passes. */
+  repeat?: number;
   /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
   cache?: AnswerCache;
   /** For tests: build providers some other way. */
@@ -85,9 +92,9 @@ async function pool<T, R>(items: T[], limit: number, task: (item: T) => Promise<
   return results;
 }
 
-async function complete(provider: Provider, request: Request, cache?: AnswerCache): Promise<Completion & { cached?: boolean }> {
+async function complete(provider: Provider, request: Request, round: number, cache?: AnswerCache): Promise<Completion & { cached?: boolean }> {
   if (!cache || provider.id === "echo") return provider.complete(request);
-  const key = cacheKey(provider.id, request);
+  const key = cacheKey(provider.id, request, round);
   const saved = await cache.get(key);
   if (saved) return { ...saved, cached: true };
   const answer = await provider.complete(request);
@@ -95,7 +102,7 @@ async function complete(provider: Provider, request: Request, cache?: AnswerCach
   return answer;
 }
 
-async function runCase(suite: Suite, provider: Provider, index: number, cache?: AnswerCache): Promise<CaseResult> {
+async function runCase(suite: Suite, provider: Provider, index: number, round: number, cache?: AnswerCache): Promise<CaseResult> {
   const c = suite.cases[index];
   const where = `${suite.file}, case "${c.name}"`;
   const request: Request = {
@@ -107,7 +114,7 @@ async function runCase(suite: Suite, provider: Provider, index: number, cache?: 
   };
   const checks = [...suite.expect, ...c.expect];
   try {
-    const answer = await complete(provider, request, cache);
+    const answer = await complete(provider, request, round, cache);
     const results = checks.map((check) => runCheck(check, answer.text));
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
@@ -137,27 +144,57 @@ async function runCase(suite: Suite, provider: Provider, index: number, cache?: 
   }
 }
 
+/**
+ * Fold the runs of one case into a single result. It shows the first failing run (or the first run when all
+ * passed), and adds up tokens and cost, since every run was a real call.
+ */
+export function mergeRuns(runs: CaseResult[]): CaseResult {
+  if (runs.length === 1) return runs[0];
+  const passes = runs.filter((r) => r.pass).length;
+  const shown = runs.find((r) => !r.pass) ?? runs[0];
+  const total = (key: "inputTokens" | "outputTokens" | "cost") => sum(runs.map((r) => r[key]));
+  return {
+    ...shown,
+    pass: passes === runs.length,
+    ms: median(runs.filter((r) => !r.error).map((r) => r.ms)),
+    inputTokens: total("inputTokens"),
+    outputTokens: total("outputTokens"),
+    cost: total("cost"),
+    cached: runs.every((r) => r.cached) || undefined,
+    runs: runs.length,
+    passes,
+    flaky: (passes > 0 && passes < runs.length) || undefined,
+  };
+}
+
 /** Run every case of every suite against its model and score the answers. */
 export async function run(suites: Suite[], options: RunOptions = {}): Promise<RunResult> {
   const makeProvider = options.providerFor ?? ((spec: string) => providerFor(spec));
   const providers = new Map<string, Provider>();
-  const jobs: { suite: Suite; provider: Provider; index: number }[] = [];
+  const repeat = Math.max(1, options.repeat ?? 1);
+  const jobs: { suite: Suite; provider: Provider; index: number; round: number }[] = [];
   for (const suite of suites) {
     const spec = options.model ?? suite.model;
     if (!spec) throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5) or pass --model.`);
     if (!providers.has(spec)) providers.set(spec, makeProvider(spec));
-    suite.cases.forEach((_, index) => jobs.push({ suite, provider: providers.get(spec)!, index }));
+    for (let round = 0; round < repeat; round++) {
+      suite.cases.forEach((_, index) => jobs.push({ suite, provider: providers.get(spec)!, index, round }));
+    }
   }
 
-  const results = await pool(jobs, Math.max(1, options.concurrency ?? 4), async (job) => {
-    const result = await runCase(job.suite, job.provider, job.index, options.cache);
+  const rounds = await pool(jobs, Math.max(1, options.concurrency ?? 4), async (job) => {
+    const result = await runCase(job.suite, job.provider, job.index, job.round, options.cache);
     options.onCase?.(job.suite, result);
     return result;
   });
 
+  const results: CaseResult[] = [];
   const suiteResults = suites.map((suite): SuiteResult => {
-    const cases = results.filter((_, i) => jobs[i].suite === suite);
-    const checks = cases.flatMap((c) => c.checks);
+    const mine = rounds.filter((_, i) => jobs[i].suite === suite);
+    const cases = suite.cases.map((_, index) => mergeRuns(mine.filter((_, i) => i % suite.cases.length === index)));
+    results.push(...cases);
+    // quality counts the checks of every run, so a case that passes 2 runs of 3 scores between pass and fail
+    const checks = mine.flatMap((c) => c.checks);
     return {
       name: suite.name,
       file: suite.file,
@@ -171,7 +208,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
     };
   });
 
-  const allChecks = results.flatMap((c) => c.checks);
+  const allChecks = rounds.flatMap((c) => c.checks);
   const cached = results.filter((c) => c.cached).length;
   return {
     version: 1,

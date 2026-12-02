@@ -23,6 +23,7 @@ Usage
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
+      --repeat <n>               run every case n times; it passes only if every run passes
       --json                     print JSON instead of the summary
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
@@ -40,6 +41,7 @@ Examples
   regressly test --out .regressly/baseline.json
   regressly test --compare .regressly/baseline.json
   regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
+  regressly test --repeat 5 --no-cache        find answers that pass only sometimes
 `;
 
 const EXAMPLE = `# A regressly test file. Each case fills the {{placeholders}} in the prompt, calls the model,
@@ -116,10 +118,13 @@ async function test(args: string[]) {
       json: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-cache": { type: "boolean" },
+      repeat: { type: "string" },
     },
   });
   const concurrency = values.concurrency === undefined ? 4 : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
+  const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new UsageError("--repeat takes a number from 1 to 20");
   let paths = positionals;
   if (!paths.length) {
     if (!(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
@@ -128,16 +133,18 @@ async function test(args: string[]) {
   const baseline = values.compare ? await load(values.compare) : undefined;
   const suites = await loadSuites(paths);
   const cases = suites.reduce((n, s) => n + s.cases.length, 0);
+  const calls = cases * repeat;
   const quiet = values.json || !process.stderr.isTTY;
   if (!values.json) console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}...`));
   let done = 0;
   const result = await run(suites, {
     model: values.model,
     concurrency,
+    repeat,
     cache: values["no-cache"] ? undefined : fileCache(),
     onCase: () => {
       done++;
-      if (!quiet) process.stderr.write(`\r${dim(`${done}/${cases}`)}`);
+      if (!quiet) process.stderr.write(`\r${dim(`${done}/${calls}`)}`);
     },
   });
   if (!quiet) process.stderr.write("\r\x1b[K");

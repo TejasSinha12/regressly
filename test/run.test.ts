@@ -77,6 +77,32 @@ describe("run", () => {
     expect((await run([noModel], { model: "echo" })).passed).toBe(1);
   });
 
+  it("--repeat runs each case n times and flags cases that pass only sometimes", async () => {
+    const counts = new Map<string, number>();
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        const n = (counts.get(r.prompt) ?? 0) + 1;
+        counts.set(r.prompt, n);
+        // "short" drops the 30 days on its second run only
+        const text = r.prompt === "refund within 30 days" && n === 2 ? "refund soon" : r.prompt;
+        return { text, ms: n * 10, cost: 0.01 };
+      },
+    });
+    const result = await run([suite], { providerFor: fake, repeat: 3, concurrency: 1 });
+    const [short, long, missing] = result.suites[0].cases;
+    expect(counts.get("refund within 30 days")).toBe(3);
+    expect(short).toMatchObject({ pass: false, runs: 3, passes: 2, flaky: true, output: "refund soon", ms: 20 });
+    expect(long).toMatchObject({ pass: false, runs: 3, passes: 0 });
+    expect(long.flaky).toBeUndefined();
+    expect(missing.passes).toBe(0);
+    expect(result.total).toBe(3);
+    // every run is paid for
+    expect(result.cost).toBeCloseTo(0.09);
+    // short: 5 of 6 checks over its runs, long 0 of 3, missing 3 of 6 -> 8 of 15
+    expect(result.quality).toBe(53);
+  });
+
   it("median", () => {
     expect(median([])).toBe(0);
     expect(median([5, 1, 3])).toBe(3);

@@ -41,7 +41,8 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
     lines.push(`  ${s.name.padEnd(width)} ${mark}  quality ${String(s.quality).padStart(3)}  ${dim(s.model)}`);
     for (const c of s.cases) {
       if (c.pass && !options.verbose) continue;
-      lines.push(`    ${c.pass ? green("✓") : red("✗")} ${c.name}`);
+      const runs = c.runs && c.runs > 1 ? dim(`  passed ${c.passes} of ${c.runs} runs${c.flaky ? " (flaky)" : ""}`) : "";
+      lines.push(`    ${c.pass ? green("✓") : red("✗")} ${c.name}${runs}`);
       if (c.error) lines.push(red(`      ${c.error}`));
       for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${check.reason}`));
       if (options.verbose && c.output) lines.push(dim(`      answer: ${shorten(c.output)}`));
@@ -49,6 +50,8 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
   }
   lines.push("");
   lines.push(`  Quality  ${bold(result.quality)}/100   Cases ${result.passed}/${result.total} passed`);
+  const flaky = result.suites.flatMap((s) => s.cases.filter((c) => c.flaky));
+  if (flaky.length) lines.push(yellow(`  Flaky    ${flaky.length} case${flaky.length === 1 ? "" : "s"} passed some runs and failed others: ${flaky.map((c) => c.name).join(", ")}`));
   const costs = result.suites.map((s) => s.cost);
   if (result.cost !== undefined) lines.push(`  Cost     ${formatCost(result.cost)} per run`);
   else if (costs.some((c) => c !== undefined)) lines.push(dim("  Cost     unknown for some models"));
