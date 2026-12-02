@@ -1,0 +1,39 @@
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { describe, expect, it } from "vitest";
+import { resolveRef, suitesAtRef } from "../src/git.js";
+
+const exec = promisify(execFile);
+const suite = (word: string) => `model: echo\nprompt: "${word} {{q}}"\ncases:\n  - vars: { q: x }\n    expect: [{ contains: x }]\n`;
+
+describe("reading test files at a git commit", () => {
+  it("reads the committed version, relative to the folder regressly runs in", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, "app/regressly/.hidden"), { recursive: true });
+    await writeFile(join(repo, "app/regressly/bot.yaml"), suite("old"));
+    await writeFile(join(repo, "app/regressly/notes.md"), "not a test");
+    await writeFile(join(repo, "app/regressly/.hidden/skip.yaml"), suite("hidden"));
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    await writeFile(join(repo, "app/regressly/bot.yaml"), suite("new"));
+
+    const app = join(repo, "app");
+    expect(await resolveRef("main", app)).toMatch(/^[0-9a-f]{7,}$/);
+    expect(await resolveRef("nope", app)).toBeUndefined();
+    expect(await resolveRef("--output=x", app)).toBeUndefined();
+
+    const suites = await suitesAtRef("main", ["regressly"], app);
+    expect(suites.map((s) => s.file)).toEqual(["regressly/bot.yaml"]);
+    expect(suites[0].prompt).toBe("old {{q}}");
+    expect(await suitesAtRef("main", ["missing"], app)).toEqual([]);
+  });
+
+  it("is not a commit outside a git repo", async () => {
+    expect(await resolveRef("main", await mkdtemp(join(tmpdir(), "regressly-nogit-")))).toBeUndefined();
+  });
+});

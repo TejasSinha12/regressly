@@ -8,8 +8,9 @@ import { CheckError } from "./checks.js";
 import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatRun, green, red } from "./report.js";
-import { run, type RunResult } from "./run.js";
-import { loadSuites, SuiteError } from "./suite.js";
+import { resolveRef, suitesAtRef } from "./git.js";
+import { run, type RunOptions, type RunResult } from "./run.js";
+import { loadSuites, SuiteError, type Suite } from "./suite.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -19,7 +20,8 @@ const HELP = `regressly: regression tests for prompts and LLM apps
 Usage
   regressly test [files or folders]     Run the test files (default: ./${DEFAULT_DIR})
       --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5
-      --compare <run.json>       compare with an earlier run; fail only if something got worse
+      --compare <run.json|ref>   compare with an earlier run, or with the same tests at a git commit or
+                                 branch (e.g. main); fail only if something got worse
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
@@ -41,6 +43,7 @@ Examples
   regressly init && regressly test
   regressly test --out .regressly/baseline.json
   regressly test --compare .regressly/baseline.json
+  regressly test --compare main               did this branch make any answer worse?
   regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
   regressly test --repeat 5 --no-cache        find answers that pass only sometimes
 `;
@@ -132,14 +135,28 @@ async function test(args: string[]) {
     if (!(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
     paths = [DEFAULT_DIR];
   }
-  const baseline = values.compare ? await load(values.compare) : undefined;
+  // --compare takes a saved run, or a git commit/branch whose test files are run as the baseline
+  let baseline: RunResult | undefined;
+  let baseSuites: Suite[] | undefined;
+  let label = values.compare;
+  if (values.compare && !(await exists(values.compare))) {
+    const commit = await resolveRef(values.compare);
+    if (!commit) throw new UsageError(`${values.compare} is not a saved run or a git commit. Save a run with: regressly test --out ${values.compare}`);
+    baseSuites = await suitesAtRef(values.compare, paths);
+    if (!baseSuites.length) throw new UsageError(`No test files in ${paths.join(", ")} at ${values.compare}. Commit them there first, or compare with a saved run.`);
+    label = `${values.compare} (${commit})`;
+  } else if (values.compare) baseline = await load(values.compare);
   const suites = await loadSuites(paths);
-  const cases = suites.reduce((n, s) => n + s.cases.length, 0);
-  const calls = cases * repeat;
+  const count = (list: Suite[]) => list.reduce((n, s) => n + s.cases.length, 0);
+  const cases = count(suites);
+  const calls = (cases + (baseSuites ? count(baseSuites) : 0)) * repeat;
   const quiet = values.json || !process.stderr.isTTY;
-  if (!values.json) console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}...`));
+  if (!values.json) {
+    const extra = baseSuites ? `, and the same tests at ${label}` : "";
+    console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}${extra}...`));
+  }
   let done = 0;
-  const result = await run(suites, {
+  const options: RunOptions = {
     model: values.model,
     concurrency,
     repeat,
@@ -149,7 +166,10 @@ async function test(args: string[]) {
       done++;
       if (!quiet) process.stderr.write(`\r${dim(`${done}/${calls}`)}`);
     },
-  });
+  };
+  // unchanged cases come from the cache, so the baseline is usually free after the first time
+  if (baseSuites) baseline = await run(baseSuites, options);
+  const result = await run(suites, options);
   if (!quiet) process.stderr.write("\r\x1b[K");
   await save(result, values.out);
 
@@ -162,7 +182,7 @@ async function test(args: string[]) {
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {
     console.log(formatRun(result, { verbose: values.verbose }));
-    if (comparison) console.log(bold("Compared with " + values.compare) + formatComparison(comparison));
+    if (comparison) console.log(bold("Compared with " + label) + formatComparison(comparison));
     else if (result.passed === result.total) console.log(green("All cases passed.\n"));
     else console.log(red(`${result.total - result.passed} case${result.total - result.passed === 1 ? "" : "s"} failed.\n`));
   }

@@ -48,6 +48,31 @@ describe("cli (built)", () => {
     expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
   });
 
+  it("--compare <git ref> runs the same tests at that commit as the baseline", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-git-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await exec("node", [CLI, "init"], { cwd: repo });
+    await git("add", "-A");
+    await git("commit", "-qm", "tests");
+
+    const file = join(repo, "regressly/example.yaml");
+    await writeFile(file, (await readFile(file, "utf8")).replace("Can I get a refund within 30 days?", "Can I get my money back?"));
+    const run = async (...args: string[]) =>
+      exec("node", [CLI, ...args], { cwd: repo, env: { PATH: process.env.PATH, HOME: repo, NO_COLOR: "1" } }).then(
+        (r) => ({ code: 0, ...r }),
+        (e) => e as { code: number; stdout: string; stderr: string },
+      );
+    const worse = await run("test", "--compare", "main");
+    expect(worse.code).toBe(1);
+    expect(worse.stdout).toMatch(/Compared with main \([0-9a-f]+\)/);
+    expect(worse.stdout).toContain("refund policy passed before, fails now");
+
+    const unknown = await run("test", "--compare", "no-such-branch");
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain("not a saved run or a git commit");
+  });
+
   it("explains setup problems with exit code 2", async () => {
     expect((await cli("test", "--model", "nope")).stderr).toContain("provider:model");
     const noKey = await cli("test", "--model", "anthropic:claude-haiku-5-5");

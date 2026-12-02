@@ -1,0 +1,49 @@
+import { execFile } from "node:child_process";
+import { extname } from "node:path";
+import { promisify } from "node:util";
+import { parseSuite, SuiteError, type Suite } from "./suite.js";
+
+const exec = promisify(execFile);
+
+async function git(args: string[], cwd?: string): Promise<string> {
+  const { stdout } = await exec("git", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  return stdout;
+}
+
+/** The short commit id `ref` points to, or undefined when it is not a commit in this repo (or git is missing). */
+export async function resolveRef(ref: string, cwd?: string): Promise<string | undefined> {
+  // refuse anything that git could read as an option
+  if (!ref || ref.startsWith("-")) return undefined;
+  try {
+    return (await git(["rev-parse", "--verify", "--quiet", "--short", `${ref}^{commit}`], cwd)).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read the test files as they were at another commit, e.g. main, without touching the working tree. Paths are
+ * relative to `cwd`, like the ones given to `regressly test`. A path that didn't exist yet at `ref` is skipped.
+ */
+export async function suitesAtRef(ref: string, paths: string[], cwd?: string): Promise<Suite[]> {
+  const files = new Set<string>();
+  for (const path of paths) {
+    const listed = await git(["ls-tree", "-r", "--name-only", ref, "--", path], cwd);
+    for (const file of listed.split("\n")) {
+      if (!file || !/\.ya?ml$/.test(extname(file))) continue;
+      if (file.split("/").some((part) => part.startsWith(".") || part === "node_modules")) continue;
+      files.add(file);
+    }
+  }
+  const suites: Suite[] = [];
+  for (const file of [...files].sort()) {
+    const text = await git(["show", `${ref}:./${file}`], cwd);
+    try {
+      suites.push(parseSuite(text, file));
+    } catch (error) {
+      if (error instanceof SuiteError) throw new SuiteError(`At ${ref}: ${error.message}`);
+      throw error;
+    }
+  }
+  return suites;
+}
