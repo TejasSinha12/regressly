@@ -1,0 +1,79 @@
+import { mkdtemp, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { cacheKey, fileCache, memoryCache } from "../src/cache.js";
+import { ProviderError, type Provider } from "../src/providers.js";
+import { run } from "../src/run.js";
+import { parseSuite } from "../src/suite.js";
+
+const request = { system: "Be brief.", prompt: "Hi", temperature: 0, maxTokens: 100 };
+
+describe("cache keys", () => {
+  it("change when anything sent to the model changes", () => {
+    const base = cacheKey("anthropic:claude-opus-5-5", request);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request })).toBe(base);
+    expect(cacheKey("anthropic:claude-haiku-5-5", request)).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, prompt: "Hi!" })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, system: undefined })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, effort: "low" })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, maxTokens: 50 })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", request, 1)).not.toBe(base);
+  });
+});
+
+describe("file cache", () => {
+  it("saves and reads answers, and treats a broken file as a miss", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-cache-"));
+    const cache = fileCache(dir);
+    const key = cacheKey("x", request);
+    expect(await cache.get(key)).toBeUndefined();
+    await cache.set(key, { text: "Hello", ms: 120, cost: 0.002 });
+    expect(await fileCache(dir).get(key)).toEqual({ text: "Hello", ms: 120, cost: 0.002 });
+
+    const broken = cacheKey("y", request);
+    await mkdir(join(dir, broken.slice(0, 2)), { recursive: true });
+    await writeFile(join(dir, broken.slice(0, 2), `${broken}.json`), "{not json");
+    expect(await cache.get(broken)).toBeUndefined();
+  });
+});
+
+describe("run with a cache", () => {
+  const suite = parseSuite("model: anthropic:claude-haiku-5-5\nprompt: '{{q}}'\ncases:\n  - vars: { q: a }\n    expect: [{ contains: a }]\n  - vars: { q: b }\n    expect: [{ contains: b }]\n", "s.yaml");
+
+  it("calls the model once per unchanged case and keeps the original cost", async () => {
+    let calls = 0;
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        calls++;
+        return { text: r.prompt, ms: 5, cost: 0.01 };
+      },
+    });
+    const cache = memoryCache();
+    const first = await run([suite], { providerFor: fake, cache });
+    expect(calls).toBe(2);
+    expect(first.cached).toBeUndefined();
+    const second = await run([suite], { providerFor: fake, cache });
+    expect(calls).toBe(2);
+    expect(second.cached).toBe(2);
+    expect(second.suites[0].cases.every((c) => c.cached && c.pass)).toBe(true);
+    // the run still reports what it costs without the cache, so comparisons stay fair
+    expect(second.cost).toBeCloseTo(0.02);
+  });
+
+  it("does not cache failed calls or the echo model", async () => {
+    const cache = memoryCache();
+    await run([suite], { model: "echo", cache });
+    expect(cache.size()).toBe(0);
+    const failing = (spec: string): Provider => ({
+      id: spec,
+      async complete() {
+        throw new ProviderError("Claude API error 529: overloaded");
+      },
+    });
+    const result = await run([suite], { providerFor: failing, cache });
+    expect(result.suites[0].cases[0].error).toContain("overloaded");
+    expect(cache.size()).toBe(0);
+  });
+});

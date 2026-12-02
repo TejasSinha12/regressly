@@ -3,6 +3,7 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
 import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
@@ -20,6 +21,7 @@ Usage
       --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5
       --compare <run.json>       compare with an earlier run; fail only if something got worse
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
+      --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
       --json                     print JSON instead of the summary
       --verbose                  show passing cases and each answer
@@ -76,9 +78,14 @@ async function exists(path: string) {
   );
 }
 
+/** Keep the answer cache and the last run out of git; a saved baseline in the same folder is still committed. */
+const GITIGNORE = "# written by regressly: commit your baseline, not the cache\ncache/\nlast.json\n";
+
 async function save(result: RunResult, out?: string) {
   const text = JSON.stringify(result, null, 2) + "\n";
   await mkdir(".regressly", { recursive: true });
+  const ignore = join(".regressly", ".gitignore");
+  if (!(await exists(ignore))) await writeFile(ignore, GITIGNORE);
   await writeFile(join(".regressly", "last.json"), text);
   if (out) {
     await mkdir(dirname(out), { recursive: true });
@@ -108,6 +115,7 @@ async function test(args: string[]) {
       concurrency: { type: "string" },
       json: { type: "boolean" },
       verbose: { type: "boolean" },
+      "no-cache": { type: "boolean" },
     },
   });
   const concurrency = values.concurrency === undefined ? 4 : Number(values.concurrency);
@@ -126,6 +134,7 @@ async function test(args: string[]) {
   const result = await run(suites, {
     model: values.model,
     concurrency,
+    cache: values["no-cache"] ? undefined : fileCache(),
     onCase: () => {
       done++;
       if (!quiet) process.stderr.write(`\r${dim(`${done}/${cases}`)}`);

@@ -1,5 +1,6 @@
+import { cacheKey, type AnswerCache } from "./cache.js";
 import { runCheck, type CheckResult } from "./checks.js";
-import { providerFor, ProviderError, type Provider } from "./providers.js";
+import { providerFor, ProviderError, type Completion, type Provider, type Request } from "./providers.js";
 import { render, type Suite } from "./suite.js";
 
 export interface CaseResult {
@@ -15,6 +16,8 @@ export interface CaseResult {
   error?: string;
   refused?: boolean;
   truncated?: boolean;
+  /** The answer came from the cache: no model call, no cost this time. */
+  cached?: boolean;
 }
 
 export interface SuiteResult {
@@ -39,6 +42,8 @@ export interface RunResult {
   passed: number;
   total: number;
   cost?: number;
+  /** How many answers came from the cache instead of the model. */
+  cached?: number;
   suites: SuiteResult[];
 }
 
@@ -47,6 +52,8 @@ export interface RunOptions {
   model?: string;
   /** How many model calls run at once (default 4). */
   concurrency?: number;
+  /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
+  cache?: AnswerCache;
   /** For tests: build providers some other way. */
   providerFor?: (spec: string) => Provider;
   onCase?: (suite: Suite, result: CaseResult) => void;
@@ -78,10 +85,20 @@ async function pool<T, R>(items: T[], limit: number, task: (item: T) => Promise<
   return results;
 }
 
-async function runCase(suite: Suite, provider: Provider, index: number): Promise<CaseResult> {
+async function complete(provider: Provider, request: Request, cache?: AnswerCache): Promise<Completion & { cached?: boolean }> {
+  if (!cache || provider.id === "echo") return provider.complete(request);
+  const key = cacheKey(provider.id, request);
+  const saved = await cache.get(key);
+  if (saved) return { ...saved, cached: true };
+  const answer = await provider.complete(request);
+  await cache.set(key, answer);
+  return answer;
+}
+
+async function runCase(suite: Suite, provider: Provider, index: number, cache?: AnswerCache): Promise<CaseResult> {
   const c = suite.cases[index];
   const where = `${suite.file}, case "${c.name}"`;
-  const request = {
+  const request: Request = {
     system: suite.system === undefined ? undefined : render(suite.system, c.vars, where),
     prompt: render(suite.prompt, c.vars, where),
     temperature: suite.temperature,
@@ -90,7 +107,7 @@ async function runCase(suite: Suite, provider: Provider, index: number): Promise
   };
   const checks = [...suite.expect, ...c.expect];
   try {
-    const answer = await provider.complete(request);
+    const answer = await complete(provider, request, cache);
     const results = checks.map((check) => runCheck(check, answer.text));
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
@@ -105,6 +122,7 @@ async function runCase(suite: Suite, provider: Provider, index: number): Promise
       cost: answer.cost,
       refused: answer.refused,
       truncated: answer.truncated,
+      cached: answer.cached,
     };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
@@ -132,7 +150,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   }
 
   const results = await pool(jobs, Math.max(1, options.concurrency ?? 4), async (job) => {
-    const result = await runCase(job.suite, job.provider, job.index);
+    const result = await runCase(job.suite, job.provider, job.index, options.cache);
     options.onCase?.(job.suite, result);
     return result;
   });
@@ -154,6 +172,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   });
 
   const allChecks = results.flatMap((c) => c.checks);
+  const cached = results.filter((c) => c.cached).length;
   return {
     version: 1,
     ranAt: new Date().toISOString(),
@@ -161,6 +180,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
     passed: results.filter((c) => c.pass).length,
     total: results.length,
     cost: sum(suiteResults.map((s) => s.cost)),
+    ...(cached ? { cached } : {}),
     suites: suiteResults,
   };
 }

@@ -1,0 +1,56 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Completion, Request } from "./providers.js";
+
+/**
+ * Saved answers, so an unchanged case (same model, same prompt, same settings) never pays for a second call.
+ * Change anything that reaches the model and the key changes, so the case runs for real again.
+ */
+export interface AnswerCache {
+  get(key: string): Promise<Completion | undefined>;
+  set(key: string, answer: Completion): Promise<void>;
+}
+
+/** The key for one model call. `round` keeps the answers of `--repeat` runs apart. */
+export function cacheKey(model: string, request: Request, round = 0): string {
+  const parts = [model, request.system ?? null, request.prompt, request.temperature, request.maxTokens, request.effort ?? null, round];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+/** One small JSON file per answer under `dir` (default .regressly/cache). Unreadable files count as a miss. */
+export function fileCache(dir = join(".regressly", "cache")): AnswerCache {
+  const path = (key: string) => join(dir, key.slice(0, 2), `${key}.json`);
+  return {
+    async get(key) {
+      try {
+        const data = JSON.parse(await readFile(path(key), "utf8")) as Completion;
+        return typeof data?.text === "string" ? data : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    async set(key, answer) {
+      const file = path(key);
+      await mkdir(join(dir, key.slice(0, 2)), { recursive: true });
+      // write then rename, so a run stopped halfway never leaves a broken answer behind
+      const temp = `${file}.${process.pid}.tmp`;
+      await writeFile(temp, JSON.stringify(answer));
+      await rename(temp, file);
+    },
+  };
+}
+
+/** For tests: a cache that lives in memory. */
+export function memoryCache(): AnswerCache & { size(): number } {
+  const store = new Map<string, Completion>();
+  return {
+    async get(key) {
+      return store.get(key);
+    },
+    async set(key, answer) {
+      store.set(key, answer);
+    },
+    size: () => store.size,
+  };
+}

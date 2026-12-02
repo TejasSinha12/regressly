@@ -34,6 +34,7 @@ describe("cli (built)", () => {
     expect(first.code).toBe(0);
     expect(first.stdout).toContain("All cases passed.");
     expect(JSON.parse(await readFile(join(dir, ".regressly/last.json"), "utf8")).passed).toBe(2);
+    expect(await readFile(join(dir, ".regressly/.gitignore"), "utf8")).toContain("cache/");
 
     // a prompt change that drops the refund wording: the case that passed now fails
     const file = join(dir, "regressly/example.yaml");
