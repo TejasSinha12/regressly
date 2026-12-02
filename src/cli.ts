@@ -23,6 +23,7 @@ Usage
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
+      --judge-model <p:model>    model that grades "judge" checks (default: each file's judge-model, then its model)
       --repeat <n>               run every case n times; it passes only if every run passes
       --json                     print JSON instead of the summary
       --verbose                  show passing cases and each answer
@@ -119,6 +120,7 @@ async function test(args: string[]) {
       verbose: { type: "boolean" },
       "no-cache": { type: "boolean" },
       repeat: { type: "string" },
+      "judge-model": { type: "string" },
     },
   });
   const concurrency = values.concurrency === undefined ? 4 : Number(values.concurrency);
@@ -141,6 +143,7 @@ async function test(args: string[]) {
     model: values.model,
     concurrency,
     repeat,
+    judgeModel: values["judge-model"],
     cache: values["no-cache"] ? undefined : fileCache(),
     onCase: () => {
       done++;

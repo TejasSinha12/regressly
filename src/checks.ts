@@ -9,7 +9,9 @@ export type Check =
   | { type: "regex"; value: string; flags: string }
   | { type: "max-words"; value: number }
   | { type: "min-words"; value: number }
-  | { type: "json"; keys: string[] };
+  | { type: "json"; keys: string[] }
+  /** Graded by a model against a rule in plain words; see judge.ts. */
+  | { type: "judge"; rule: string };
 
 export interface CheckResult {
   check: string;
@@ -20,7 +22,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -64,6 +66,9 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (value === true) return { type, keys: [] };
       if (Array.isArray(value) && value.every((k) => typeof k === "string")) return { type, keys: value };
       throw new CheckError(`${where}: "json" takes true, or a list of keys the object must have`);
+    case "judge":
+      if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
+      return { type, rule: value.trim() };
     default:
       throw new CheckError(`${where}: unknown check "${type}". Checks: ${TYPES.join(", ")}`);
   }
@@ -84,6 +89,8 @@ export function describe(check: Check): string {
       return `${check.type} ${check.value}`;
     case "json":
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
+    case "judge":
+      return `judge "${shorten(check.rule, 50)}"`;
   }
 }
 
@@ -140,5 +147,8 @@ export function runCheck(check: Check, output: string): CheckResult {
       }
       return { check: name, pass: true };
     }
+    case "judge":
+      // judged in run.ts, which has the model; this is only reached without one
+      return fail("a judge check needs a model to grade it");
   }
 }

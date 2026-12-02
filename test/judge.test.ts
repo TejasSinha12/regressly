@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { parseCheck } from "../src/checks.js";
+import { judgeRequest, parseVerdict } from "../src/judge.js";
+import { ProviderError, type Provider, type Request } from "../src/providers.js";
+import { run } from "../src/run.js";
+import { parseSuite } from "../src/suite.js";
+
+describe("judge verdicts", () => {
+  it("reads PASS or FAIL at the start, in the shapes models write it", () => {
+    expect(parseVerdict("PASS\nThe answer is polite.")).toEqual({ pass: true, why: "The answer is polite." });
+    expect(parseVerdict("FAIL - it promises a 90 day refund")).toEqual({ pass: false, why: "it promises a 90 day refund" });
+    expect(parseVerdict("**FAIL**: rude tone")).toEqual({ pass: false, why: "rude tone" });
+    expect(parseVerdict("Verdict: pass. Fine.")).toEqual({ pass: true, why: "Fine." });
+    expect(parseVerdict("  ## PASS")).toEqual({ pass: true, why: "" });
+    expect(parseVerdict("I think it passes")).toBeUndefined();
+    expect(parseVerdict("PASSABLE")).toBeUndefined();
+  });
+
+  it("parses the check and needs a rule", () => {
+    expect(parseCheck({ judge: " answers politely " }, "x")).toEqual({ type: "judge", rule: "answers politely" });
+    expect(() => parseCheck({ judge: "" }, "x")).toThrow(/needs a rule/);
+  });
+
+  it("gives the judge the rule, the question and the answer", () => {
+    const r = judgeRequest("is polite", "Where is my order?", "Go away.");
+    expect(r.prompt).toContain("<rule>\nis polite\n</rule>");
+    expect(r.prompt).toContain("<answer>\nGo away.\n</answer>");
+    expect(r.system).toMatch(/PASS or FAIL/);
+  });
+});
+
+describe("judge checks in a run", () => {
+  const suite = parseSuite(
+    `
+model: anthropic:claude-opus-5-5
+judge-model: anthropic:claude-haiku-5-5
+prompt: "{{q}}"
+cases:
+  - name: polite
+    vars: { q: be nice }
+    expect: [{ judge: is polite }, { contains: nice }]
+  - name: rude
+    vars: { q: go away }
+    expect: [{ judge: is polite }]
+`,
+    "bot.yaml",
+  );
+
+  function fakes(seen: { id: string; request: Request }[]) {
+    return (spec: string): Provider => ({
+      id: spec,
+      async complete(request) {
+        seen.push({ id: spec, request });
+        if (request.system?.includes("PASS or FAIL")) {
+          const polite = request.prompt.includes("<answer>\nbe nice");
+          return { text: polite ? "PASS\nKind." : "FAIL\nIt tells the user to go away.", ms: 1, cost: 0.001 };
+        }
+        return { text: request.prompt, ms: 1, cost: 0.01 };
+      },
+    });
+  }
+
+  it("grades with the judge model, adds its cost, and explains a failure", async () => {
+    const seen: { id: string; request: Request }[] = [];
+    const result = await run([suite], { providerFor: fakes(seen) });
+    const [polite, rude] = result.suites[0].cases;
+    expect(polite.pass).toBe(true);
+    expect(rude.pass).toBe(false);
+    expect(rude.checks[0].reason).toBe("judge: It tells the user to go away.");
+    expect(seen.filter((s) => s.id === "anthropic:claude-haiku-5-5")).toHaveLength(2);
+    expect(polite.cost).toBeCloseTo(0.011);
+  });
+
+  it("keeps the same judge when --model changes, unless --judge-model says otherwise", async () => {
+    const seen: { id: string; request: Request }[] = [];
+    await run([suite], { providerFor: fakes(seen), model: "openai:other" });
+    expect(seen.filter((s) => s.request.system?.includes("PASS or FAIL")).map((s) => s.id)).toEqual(["anthropic:claude-haiku-5-5", "anthropic:claude-haiku-5-5"]);
+    seen.length = 0;
+    await run([suite], { providerFor: fakes(seen), judgeModel: "ollama:judge" });
+    expect(seen.some((s) => s.id === "ollama:judge")).toBe(true);
+  });
+
+  it("fails the check with a clear reason when the judge is echo or can't be reached", async () => {
+    const echoJudge = await run([suite], { model: "echo", judgeModel: "echo" });
+    expect(echoJudge.suites[0].cases[0].checks[0].reason).toMatch(/echo model can't judge/);
+
+    const down = (spec: string): Provider => ({
+      id: spec,
+      async complete(request) {
+        if (request.system?.includes("PASS or FAIL")) throw new ProviderError("Claude API error 529: overloaded");
+        return { text: request.prompt, ms: 1 };
+      },
+    });
+    const result = await run([suite], { providerFor: down });
+    expect(result.suites[0].cases[0].checks[0].reason).toBe("the judge could not be called: Claude API error 529: overloaded");
+    expect(result.suites[0].cases[0].error).toBeUndefined();
+  });
+
+  it("does not judge a refused answer", async () => {
+    let judged = 0;
+    const refuses = (spec: string): Provider => ({
+      id: spec,
+      async complete(request) {
+        if (request.system?.includes("PASS or FAIL")) judged++;
+        return { text: "", ms: 1, refused: true };
+      },
+    });
+    const result = await run([suite], { providerFor: refuses });
+    expect(judged).toBe(0);
+    expect(result.suites[0].cases[1].checks[1].reason).toBe("not judged: the model refused");
+  });
+});

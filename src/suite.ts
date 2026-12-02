@@ -28,6 +28,8 @@ export interface Suite {
    */
   temperature: number;
   maxTokens: number;
+  /** The model that grades `judge` checks. Default: the suite's own model. */
+  judgeModel?: string;
   /** Claude effort level: low, medium, high, xhigh or max. Leave unset to use the model's default. */
   effort?: Effort;
   /** Checks applied to every case, on top of the case's own. */
@@ -112,6 +114,7 @@ export function parseSuite(text: string, file: string): Suite {
     file,
     model: typeof s.model === "string" ? s.model : undefined,
     system: typeof s.system === "string" ? s.system : undefined,
+    judgeModel: typeof s["judge-model"] === "string" ? s["judge-model"] : undefined,
     prompt: s.prompt,
     temperature,
     maxTokens,

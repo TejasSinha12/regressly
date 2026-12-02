@@ -1,0 +1,43 @@
+import type { CheckResult } from "./checks.js";
+import type { Completion, Request } from "./providers.js";
+
+/**
+ * The `judge` check: a model grades the answer against a rule written in plain words, for things exact checks
+ * can't see ("answers politely", "doesn't invent a refund policy"). It is slower and costs money, so use exact
+ * checks where they work and a judge only for the rest.
+ */
+
+export const JUDGE_SYSTEM = `You check one answer from an AI assistant against one rule.
+Judge only the rule, not the answer's general quality. Be strict: if the rule is not clearly met, it fails.
+Reply with PASS or FAIL on the first line, then one short sentence that says why.`;
+
+export function judgeRequest(rule: string, prompt: string, answer: string): Request {
+  return {
+    system: JUDGE_SYSTEM,
+    prompt: `<rule>\n${rule}\n</rule>\n\n<question>\n${prompt}\n</question>\n\n<answer>\n${answer}\n</answer>\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
+    temperature: 0,
+    // room for thinking models to reason before the verdict
+    maxTokens: 8000,
+    effort: "low",
+  };
+}
+
+/** Read the verdict: PASS or FAIL at the start of the reply (markdown bold and "Verdict:" are fine). */
+export function parseVerdict(text: string): { pass: boolean; why: string } | undefined {
+  const match = /^[\s*#_>`]*(?:verdict\s*:\s*)?[*_]*(PASS|FAIL)\b[*_]*[\s.:\-–—]*([\s\S]*)$/i.exec(text.trim());
+  if (!match) return undefined;
+  const why = match[2].replace(/\s+/g, " ").trim();
+  return { pass: match[1].toUpperCase() === "PASS", why };
+}
+
+/** Turn the judge model's reply into a check result. */
+export function judgeResult(name: string, reply: Completion): CheckResult {
+  if (reply.refused) return { check: name, pass: false, reason: "the judge model refused to grade" };
+  const verdict = parseVerdict(reply.text);
+  if (!verdict) {
+    const start = reply.text.replace(/\s+/g, " ").trim().slice(0, 60);
+    return { check: name, pass: false, reason: `the judge gave no PASS or FAIL (it said "${start}")` };
+  }
+  if (verdict.pass) return { check: name, pass: true };
+  return { check: name, pass: false, reason: `judge: ${verdict.why || "the rule is not met"}` };
+}

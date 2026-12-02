@@ -1,5 +1,6 @@
 import { cacheKey, type AnswerCache } from "./cache.js";
-import { runCheck, type CheckResult } from "./checks.js";
+import { describe, runCheck, type Check, type CheckResult } from "./checks.js";
+import { judgeRequest, judgeResult } from "./judge.js";
 import { providerFor, ProviderError, type Completion, type Provider, type Request } from "./providers.js";
 import { render, type Suite } from "./suite.js";
 
@@ -57,6 +58,8 @@ export interface RunOptions {
   model?: string;
   /** How many model calls run at once (default 4). */
   concurrency?: number;
+  /** Grades `judge` checks, over each suite's judge-model. Default: the suite's own model, not --model, so scores stay comparable when you try another model. */
+  judgeModel?: string;
   /** Run every case this many times (default 1). A case passes only if every run passes. */
   repeat?: number;
   /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
@@ -102,7 +105,33 @@ async function complete(provider: Provider, request: Request, round: number, cac
   return answer;
 }
 
-async function runCase(suite: Suite, provider: Provider, index: number, round: number, cache?: AnswerCache): Promise<CaseResult> {
+interface Job {
+  suite: Suite;
+  provider: Provider;
+  judge?: Provider;
+  index: number;
+  round: number;
+}
+
+async function grade(check: Check, prompt: string, answer: Completion, job: Job, cache?: AnswerCache): Promise<{ result: CheckResult; cost?: number }> {
+  if (check.type !== "judge") return { result: runCheck(check, answer.text) };
+  const name = describe(check);
+  // no point paying a judge to grade an answer that never came
+  if (answer.refused) return { result: { check: name, pass: false, reason: "not judged: the model refused" } };
+  if (!job.judge || job.judge.id === "echo") {
+    return { result: { check: name, pass: false, reason: 'the echo model can\'t judge. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
+  }
+  try {
+    const reply = await complete(job.judge, judgeRequest(check.rule, prompt, answer.text), job.round, cache);
+    return { result: judgeResult(name, reply), cost: reply.cost };
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    return { result: { check: name, pass: false, reason: `the judge could not be called: ${error.message}` } };
+  }
+}
+
+async function runCase(job: Job, cache?: AnswerCache): Promise<CaseResult> {
+  const { suite, provider, index } = job;
   const c = suite.cases[index];
   const where = `${suite.file}, case "${c.name}"`;
   const request: Request = {
@@ -114,8 +143,11 @@ async function runCase(suite: Suite, provider: Provider, index: number, round: n
   };
   const checks = [...suite.expect, ...c.expect];
   try {
-    const answer = await complete(provider, request, round, cache);
-    const results = checks.map((check) => runCheck(check, answer.text));
+    const answer = await complete(provider, request, job.round, cache);
+    const graded = await Promise.all(checks.map((check) => grade(check, request.prompt, answer, job, cache)));
+    const results = graded.map((g) => g.result);
+    // the judge's calls are part of what the case costs
+    const judgeCost = graded.reduce<number | undefined>((total, g) => (g.cost === undefined ? total : (total ?? 0) + g.cost), undefined);
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
     return {
@@ -126,7 +158,7 @@ async function runCase(suite: Suite, provider: Provider, index: number, round: n
       ms: answer.ms,
       inputTokens: answer.inputTokens,
       outputTokens: answer.outputTokens,
-      cost: answer.cost,
+      cost: answer.cost === undefined && judgeCost === undefined ? undefined : (answer.cost ?? 0) + (judgeCost ?? 0),
       refused: answer.refused,
       truncated: answer.truncated,
       cached: answer.cached,
@@ -136,7 +168,7 @@ async function runCase(suite: Suite, provider: Provider, index: number, round: n
     return {
       name: c.name,
       pass: false,
-      checks: checks.map((check) => ({ check: runCheck(check, "").check, pass: false, reason: "not run" })),
+      checks: checks.map((check) => ({ check: describe(check), pass: false, reason: "not run" })),
       output: "",
       ms: 0,
       error: error.message,
@@ -172,18 +204,24 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   const makeProvider = options.providerFor ?? ((spec: string) => providerFor(spec));
   const providers = new Map<string, Provider>();
   const repeat = Math.max(1, options.repeat ?? 1);
-  const jobs: { suite: Suite; provider: Provider; index: number; round: number }[] = [];
+  const jobs: Job[] = [];
+  const get = (spec: string) => {
+    if (!providers.has(spec)) providers.set(spec, makeProvider(spec));
+    return providers.get(spec)!;
+  };
   for (const suite of suites) {
     const spec = options.model ?? suite.model;
     if (!spec) throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5) or pass --model.`);
-    if (!providers.has(spec)) providers.set(spec, makeProvider(spec));
+    const provider = get(spec);
+    const usesJudge = [...suite.expect, ...suite.cases.flatMap((c) => c.expect)].some((c) => c.type === "judge");
+    const judge = usesJudge ? get(options.judgeModel ?? suite.judgeModel ?? suite.model ?? spec) : undefined;
     for (let round = 0; round < repeat; round++) {
-      suite.cases.forEach((_, index) => jobs.push({ suite, provider: providers.get(spec)!, index, round }));
+      suite.cases.forEach((_, index) => jobs.push({ suite, provider, judge, index, round }));
     }
   }
 
   const rounds = await pool(jobs, Math.max(1, options.concurrency ?? 4), async (job) => {
-    const result = await runCase(job.suite, job.provider, job.index, job.round, options.cache);
+    const result = await runCase(job, options.cache);
     options.onCase?.(job.suite, result);
     return result;
   });
