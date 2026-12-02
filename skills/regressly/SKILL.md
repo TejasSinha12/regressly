@@ -33,7 +33,13 @@ cases:
 ```
 
 Checks: `contains`, `icontains`, `not-contains`, `equals`, `regex` (`/pattern/flags`), `max-words`, `min-words`,
-`json` (`true`, or a list of keys the object must have).
+`json` (`true`, or a list of keys the object must have), and `judge`.
+
+`judge: <rule in plain words>` asks a model to grade the answer, for what exact checks can't see: tone, staying on
+topic, not inventing facts. Each judge check is an extra paid call, so use exact checks wherever they work, and write
+the rule as one clear yes/no question about the answer ("does not promise a refund longer than 30 days"). Set
+`judge-model:` in the file (a cheap model like `anthropic:claude-haiku-5-5` is usually enough). The judge stays the
+same when `--model` changes, so scores stay comparable.
 
 Good cases:
 - **Real inputs.** Take them from fixtures, seed data, tests, docs or support examples in the repo. Don't invent
@@ -45,7 +51,10 @@ Good cases:
 - 5 to 15 cases per prompt is plenty to start.
 
 ## 3. Save a baseline
-- `npx regressly test --out .regressly/baseline.json`
+- If the project uses git and the test files are committed, you don't need a saved file:
+  `npx regressly test --compare main` runs the same tests as they are on `main` and compares.
+- Otherwise: `npx regressly test --out .regressly/baseline.json`, and commit that file (`.regressly/` has its own
+  `.gitignore` that keeps the answer cache out of git).
 - If a case fails on the **current** prompt, first check the case: is the expectation really right? Fix the test, not
   the prompt, unless the user agrees the current answer is wrong. Cases that fail today stay marked as known
   failures and don't block later changes.
@@ -54,11 +63,17 @@ Good cases:
 
 ## 4. Check every change
 - After changing a prompt, a model, or code that builds the prompt:
-  `npx regressly test --compare .regressly/baseline.json`
+  `npx regressly test --compare main` (or `--compare .regressly/baseline.json`)
 - Exit code 1 means a case that used to pass now fails, or quality dropped. Show the user which cases broke and why,
   then fix the change or undo it. Don't edit a test just to make it pass.
 - To compare models or cost: `npx regressly test --model <provider:model> --compare .regressly/baseline.json`
-- When the user accepts a change as the new normal, save a new baseline with `--out .regressly/baseline.json`.
+- When the user accepts a change as the new normal, save a new baseline with `--out .regressly/baseline.json`
+  (with `--compare main`, merging the change is the new baseline).
+- If a case passes on one run and fails on the next, run `npx regressly test --repeat 5 --no-cache` to see which
+  cases are flaky, then make the prompt more reliable or the check less brittle.
+- Answers are cached: a case whose model, prompt and settings didn't change costs nothing the second time. Use
+  `--no-cache` only when you need fresh answers.
+- In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`.
 
 ## Rules
 - Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `OLLAMA_HOST` from the

@@ -7,7 +7,9 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
 
 1. Find each prompt the app sends and write `regressly/<what-it-does>.yaml`: the exact prompt with `{{placeholders}}`,
    the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
-   checks for what the code relies on (`json`, `max-words`, `icontains`, `not-contains`, `regex`).
-2. Save a baseline: `npx regressly test --out .regressly/baseline.json`.
-3. After each change: `npx regressly test --compare .regressly/baseline.json`. Exit code 1 means something that
-   passed now fails: fix or undo the change instead of editing the test.
+   checks for what the code relies on (`json`, `max-words`, `icontains`, `not-contains`, `regex`). For tone or
+   "doesn't invent facts", add `judge: <one yes/no rule>` with a cheap `judge-model:` (each is an extra paid call).
+2. Commit the test files. Without git, save a baseline: `npx regressly test --out .regressly/baseline.json`.
+3. After each change: `npx regressly test --compare main` (or `--compare .regressly/baseline.json`). Exit code 1
+   means something that passed now fails: fix or undo the change instead of editing the test.
+4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache`.
