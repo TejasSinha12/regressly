@@ -1,0 +1,115 @@
+name: regressly
+description: Run your prompt tests on every pull request and fail only when a change makes answers worse. Posts the results as a PR comment.
+author: Tejas Sinha
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  compare:
+    description: >-
+      What to compare with: a git ref (default on pull requests: the branch the PR merges into) or a saved run
+      file. Set to "none" to only run the tests.
+    required: false
+    default: ""
+  tests:
+    description: Test files or folders, separated by spaces. Default is the "tests" setting in .regressly.yaml, then ./regressly.
+    required: false
+    default: ""
+  args:
+    description: More options for regressly test, such as "--repeat 3 --concurrency 8".
+    required: false
+    default: ""
+  comment:
+    description: Post the results as a pull request comment, updated on every push (needs pull-requests write permission).
+    required: false
+    default: "true"
+  working-directory:
+    description: The folder to run in, for a project that is not at the root of the repo.
+    required: false
+    default: "."
+  github-token:
+    description: Token used to post the comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  quality:
+    description: Quality score of this run, 0 to 100.
+    value: ${{ steps.run.outputs.quality }}
+  passed:
+    description: Cases that passed.
+    value: ${{ steps.run.outputs.passed }}
+  total:
+    description: Cases that ran.
+    value: ${{ steps.run.outputs.total }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install regressly
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --no-audit --no-fund --loglevel=error
+
+    - name: Run the prompt tests
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        REGRESSLY_CLI: ${{ github.action_path }}/dist/cli.js
+        INPUT_COMPARE: ${{ inputs.compare }}
+        INPUT_TESTS: ${{ inputs.tests }}
+        INPUT_ARGS: ${{ inputs.args }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        compare="$INPUT_COMPARE"
+        if [ -z "$compare" ] && [ -n "$BASE_REF" ]; then
+          # a pull request: fetch the target branch's commit so its test files can be read as the baseline
+          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          compare="origin/$BASE_REF"
+        fi
+        summary="$RUNNER_TEMP/regressly-summary.md"
+        rm -f "$summary"
+        set -- test --markdown "$summary"
+        if [ -n "$compare" ] && [ "$compare" != "none" ]; then set -- "$@" --compare "$compare"; fi
+        # word splitting on purpose: both inputs are space-separated lists
+        # shellcheck disable=SC2086
+        set -- "$@" $INPUT_TESTS $INPUT_ARGS
+        code=0
+        node "$REGRESSLY_CLI" "$@" || code=$?
+        if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f .regressly/last.json ]; then
+          node -e 'const r = require("./.regressly/last.json"); console.log(`quality=${r.quality}\npassed=${r.passed}\ntotal=${r.total}`)' >> "$GITHUB_OUTPUT"
+        fi
+        echo "summary=$summary" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      if: ${{ always() && inputs.comment == 'true' && github.event.pull_request.number }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        SUMMARY: ${{ steps.run.outputs.summary }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        DIR: ${{ inputs.working-directory }}
+      run: |
+        [ -f "$SUMMARY" ] || exit 0
+        # one comment per test folder, edited on each push instead of piling up
+        marker="<!-- regressly:$DIR -->"
+        body="$marker
+        $(cat "$SUMMARY")"
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null || echo "::warning::regressly could not update its comment"
+        else
+          # pull requests from forks get a read-only token; the job summary still has the results
+          gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null || echo "::warning::regressly could not comment (a pull request from a fork has no write access). The results are in the job summary."
+        fi
+
+    - name: Pass or fail
+      shell: bash
+      env:
+        CODE: ${{ steps.run.outputs.code }}
+      run: exit "${CODE:-2}"
