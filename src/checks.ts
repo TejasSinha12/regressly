@@ -14,6 +14,8 @@ export type Check =
   | { type: "json"; keys: string[] }
   /** The answer is JSON that fits a JSON Schema; see schema.ts. */
   | { type: "json-schema"; schema: Schema }
+  /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
+  | { type: "similar-to"; value: string; threshold: number }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -26,7 +28,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "similar-to", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -78,6 +80,15 @@ export function parseCheck(entry: unknown, where: string): Check {
         throw error;
       }
       return { type, schema: value };
+    case "similar-to": {
+      const spec = typeof value === "string" ? { text: value } : (value as Record<string, unknown>);
+      if (!spec || typeof spec !== "object" || typeof spec.text !== "string" || !spec.text.trim()) {
+        throw new CheckError(`${where}: "similar-to" needs a reference answer, or { text: ..., threshold: 0.6 }`);
+      }
+      const threshold = spec.threshold === undefined ? 0.6 : Number(spec.threshold);
+      if (!(threshold > 0 && threshold <= 1)) throw new CheckError(`${where}: "similar-to" threshold must be above 0 and at most 1`);
+      return { type, value: spec.text, threshold };
+    }
     case "judge":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
@@ -103,9 +114,32 @@ export function describe(check: Check): string {
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
     case "json-schema":
       return "json-schema";
+    case "similar-to":
+      return `similar-to "${shorten(check.value, 40)}" >= ${check.threshold}`;
     case "judge":
       return `judge "${shorten(check.rule, 50)}"`;
   }
+}
+
+function wordCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * How much two texts share their words, from 0 (nothing in common) to 1 (the same words, in any order). It
+ * catches an answer drifting away from a known good one; it does not understand meaning, so a reworded answer
+ * with other words scores low. Use a judge check for meaning.
+ */
+export function similarity(a: string, b: string): number {
+  const x = wordCounts(a);
+  const y = wordCounts(b);
+  let dot = 0;
+  for (const [word, n] of x) dot += n * (y.get(word) ?? 0);
+  const norm = (m: Map<string, number>) => Math.sqrt([...m.values()].reduce((t, n) => t + n * n, 0));
+  const denominator = norm(x) * norm(y);
+  return denominator ? dot / denominator : 0;
 }
 
 export function countWords(text: string): number {
@@ -172,6 +206,10 @@ export function runCheck(check: Check, output: string): CheckResult {
       if (!errors.length) return { check: name, pass: true };
       const more = errors.length > 3 ? ` (and ${errors.length - 3} more)` : "";
       return fail(errors.slice(0, 3).join("; ") + more);
+    }
+    case "similar-to": {
+      const score = Math.round(similarity(output, check.value) * 100) / 100;
+      return score >= check.threshold ? { check: name, pass: true } : fail(`answer is ${score} similar to the reference (needs ${check.threshold})`);
     }
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one

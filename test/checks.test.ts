@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countWords, parseCheck, runCheck } from "../src/checks.js";
+import { CheckError, countWords, parseCheck, runCheck, similarity } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -38,6 +38,18 @@ group("checks", () => {
     expect(run({ json: true }, '```json\n{"a":1}\n```').pass).toBe(true);
     expect(run({ json: ["a", "b"] }, '{"a":1}').reason).toBe('JSON is missing "b"');
     expect(run({ json: true }, "Sure! here it is").pass).toBe(false);
+  });
+
+  it("similar-to scores shared words, with a threshold", () => {
+    expect(similarity("Refunds within 30 days.", "refunds WITHIN 30 days")).toBeCloseTo(1);
+    expect(similarity("abc", "xyz")).toBe(0);
+    expect(similarity("", "anything")).toBe(0);
+    const reference = "You can get a full refund within 30 days of purchase.";
+    expect(run({ "similar-to": reference }, "You can get a full refund within 30 days of buying it.").pass).toBe(true);
+    expect(run({ "similar-to": reference }, "Our office is open from 9 to 5.").reason).toMatch(/^answer is 0(\.\d+)? similar to the reference \(needs 0.6\)$/);
+    expect(run({ "similar-to": { text: reference, threshold: 0.2 } }, "A refund is possible for 30 days.").pass).toBe(true);
+    expect(() => parseCheck({ "similar-to": { text: "x", threshold: 2 } }, "t")).toThrow(/threshold/);
+    expect(() => parseCheck({ "similar-to": { threshold: 0.5 } }, "t")).toThrow(/reference answer/);
   });
 
   it("rejects unknown or badly shaped checks with a readable message", () => {
