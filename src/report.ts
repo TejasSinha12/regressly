@@ -54,7 +54,7 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
   if (flaky.length) lines.push(yellow(`  Flaky    ${flaky.length} case${flaky.length === 1 ? "" : "s"} passed some runs and failed others: ${flaky.map((c) => c.name).join(", ")}`));
   const costs = result.suites.map((s) => s.cost);
   if (result.cost !== undefined) lines.push(`  Cost     ${formatCost(result.cost)} per run`);
-  else if (costs.some((c) => c !== undefined)) lines.push(dim("  Cost     unknown for some models"));
+  else if (costs.some((c) => c !== undefined)) lines.push(dim("  Cost     unknown for some models (set their prices in .regressly.yaml)"));
   if (result.cached) lines.push(dim(`  Cache    ${result.cached} of ${result.total} answers reused, not paid for again (--no-cache to call the model)`));
   const times = result.suites.map((s) => s.ms).filter((ms) => ms > 0);
   if (times.length) lines.push(`  Speed    ${formatMs(Math.max(...times))} median answer (slowest suite)`);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig, parseConfig } from "../src/config.js";
-import { run } from "../src/run.js";
+import { run, withPrice } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
 describe("config", () => {
@@ -38,5 +38,29 @@ describe("config", () => {
     expect(result.suites[0].model).toBe("echo");
     expect(result.passed).toBe(1);
     await expect(run([without])).rejects.toThrow(/set "model" in .regressly.yaml/);
+  });
+});
+
+describe("prices", () => {
+  it("parses prices and rejects broken ones", () => {
+    expect(parseConfig("prices:\n  openai:my-model: { input: 1, output: 4 }\n", "c.yaml").prices).toEqual({ "openai:my-model": { input: 1, output: 4 } });
+    expect(() => parseConfig("prices:\n  openai:my-model: 3\n", "c.yaml")).toThrow(/needs input and output/);
+    expect(() => parseConfig("prices: cheap\n", "c.yaml")).toThrow(/must be a map/);
+  });
+
+  it("prices answers from the user's table, and local Ollama answers cost nothing", () => {
+    const answer = { text: "x", inputTokens: 1_000_000, outputTokens: 500_000, ms: 1 };
+    expect(withPrice("openai:my-model", answer, { "openai:my-model": { input: 1, output: 4 } }).cost).toBe(3);
+    expect(withPrice("openai:other", answer, { "openai:my-model": { input: 1, output: 4 } }).cost).toBeUndefined();
+    expect(withPrice("ollama:llama3", answer).cost).toBe(0);
+    // the user's price wins over a built-in one
+    expect(withPrice("anthropic:claude-haiku-5-5", { ...answer, cost: 99 }, { "anthropic:claude-haiku-5-5": { input: 0, output: 0 } }).cost).toBe(0);
+  });
+
+  it("adds up a priced model's cost in a run", async () => {
+    const suite = parseSuite("model: fake:m\nprompt: hi\ncases: [{ expect: [{ contains: hi }] }, { name: two, expect: [{ contains: hi }] }]", "a.yaml");
+    const provider = { id: "fake:m", complete: async () => ({ text: "hi", inputTokens: 100_000, outputTokens: 10_000, ms: 1 }) };
+    const result = await run([suite], { providerFor: () => provider, prices: { "fake:m": { input: 10, output: 50 } } });
+    expect(result.cost).toBeCloseTo(3);
   });
 });

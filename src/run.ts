@@ -1,4 +1,5 @@
 import { cacheKey, type AnswerCache } from "./cache.js";
+import type { Prices } from "./config.js";
 import { describe, runCheck, type Check, type CheckResult } from "./checks.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { providerFor, ProviderError, type Completion, type Provider, type Request } from "./providers.js";
@@ -66,6 +67,8 @@ export interface RunOptions {
   judgeModel?: string;
   /** Run every case this many times (default 1). A case passes only if every run passes. */
   repeat?: number;
+  /** Dollars per million tokens by "provider:model", from .regressly.yaml. Wins over built-in prices. */
+  prices?: Prices;
   /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
   cache?: AnswerCache;
   /** For tests: build providers some other way. */
@@ -99,14 +102,26 @@ async function pool<T, R>(items: T[], limit: number, task: (item: T) => Promise<
   return results;
 }
 
-async function complete(provider: Provider, request: Request, round: number, cache?: AnswerCache): Promise<Completion & { cached?: boolean }> {
-  if (!cache || provider.id === "echo") return provider.complete(request);
+/** Put a price on an answer: the user's price for the model if set, and nothing to pay for a local Ollama model. */
+export function withPrice<T extends Completion>(id: string, answer: T, prices?: Prices): T {
+  const price = prices?.[id];
+  if (price && answer.inputTokens !== undefined && answer.outputTokens !== undefined) {
+    return { ...answer, cost: (answer.inputTokens * price.input + answer.outputTokens * price.output) / 1_000_000 };
+  }
+  if (answer.cost === undefined && id.startsWith("ollama:")) return { ...answer, cost: 0 };
+  return answer;
+}
+
+async function complete(provider: Provider, request: Request, round: number, options: RunOptions): Promise<Completion & { cached?: boolean }> {
+  const { cache, prices } = options;
+  if (!cache || provider.id === "echo") return withPrice(provider.id, await provider.complete(request), prices);
   const key = cacheKey(provider.id, request, round);
   const saved = await cache.get(key);
-  if (saved) return { ...saved, cached: true };
+  // priced after reading, so a changed price applies to saved answers too
+  if (saved) return withPrice(provider.id, { ...saved, cached: true }, prices);
   const answer = await provider.complete(request);
   await cache.set(key, answer);
-  return answer;
+  return withPrice(provider.id, answer, prices);
 }
 
 interface Job {
@@ -117,7 +132,7 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, prompt: string, answer: Completion, job: Job, cache?: AnswerCache): Promise<{ result: CheckResult; cost?: number }> {
+async function grade(check: Check, prompt: string, answer: Completion, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
   if (check.type !== "judge") return { result: runCheck(check, answer.text) };
   const name = describe(check);
   // no point paying a judge to grade an answer that never came
@@ -126,7 +141,7 @@ async function grade(check: Check, prompt: string, answer: Completion, job: Job,
     return { result: { check: name, pass: false, reason: 'the echo model can\'t judge. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
   }
   try {
-    const reply = await complete(job.judge, judgeRequest(check.rule, prompt, answer.text), job.round, cache);
+    const reply = await complete(job.judge, judgeRequest(check.rule, prompt, answer.text), job.round, options);
     return { result: judgeResult(name, reply), cost: reply.cost };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
@@ -134,7 +149,7 @@ async function grade(check: Check, prompt: string, answer: Completion, job: Job,
   }
 }
 
-async function runCase(job: Job, cache?: AnswerCache): Promise<CaseResult> {
+async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
   const { suite, provider, index } = job;
   const c = suite.cases[index];
   const where = `${suite.file}, case "${c.name}"`;
@@ -147,8 +162,8 @@ async function runCase(job: Job, cache?: AnswerCache): Promise<CaseResult> {
   };
   const checks = [...suite.expect, ...c.expect];
   try {
-    const answer = await complete(provider, request, job.round, cache);
-    const graded = await Promise.all(checks.map((check) => grade(check, request.prompt, answer, job, cache)));
+    const answer = await complete(provider, request, job.round, options);
+    const graded = await Promise.all(checks.map((check) => grade(check, request.prompt, answer, job, options)));
     const results = graded.map((g) => g.result);
     // the judge's calls are part of what the case costs
     const judgeCost = graded.reduce<number | undefined>((total, g) => (g.cost === undefined ? total : (total ?? 0) + g.cost), undefined);
@@ -227,7 +242,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   }
 
   const rounds = await pool(jobs, Math.max(1, options.concurrency ?? 4), async (job) => {
-    const result = await runCase(job, options.cache);
+    const result = await runCase(job, options);
     options.onCase?.(job.suite, result);
     return result;
   });

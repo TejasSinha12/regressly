@@ -9,20 +9,26 @@ import { parse } from "yaml";
  *   judge-model: anthropic:claude-haiku-5-5  # for judge checks in files that don't name one
  *   concurrency: 8
  *   tests: [prompts/tests]                   # where the test files are (default: regressly)
+ *   prices:                                  # US dollars per million tokens, for models regressly
+ *     openai:my-model: { input: 1, output: 4 }   # has no price for (or to override one)
  */
 export interface Config {
   model?: string;
   judgeModel?: string;
   concurrency?: number;
   tests?: string[];
+  /** Dollars per million tokens, by "provider:model". */
+  prices?: Prices;
   /** The file it came from, for error messages. */
   file?: string;
 }
 
+export type Prices = Record<string, { input: number; output: number }>;
+
 export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
-const KEYS = ["model", "judge-model", "concurrency", "tests"];
+const KEYS = ["model", "judge-model", "concurrency", "tests", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;
@@ -51,7 +57,22 @@ export function parseConfig(text: string, file: string): Config {
     if (!tests.length || !tests.every((t) => typeof t === "string" && t)) throw new ConfigError(`${file}: "tests" must be a folder or a list of folders and files`);
     config.tests = tests as string[];
   }
+  if (c.prices !== undefined) config.prices = pricesOf(c.prices, file);
   return config;
+}
+
+function pricesOf(value: unknown, file: string): Prices {
+  const example = `e.g. "openai:my-model: { input: 1, output: 4 }" (dollars per million tokens)`;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ConfigError(`${file}: "prices" must be a map of model: { input, output }, ${example}`);
+  const prices: Prices = {};
+  for (const [model, price] of Object.entries(value)) {
+    const p = price as Record<string, unknown> | null;
+    const input = Number(p?.input);
+    const output = Number(p?.output);
+    if (!p || typeof p !== "object" || !(input >= 0) || !(output >= 0)) throw new ConfigError(`${file}: the price of "${model}" needs input and output, ${example}`);
+    prices[model] = { input, output };
+  }
+  return prices;
 }
 
 /** Read the config file in `dir`, if there is one. No file means no defaults. */

@@ -40,7 +40,8 @@ Models
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
 
 Settings
-  .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders).
+  .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
+  and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -168,6 +169,7 @@ async function test(args: string[]) {
     model: values.model,
     defaultModel: config.model,
     defaultJudgeModel: config.judgeModel,
+    prices: config.prices,
     concurrency,
     repeat,
     judgeModel: values["judge-model"],
