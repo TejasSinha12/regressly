@@ -1,0 +1,77 @@
+/**
+ * A small language guesser for the `language` check, with no model call and no dependency. Most scripts name the
+ * language on their own (Devanagari, Hangul, kana...). Latin-script languages are told apart by their most common
+ * short words. It is meant for "did the bot answer in the user's language?", not for telling dialects apart.
+ */
+
+export const LANGUAGES: Record<string, string> = {
+  en: "English", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", nl: "Dutch",
+  hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
+  ko: "Korean",
+};
+
+const SCRIPTS: [string, RegExp][] = [
+  ["hi", /\p{Script=Devanagari}/u],
+  ["ru", /\p{Script=Cyrillic}/u],
+  ["ar", /\p{Script=Arabic}/u],
+  ["he", /\p{Script=Hebrew}/u],
+  ["el", /\p{Script=Greek}/u],
+  ["th", /\p{Script=Thai}/u],
+  ["ko", /\p{Script=Hangul}/u],
+  ["kana", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ["zh", /\p{Script=Han}/u],
+  ["latin", /\p{Script=Latin}/u],
+];
+
+const COMMON_WORDS: Record<string, string> = {
+  en: "the and is are you of to in it that for with your this be can have not was will i we they what",
+  es: "el la los las y es que de en un una por para con su del al está pero muy usted puede no se lo como",
+  fr: "le la les et est des une un du que pour dans vous pas sur avec au ce il nous sont je qui en",
+  de: "der die das und ist nicht ein eine zu mit sie ich auf für den dem sich auch es wir werden sind kann",
+  pt: "o os as e é não um uma que de do da em para com você são no na dos das mais pode se",
+  it: "il lo gli le e è che di un una per non con sono del della al nel più anche si può",
+  nl: "de het een en is van niet dat op te met voor zijn je u ook maar wij er kan",
+};
+const WORDS = Object.fromEntries(Object.entries(COMMON_WORDS).map(([lang, words]) => [lang, new Set(words.split(" "))]));
+
+export interface Guess {
+  /** A code from LANGUAGES, or undefined when the text is too short or has no common words to go by. */
+  language?: string;
+  /** The writing system: "latin" or the code of the language the script belongs to. */
+  script?: string;
+}
+
+export function guessLanguage(text: string): Guess {
+  const counts = new Map<string, number>();
+  for (const char of text) {
+    for (const [name, pattern] of SCRIPTS) {
+      if (pattern.test(char)) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+        break;
+      }
+    }
+  }
+  if (!counts.size) return {};
+  // Japanese mixes kana with Chinese characters; any real amount of kana means Japanese
+  const kana = counts.get("kana") ?? 0;
+  if (kana) {
+    counts.set("ja", kana + (counts.get("zh") ?? 0));
+    counts.delete("kana");
+    counts.delete("zh");
+  }
+  const [script] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (script !== "latin") return { language: script, script };
+
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const scores = Object.entries(WORDS).map(([lang, set]) => [lang, words.filter((w) => set.has(w)).length] as const);
+  scores.sort((a, b) => b[1] - a[1]);
+  const [best, second] = scores;
+  // too little to go on, or a tie between two languages
+  if (best[1] < 2 || best[1] === second[1]) return { script };
+  return { language: best[0], script };
+}
+
+/** The script a language is written in, as guessLanguage reports it. */
+export function scriptOf(language: string): string {
+  return ["en", "es", "fr", "de", "pt", "it", "nl"].includes(language) ? "latin" : language;
+}

@@ -1,3 +1,4 @@
+import { guessLanguage, LANGUAGES, scriptOf } from "./language.js";
 import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
 
 /**
@@ -16,6 +17,8 @@ export type Check =
   | { type: "json-schema"; schema: Schema }
   /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
   | { type: "similar-to"; value: string; threshold: number }
+  /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
+  | { type: "language"; value: string[] }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -28,7 +31,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "similar-to", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -89,6 +92,14 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (!(threshold > 0 && threshold <= 1)) throw new CheckError(`${where}: "similar-to" threshold must be above 0 and at most 1`);
       return { type, value: spec.text, threshold };
     }
+    case "language": {
+      const codes = (Array.isArray(value) ? value : [value]).map((v) => String(v).toLowerCase());
+      const unknown = codes.filter((c) => !(c in LANGUAGES));
+      if (!codes.length || unknown.length) {
+        throw new CheckError(`${where}: "language" takes a code or a list of codes. Known: ${Object.keys(LANGUAGES).join(", ")}`);
+      }
+      return { type, value: codes };
+    }
     case "judge":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
@@ -114,6 +125,8 @@ export function describe(check: Check): string {
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
     case "json-schema":
       return "json-schema";
+    case "language":
+      return `language ${check.value.join(" or ")}`;
     case "similar-to":
       return `similar-to "${shorten(check.value, 40)}" >= ${check.threshold}`;
     case "judge":
@@ -210,6 +223,16 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "similar-to": {
       const score = Math.round(similarity(output, check.value) * 100) / 100;
       return score >= check.threshold ? { check: name, pass: true } : fail(`answer is ${score} similar to the reference (needs ${check.threshold})`);
+    }
+    case "language": {
+      const guess = guessLanguage(output);
+      const names = check.value.map((c) => `${LANGUAGES[c]} (${c})`).join(" or ");
+      if (guess.language && check.value.includes(guess.language)) return { check: name, pass: true };
+      // too short to tell which Latin-script language it is: pass if at least the script is right
+      if (!guess.language && guess.script && check.value.some((c) => scriptOf(c) === guess.script)) return { check: name, pass: true };
+      if (!guess.script) return fail(`answer has no words to tell the language, expected ${names}`);
+      const found = guess.language ? `${LANGUAGES[guess.language]} (${guess.language})` : "another language";
+      return fail(`answer looks like ${found}, not ${names}`);
     }
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one

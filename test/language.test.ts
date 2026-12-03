@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { parseCheck, runCheck } from "../src/checks.js";
+import { guessLanguage } from "../src/language.js";
+
+const lang = (text: string) => guessLanguage(text).language;
+
+describe("language", () => {
+  it("tells common languages apart", () => {
+    expect(lang("You can get a refund within 30 days, and the money goes back to your card.")).toBe("en");
+    expect(lang("Puede pedir un reembolso en los 30 días siguientes a la compra.")).toBe("es");
+    expect(lang("Vous pouvez demander un remboursement dans les 30 jours suivant l'achat.")).toBe("fr");
+    expect(lang("Sie können die Rückerstattung innerhalb von 30 Tagen beantragen, das ist ganz einfach.")).toBe("de");
+    expect(lang("Você pode pedir o reembolso em até 30 dias, e o valor volta para o seu cartão.")).toBe("pt");
+    expect(lang("Puoi chiedere il rimborso entro 30 giorni dall'acquisto, ed è molto semplice.")).toBe("it");
+    expect(lang("U kunt binnen 30 dagen een terugbetaling vragen, het is niet moeilijk.")).toBe("nl");
+    expect(lang("आप 30 दिनों के भीतर रिफंड ले सकते हैं।")).toBe("hi");
+    expect(lang("Вы можете вернуть деньги в течение 30 дней.")).toBe("ru");
+    expect(lang("30日以内なら返金できます。")).toBe("ja");
+    expect(lang("30天内可以退款。")).toBe("zh");
+    expect(lang("30일 이내에 환불받을 수 있습니다.")).toBe("ko");
+  });
+
+  it("does not guess from too little", () => {
+    expect(guessLanguage("OK")).toEqual({ script: "latin" });
+    expect(guessLanguage("42 !")).toEqual({});
+  });
+
+  it("works as a check", () => {
+    const es = parseCheck({ language: "es" }, "t");
+    expect(runCheck(es, "Puede pedir un reembolso en los 30 días.").pass).toBe(true);
+    expect(runCheck(es, "You can get a refund within 30 days of purchase.").reason).toBe("answer looks like English (en), not Spanish (es)");
+    expect(runCheck(es, "Gracias").pass).toBe(true);
+    expect(runCheck(es, "धन्यवाद").reason).toBe("answer looks like Hindi (hi), not Spanish (es)");
+    expect(runCheck(parseCheck({ language: ["hi", "en"] }, "t"), "Thanks, you can return it.").pass).toBe(true);
+    expect(() => parseCheck({ language: "english" }, "t")).toThrow(/Known: en, es/);
+  });
+});
