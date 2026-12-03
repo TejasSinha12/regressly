@@ -33,7 +33,17 @@ cases:
 ```
 
 Checks: `contains`, `icontains`, `not-contains`, `equals`, `regex` (`/pattern/flags`), `max-words`, `min-words`,
-`json` (`true`, or a list of keys the object must have), and `judge`.
+`json` (`true`, or a list of keys the object must have), `json-schema`, `language`, `similar-to`, and `judge`.
+
+- `json-schema:` when the code parses the answer. Copy the shape the code really reads (often a zod/pydantic model
+  or a TypeScript type next to the call): `type`, `properties`, `required`, `enum`, `items`, `additionalProperties`,
+  `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`. A keyword regressly doesn't support is an error, not
+  skipped, so simplify `oneOf`/`$ref` into what the code checks.
+- `language: es` (or a list, `[hi, en]`) when the app must answer in the user's language. Codes: en es fr de pt it
+  nl hi ru ar he el th zh ja ko. Very short answers pass if at least the script is right.
+- `similar-to: <a known good answer>` (or `{ text: ..., threshold: 0.6 }`) catches an answer drifting away from one
+  that was right. It compares words, not meaning, so take the reference from a real good answer and keep the
+  threshold modest; use `judge` when the meaning matters and the wording can vary.
 
 `judge: <rule in plain words>` asks a model to grade the answer, for what exact checks can't see: tone, staying on
 topic, not inventing facts. Each judge check is an extra paid call, so use exact checks wherever they work, and write
@@ -73,7 +83,24 @@ Good cases:
   cases are flaky, then make the prompt more reliable or the check less brittle.
 - Answers are cached: a case whose model, prompt and settings didn't change costs nothing the second time. Use
   `--no-cache` only when you need fresh answers.
-- In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`.
+- In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`. On
+  GitHub, the action does all of it: `uses: TejasSinha12/regressly@main` in a pull request job compares with the
+  target branch and posts one comment that it updates on each push.
+
+## Project settings
+Put shared defaults in `.regressly.yaml` at the project root, so you, CI and the user run the same thing:
+
+```yaml
+model: anthropic:claude-haiku-5-5        # for test files that name no model
+judge-model: anthropic:claude-haiku-5-5
+concurrency: 8
+tests: [regressly]                        # where the test files are
+prices:                                   # dollars per million tokens, for models without a built-in price
+  openai:<model>: { input: 1, output: 4 }
+```
+
+Claude models are priced already and local `ollama:` models cost $0. For OpenAI or other paid models, ask the user
+for the current price (or read it from the provider's pricing page) before adding it; never guess a price.
 
 ## Rules
 - Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `OLLAMA_HOST` from the
