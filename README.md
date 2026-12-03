@@ -85,7 +85,50 @@ cases:
 | `regex: /pattern/flags` | matches the pattern |
 | `max-words: n` / `min-words: n` | has at most / at least n words |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
+| `json-schema: {schema}` | is JSON that fits the schema |
+| `language: es` / `language: [hi, en]` | is written in that language (16 languages, no model call) |
+| `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
+
+### Structured answers and languages
+
+When your code parses the answer, test the shape it reads, not just that it's JSON:
+
+```yaml
+# regressly/triage.yaml
+model: echo   # stands in for the model here, so the output below is free to reproduce
+prompt: "{{answer}}"
+expect:
+  - json-schema:
+      type: object
+      required: [category, priority]
+      properties:
+        category: { enum: [billing, bug, other] }
+        priority: { type: integer, minimum: 1, maximum: 5 }
+cases:
+  - name: login bug
+    vars: { answer: '{"category": "bug", "priority": 2}' }
+  - name: refund request
+    vars: { answer: '{"category": "refund", "priority": "high"}' }
+  - name: spanish customer
+    vars: { answer: '{"category": "other", "priority": 3, "reply": "Thanks, we will look into it."}' }
+    expect:
+      - language: es
+```
+
+```
+  triage   ✗ 1/3     quality  50  echo
+    ✗ refund request
+      - $.category must be one of "billing", "bug", "other", got "refund"; $.priority must be an integer, got string
+    ✗ spanish customer
+      - answer looks like English (en), not Spanish (es)
+```
+
+`json-schema` supports `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
+`minLength`/`maxLength`, `minimum`/`maximum` (and the exclusive ones), `minItems`/`maxItems` and `pattern`. Any other
+keyword is an error rather than silently skipped. `language` knows en, es, fr, de, pt, it, nl, hi, ru, ar, he, el,
+th, zh, ja and ko. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
+and a `judge` check is the better tool when the wording is free to change.
 
 ### Judge checks
 
@@ -121,7 +164,22 @@ OpenAI-compatible models (default 0). A refused or cut-off answer fails its case
 npx regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
 ```
 
-Cost is reported for Claude models from Anthropic's published prices. Other providers report tokens.
+Cost is reported for Claude models from Anthropic's published prices, and local `ollama:` models cost $0. For other
+models, add their price to `.regressly.yaml` (below); until then they report tokens only.
+
+## Project settings
+
+A `.regressly.yaml` next to your `package.json` sets defaults for everyone who runs the tests: you, your agent and
+CI. Flags on the command line win over it.
+
+```yaml
+model: anthropic:claude-haiku-5-5        # for test files that name no model
+judge-model: anthropic:claude-haiku-5-5  # for judge checks in files that name none
+concurrency: 8
+tests: [prompts/tests]                   # where the test files are (default: ./regressly)
+prices:                                  # US dollars per million tokens
+  openai:<model>: { input: 1, output: 4 }    # copy the numbers from your provider's pricing page
+```
 
 ## Commands
 
@@ -168,32 +226,59 @@ check that nothing broke.
 
 ## In CI
 
+On GitHub, use the action. On every pull request it runs your tests against the branch the PR merges into, fails
+only if an answer got worse, and posts the results as one comment that it updates on each push:
+
 ```yaml
+# .github/workflows/prompts.yml
 on:
   pull_request:
     paths: ["regressly/**", "src/prompts/**"]   # only when prompts or their tests change
+permissions:
+  contents: read
+  pull-requests: write                          # to post the comment
 jobs:
   prompts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }                # so main is there to compare with
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npx github:TejasSinha12/regressly test --compare origin/main --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache@v4                  # reuse answers between runs, so unchanged cases are free
+        with:
+          path: .regressly/cache
+          key: regressly-${{ github.head_ref }}-${{ github.sha }}
+          restore-keys: regressly-
+      - uses: TejasSinha12/regressly@main
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The job fails only if the pull request made an answer worse, and the run's summary page shows which cases broke and
-why. Every run against a real model costs money, so run it on pull requests that touch prompts rather than on every
-push. To keep the cache between CI runs, cache the `.regressly/cache` folder with `actions/cache`.
+| Input | Default | |
+|---|---|---|
+| `compare` | the PR's target branch | a git ref or a saved run file; `none` to only run the tests |
+| `tests` | `.regressly.yaml`, then `./regressly` | test files or folders, separated by spaces |
+| `args` | | more options, e.g. `--repeat 3` |
+| `comment` | `true` | post the results on the pull request |
+| `working-directory` | `.` | for a project in a subfolder |
+
+Outputs: `quality`, `passed` and `total`. The results also go to the job's summary page, which is where they end up
+for pull requests from forks (their token can't comment).
+
+Other CI systems run the CLI directly:
+
+```bash
+npx github:TejasSinha12/regressly test --compare origin/main --markdown summary.md
+```
+
+Every run against a real model costs money, so run it on pull requests that touch prompts rather than on every
+push.
 
 ## Roadmap
 
-- More checks: language, similar-to a reference answer, JSON schema
-- Cost for OpenAI models, from a price table you can extend
+- `regressly scan`: find the prompts in your code, so your agent starts from a list instead of a search
 - Reading prompts straight from your code, so test files never drift from the app
+- Examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).
 
