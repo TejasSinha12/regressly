@@ -1,3 +1,5 @@
+import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
+
 /**
  * Exact checks: fast, free and deterministic. Each one looks at the model's answer and says pass or fail, with a
  * reason a person can read in a CI log.
@@ -10,6 +12,8 @@ export type Check =
   | { type: "max-words"; value: number }
   | { type: "min-words"; value: number }
   | { type: "json"; keys: string[] }
+  /** The answer is JSON that fits a JSON Schema; see schema.ts. */
+  | { type: "json-schema"; schema: Schema }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -22,7 +26,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -66,6 +70,14 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (value === true) return { type, keys: [] };
       if (Array.isArray(value) && value.every((k) => typeof k === "string")) return { type, keys: value };
       throw new CheckError(`${where}: "json" takes true, or a list of keys the object must have`);
+    case "json-schema":
+      try {
+        validateSchema(value);
+      } catch (error) {
+        if (error instanceof SchemaError) throw new CheckError(`${where}: ${error.message}`);
+        throw error;
+      }
+      return { type, schema: value };
     case "judge":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
@@ -89,6 +101,8 @@ export function describe(check: Check): string {
       return `${check.type} ${check.value}`;
     case "json":
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
+    case "json-schema":
+      return "json-schema";
     case "judge":
       return `judge "${shorten(check.rule, 50)}"`;
   }
@@ -146,6 +160,18 @@ export function runCheck(check: Check, output: string): CheckResult {
         if (missing.length) return fail(`JSON is missing ${missing.map((k) => `"${k}"`).join(", ")}`);
       }
       return { check: name, pass: true };
+    }
+    case "json-schema": {
+      let parsed: unknown;
+      try {
+        parsed = extractJson(output);
+      } catch {
+        return fail(`answer is not valid JSON: "${shorten(output)}"`);
+      }
+      const errors = schemaErrors(check.schema, parsed);
+      if (!errors.length) return { check: name, pass: true };
+      const more = errors.length > 3 ? ` (and ${errors.length - 3} more)` : "";
+      return fail(errors.slice(0, 3).join("; ") + more);
     }
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one
