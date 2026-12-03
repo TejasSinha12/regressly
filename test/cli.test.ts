@@ -74,6 +74,22 @@ describe("cli (built)", () => {
     expect(unknown.stderr).toContain("not a saved run or a git commit");
   });
 
+  it("reads defaults from .regressly.yaml, and flags win", async () => {
+    const project = await mkdtemp(join(tmpdir(), "regressly-config-"));
+    await exec("mkdir", ["-p", join(project, "prompts")]);
+    await writeFile(join(project, "prompts/hello.yaml"), "prompt: hello {{who}}\ncases:\n  - vars: { who: you }\n    expect: [{ contains: hello you }]\n");
+    await writeFile(join(project, ".regressly.yaml"), "model: echo\ntests: prompts\n");
+    const env = { PATH: process.env.PATH, HOME: project, NO_COLOR: "1" };
+    const ok = await exec("node", [CLI, "test"], { cwd: project, env });
+    expect(ok.stdout).toMatch(/hello +✓ 1\/1 +quality 100 +echo/);
+    const flag = await exec("node", [CLI, "test", "--model", "nope"], { cwd: project, env }).catch((e) => e);
+    expect(flag.stderr).toContain("provider:model");
+    await writeFile(join(project, ".regressly.yaml"), "modle: echo\n");
+    const typo = await exec("node", [CLI, "test"], { cwd: project, env }).catch((e) => e);
+    expect(typo.code).toBe(2);
+    expect(typo.stderr).toContain('unknown setting "modle"');
+  });
+
   it("explains setup problems with exit code 2", async () => {
     expect((await cli("test", "--model", "nope")).stderr).toContain("provider:model");
     const noKey = await cli("test", "--model", "anthropic:claude-haiku-5-5");

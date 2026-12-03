@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
+import { ConfigError, loadConfig } from "./config.js";
 import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
@@ -37,6 +38,10 @@ Usage
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
+
+Settings
+  .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders).
+  Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
 
@@ -128,11 +133,12 @@ async function test(args: string[]) {
       markdown: { type: "string" },
     },
   });
-  const concurrency = values.concurrency === undefined ? 4 : Number(values.concurrency);
+  const config = await loadConfig();
+  const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new UsageError("--repeat takes a number from 1 to 20");
-  let paths = positionals;
+  let paths = positionals.length ? positionals : (config.tests ?? []);
   if (!paths.length) {
     if (!(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
     paths = [DEFAULT_DIR];
@@ -160,6 +166,8 @@ async function test(args: string[]) {
   let done = 0;
   const options: RunOptions = {
     model: values.model,
+    defaultModel: config.model,
+    defaultJudgeModel: config.judgeModel,
     concurrency,
     repeat,
     judgeModel: values["judge-model"],
@@ -227,7 +235,7 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  const known = error instanceof UsageError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
+  const known = error instanceof UsageError || error instanceof ConfigError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
   console.error(known ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
   process.exitCode = 2;
 });

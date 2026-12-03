@@ -56,6 +56,10 @@ export interface RunResult {
 export interface RunOptions {
   /** Overrides each suite's own model, e.g. to try a cheaper one. */
   model?: string;
+  /** For test files that name no model, e.g. from .regressly.yaml. */
+  defaultModel?: string;
+  /** For judge checks in files that name no judge-model, e.g. from .regressly.yaml. */
+  defaultJudgeModel?: string;
   /** How many model calls run at once (default 4). */
   concurrency?: number;
   /** Grades `judge` checks, over each suite's judge-model. Default: the suite's own model, not --model, so scores stay comparable when you try another model. */
@@ -210,11 +214,13 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
     return providers.get(spec)!;
   };
   for (const suite of suites) {
-    const spec = options.model ?? suite.model;
-    if (!spec) throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5) or pass --model.`);
+    const spec = options.model ?? suite.model ?? options.defaultModel;
+    if (!spec) {
+      throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5), set "model" in .regressly.yaml, or pass --model.`);
+    }
     const provider = get(spec);
     const usesJudge = [...suite.expect, ...suite.cases.flatMap((c) => c.expect)].some((c) => c.type === "judge");
-    const judge = usesJudge ? get(options.judgeModel ?? suite.judgeModel ?? suite.model ?? spec) : undefined;
+    const judge = usesJudge ? get(options.judgeModel ?? suite.judgeModel ?? options.defaultJudgeModel ?? suite.model ?? options.defaultModel ?? spec) : undefined;
     for (let round = 0; round < repeat; round++) {
       suite.cases.forEach((_, index) => jobs.push({ suite, provider, judge, index, round }));
     }
@@ -236,7 +242,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
     return {
       name: suite.name,
       file: suite.file,
-      model: options.model ?? suite.model!,
+      model: options.model ?? suite.model ?? options.defaultModel!,
       quality: checks.length ? Math.round((100 * checks.filter((r) => r.pass).length) / checks.length) : 0,
       passed: cases.filter((c) => c.pass).length,
       total: cases.length,
