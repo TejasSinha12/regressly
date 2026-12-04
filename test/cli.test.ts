@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -97,5 +97,21 @@ describe("cli (built)", () => {
     expect(noKey.stderr).toContain("ANTHROPIC_API_KEY");
     expect((await cli("test", "missing-folder")).stderr).toContain("missing-folder does not exist");
     expect((await cli("frobnicate")).code).toBe(2);
+  });
+
+  it("tests the app's real prompt files, and fails when the prompt file changes for the worse", async () => {
+    await mkdir(join(dir, "app/prompts"), { recursive: true });
+    await mkdir(join(dir, "app/regressly"), { recursive: true });
+    await writeFile(join(dir, "app/prompts/summarize.md"), "Summarize for {{audience}}: {{text}}");
+    await writeFile(
+      join(dir, "app/regressly/summarize.yaml"),
+      "model: echo\nprompt: { file: ../prompts/summarize.md }\ncases:\n  - name: kids\n    vars: { audience: kids, text: the moon }\n    expect: [{ contains: for kids }]\n",
+    );
+    const first = await cli("test", "app/regressly", "--out", "app/base.json");
+    expect(first.code).toBe(0);
+    await writeFile(join(dir, "app/prompts/summarize.md"), "Summarize: {{text}}");
+    const second = await cli("test", "app/regressly", "--compare", "app/base.json");
+    expect(second.code).toBe(1);
+    expect(second.stdout).toContain("kids");
   });
 });

@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadSuites, parseSuite, render, SuiteError } from "../src/suite.js";
+import { loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
 
 const good = `
 model: echo
@@ -58,5 +58,18 @@ describe("suite files", () => {
     expect(suites.map((s) => s.name)).toEqual(["b", "other"]);
     await writeFile(join(dir, "nested", "b.yaml"), good);
     await expect(loadSuites([dir])).rejects.toThrow(/both called "b"/);
+  });
+
+  it("explains file references that can't be used", () => {
+    const read = () => {
+      throw new Error("ENOENT");
+    };
+    const suite = (prompt: string) => `prompt: ${prompt}\ncases:\n  - expect: [{ contains: x }]`;
+    expect(() => parseSuite(suite("{ file: missing.md }"), "t/a.yaml", { read })).toThrow(/points to missing.md, which could not be read \(looked for t\/missing.md\)/);
+    expect(() => parseSuite(suite("{ file: /etc/passwd }"), "t/a.yaml", { read })).toThrow(/not an absolute path/);
+    expect(() => parseSuite(suite("{ file: ../../secret.txt }"), "t/a.yaml", { read })).toThrow(/outside the project folder/);
+    expect(() => parseSuite(suite("{ path: x.md }"), "t/a.yaml", { read })).toThrow(/must be text, or \{ file: path\/to\/prompt.md \}/);
+    expect(parseSuite(suite("{ file: ../p.md }"), "t/a.yaml", { read: (p) => `read ${p}` }).prompt).toBe("read p.md");
+    expect(resolveFileRef("prompts/x.md", "regressly/a.yaml")).toBe(join("regressly", "prompts", "x.md"));
   });
 });

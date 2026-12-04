@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 
@@ -72,8 +73,51 @@ function varsOf(value: unknown, where: string): Record<string, string> {
   );
 }
 
+/** Reads a file that a test file points to. `path` is already resolved against the test file's folder. */
+export type ReadText = (path: string) => string;
+
+export interface ParseOptions {
+  /** How to read `{ file: ... }` references (default: from disk). `--compare <ref>` reads them from git. */
+  read?: ReadText;
+}
+
+const readFromDisk: ReadText = (path) => readFileSync(path, "utf8");
+
+/**
+ * Resolve a `{ file: path }` reference against the test file's folder, so a test can use the real prompt from the
+ * app's code instead of a copy that drifts. The path must be relative and stay inside the folder regressly runs in
+ * (the project), so a test file can't send ~/.ssh or similar to a model.
+ */
+export function resolveFileRef(ref: string, file: string): string {
+  if (isAbsolute(ref)) throw new SuiteError(`${file}: "${ref}" must be a path relative to the test file, not an absolute path`);
+  const path = normalize(join(dirname(file), ref));
+  const rel = relative(process.cwd(), resolve(path));
+  if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) throw new SuiteError(`${file}: "${ref}" points outside the project folder`);
+  return path;
+}
+
+/** A field that is either text, or `{ file: path }` to read the text from a file next to the test file. */
+function textOf(value: unknown, field: string, file: string, read: ReadText): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === "string") return value;
+  if (typeof value === "object" && !Array.isArray(value)) {
+    const keys = Object.keys(value);
+    const ref = (value as Record<string, unknown>).file;
+    if (keys.length === 1 && typeof ref === "string" && ref) {
+      const path = resolveFileRef(ref, file);
+      try {
+        return read(path);
+      } catch {
+        throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
+      }
+    }
+  }
+  throw new SuiteError(`${file}: "${field}" must be text, or { file: path/to/${field}.md }`);
+}
+
 /** Parse and validate one suite. Errors name the file and the case, in words a person can act on. */
-export function parseSuite(text: string, file: string): Suite {
+export function parseSuite(text: string, file: string, options: ParseOptions = {}): Suite {
+  const read = options.read ?? readFromDisk;
   let raw: unknown;
   try {
     raw = parse(text);
@@ -82,6 +126,8 @@ export function parseSuite(text: string, file: string): Suite {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
   const s = raw as Record<string, unknown>;
+  s.prompt = textOf(s.prompt, "prompt", file, read);
+  s.system = textOf(s.system, "system", file, read);
   if (typeof s.prompt !== "string" || !s.prompt.trim()) throw new SuiteError(`${file}: "prompt" is missing`);
   if (!Array.isArray(s.cases) || s.cases.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case`);
   const temperature = s.temperature === undefined ? 0 : Number(s.temperature);

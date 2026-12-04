@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
-import { extname } from "node:path";
+import { execFile, execFileSync } from "node:child_process";
+import { extname, sep } from "node:path";
 import { promisify } from "node:util";
 import { parseSuite, SuiteError, type Suite } from "./suite.js";
 
@@ -39,7 +39,10 @@ export async function suitesAtRef(ref: string, paths: string[], cwd?: string): P
   for (const file of [...files].sort()) {
     const text = await git(["show", `${ref}:./${file}`], cwd);
     try {
-      suites.push(parseSuite(text, file));
+      // prompt and var files are read at the same commit, so a changed prompt file is compared too
+      const read = (path: string) =>
+        execFileSync("git", ["show", `${ref}:./${path.split(sep).join("/")}`], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+      suites.push(parseSuite(text, file, { read }));
     } catch (error) {
       if (error instanceof SuiteError) throw new SuiteError(`At ${ref}: ${error.message}`);
       throw error;

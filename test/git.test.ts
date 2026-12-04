@@ -33,6 +33,22 @@ describe("reading test files at a git commit", () => {
     expect(await suitesAtRef("main", ["missing"], app)).toEqual([]);
   });
 
+  it("reads prompt files at the same commit as the test files", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-files-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, "prompts"));
+    await mkdir(join(repo, "regressly"));
+    await writeFile(join(repo, "prompts/bot.md"), "old prompt {{q}}");
+    await writeFile(join(repo, "regressly/bot.yaml"), "model: echo\nprompt: { file: ../prompts/bot.md }\ncases:\n  - vars: { q: x }\n    expect: [{ contains: x }]\n");
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    await writeFile(join(repo, "prompts/bot.md"), "new prompt {{q}}");
+
+    const [suite] = await suitesAtRef("main", ["regressly"], repo);
+    expect(suite.prompt).toBe("old prompt {{q}}");
+  });
+
   it("is not a commit outside a git repo", async () => {
     expect(await resolveRef("main", await mkdtemp(join(tmpdir(), "regressly-nogit-")))).toBeUndefined();
   });
