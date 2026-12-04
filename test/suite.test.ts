@@ -72,4 +72,17 @@ describe("suite files", () => {
     expect(parseSuite(suite("{ file: ../p.md }"), "t/a.yaml", { read: (p) => `read ${p}` }).prompt).toBe("read p.md");
     expect(resolveFileRef("prompts/x.md", "regressly/a.yaml")).toBe(join("regressly", "prompts", "x.md"));
   });
+
+  it("reads var values from files, and keeps other maps as JSON", () => {
+    const files: Record<string, string> = { [join("t", "fixtures", "article.txt")]: "A long article." };
+    const read = (p: string) => {
+      if (!(p in files)) throw new Error("ENOENT");
+      return files[p];
+    };
+    const text = "prompt: '{{article}} {{meta}}'\ncases:\n  - vars: { article: { file: fixtures/article.txt }, meta: { file: a, lang: en } }\n    expect: [{ contains: x }]";
+    const s = parseSuite(text, "t/a.yaml", { read });
+    expect(s.cases[0].vars.article).toBe("A long article.");
+    expect(s.cases[0].vars.meta).toBe('{"file":"a","lang":"en"}');
+    expect(() => parseSuite(text.replace("article.txt", "gone.txt"), "t/a.yaml", { read })).toThrow(/var "article" points to fixtures\/gone.txt, which could not be read/);
+  });
 });

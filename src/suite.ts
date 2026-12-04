@@ -65,11 +65,27 @@ function checksOf(value: unknown, where: string): Check[] {
   return value.map((entry, i) => parseCheck(entry, `${where}, check ${i + 1}`));
 }
 
-function varsOf(value: unknown, where: string): Record<string, string> {
+/** A var value `{ file: path }` reads the value from a file, e.g. a long article to summarize. */
+function isFileRef(value: unknown): value is { file: string } {
+  return !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1 && typeof (value as { file?: unknown }).file === "string";
+}
+
+function varsOf(value: unknown, where: string, file: string, read: ReadText): Record<string, string> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) throw new SuiteError(`${where}: "vars" must be a map of name: value`);
   return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+    Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+      if (typeof v === "string") return [k, v];
+      if (isFileRef(v)) {
+        const path = resolveFileRef(v.file, file);
+        try {
+          return [k, read(path)];
+        } catch {
+          throw new SuiteError(`${where}: var "${k}" points to ${v.file}, which could not be read (looked for ${path})`);
+        }
+      }
+      return [k, JSON.stringify(v)];
+    }),
   );
 }
 
@@ -145,7 +161,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
     names.add(name);
     const where = `${file}, case "${name}"`;
-    const vars = varsOf(entry.vars, where);
+    const vars = varsOf(entry.vars, where, file, read);
     render(s.prompt as string, vars, where);
     if (typeof s.system === "string") render(s.system, vars, where);
     return { name, vars, expect: checksOf(entry.expect, where) };
