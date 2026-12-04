@@ -20,6 +20,17 @@ group("checks", () => {
     expect(run({ equals: "positive" }, "negative").reason).toBe('answer was "negative"');
   });
 
+  it("not-regex fails on any match and shows what matched", () => {
+    const bullets = { "not-regex": "/^\\s*[-*] /m" };
+    expect(run(bullets, "1. one\n2. two").pass).toBe(true);
+    const r = run(bullets, "Points:\n- one\n- two");
+    expect(r.pass).toBe(false);
+    expect(r.reason).toBe('answer matches /^\\s*[-*] /m in "- one"');
+    expect(r.check).toBe("not-regex /^\\s*[-*] /m");
+    expect(run({ "not-regex": "/as an ai/i" }, "Sure.\nAs an AI model, I can't.\nBye").reason).toBe('answer matches /as an ai/i in "As an AI model, I can\'t."');
+    expect(() => parseCheck({ "not-regex": "[" }, "t")).toThrow(/not valid/);
+  });
+
   it("regex, with or without slashes and flags", () => {
     expect(run({ regex: "^\\d{3}$" }, "123").pass).toBe(true);
     expect(run({ regex: "/hello/i" }, "HELLO there").pass).toBe(true);

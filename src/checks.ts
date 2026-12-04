@@ -10,6 +10,8 @@ export type Check =
   | { type: "not-contains"; value: string; ignoreCase: boolean }
   | { type: "equals"; value: string }
   | { type: "regex"; value: string; flags: string }
+  /** Fails when the pattern matches anywhere, e.g. no bullet points: `not-regex: /^\s*[-*] /m`. */
+  | { type: "not-regex"; value: string; flags: string }
   | { type: "max-words"; value: number }
   | { type: "min-words"; value: number }
   | { type: "json"; keys: string[] }
@@ -31,7 +33,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -57,8 +59,9 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "equals":
       if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "equals" needs text`);
       return { type, value: String(value) };
-    case "regex": {
-      if (typeof value !== "string") throw new CheckError(`${where}: "regex" needs a pattern`);
+    case "regex":
+    case "not-regex": {
+      if (typeof value !== "string") throw new CheckError(`${where}: "${type}" needs a pattern`);
       const slashed = /^\/(.*)\/([a-z]*)$/s.exec(value);
       const [pattern, flags] = slashed ? [slashed[1], slashed[2]] : [value, ""];
       try {
@@ -117,7 +120,8 @@ export function describe(check: Check): string {
     case "equals":
       return `equals "${check.value}"`;
     case "regex":
-      return `regex /${check.value}/${check.flags}`;
+    case "not-regex":
+      return `${check.type} /${check.value}/${check.flags}`;
     case "max-words":
     case "min-words":
       return `${check.type} ${check.value}`;
@@ -186,6 +190,15 @@ export function runCheck(check: Check, output: string): CheckResult {
       return output.trim() === check.value.trim() ? { check: name, pass: true } : fail(`answer was "${shorten(output)}"`);
     case "regex":
       return new RegExp(check.value, check.flags).test(output) ? { check: name, pass: true } : fail(`answer does not match /${check.value}/${check.flags}`);
+    case "not-regex": {
+      const match = new RegExp(check.value, check.flags).exec(output);
+      if (!match) return { check: name, pass: true };
+      // show the whole line the match is on: the match alone can be as short as "-"
+      const start = output.lastIndexOf("\n", match.index - 1) + 1;
+      const end = output.indexOf("\n", match.index + Math.max(match[0].length, 1) - 1);
+      const line = output.slice(start, end === -1 ? undefined : end);
+      return fail(`answer matches /${check.value}/${check.flags} in "${shorten(line, 50)}"`);
+    }
     case "max-words": {
       const n = countWords(output);
       return n <= check.value ? { check: name, pass: true } : fail(`answer has ${n} words (max ${check.value})`);
