@@ -20,6 +20,18 @@ group("checks", () => {
     expect(run({ equals: "positive" }, "negative").reason).toBe('answer was "negative"');
   });
 
+  it("contains-all names every missing text; contains-any needs one", () => {
+    const all = { "contains-all": ["SUMMARY:", "MAIN POINTS:", "TAKEAWAYS:"] };
+    expect(run(all, "SUMMARY: x\nMAIN POINTS: y\nTAKEAWAYS: z").pass).toBe(true);
+    expect(run(all, "SUMMARY: x").reason).toBe('answer is missing "MAIN POINTS:", "TAKEAWAYS:"');
+    const any = { "contains-any": ["can't help", "cannot help", 42] };
+    expect(run(any, "Sorry, I cannot help with that.").pass).toBe(true);
+    expect(run(any, "Sure!").reason).toBe('answer contains none of "can\'t help", "cannot help", "42"');
+    expect(run(any, "Sure!").check).toBe('contains-any "can\'t help", "cannot help", "42"');
+    expect(() => parseCheck({ "contains-all": [] }, "t")).toThrow(/needs a list of texts/);
+    expect(() => parseCheck({ "contains-any": "x" }, "t")).toThrow(/needs a list of texts/);
+  });
+
   it("not-regex fails on any match and shows what matched", () => {
     const bullets = { "not-regex": "/^\\s*[-*] /m" };
     expect(run(bullets, "1. one\n2. two").pass).toBe(true);

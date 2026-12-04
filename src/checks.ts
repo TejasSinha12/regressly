@@ -8,6 +8,10 @@ import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema
 export type Check =
   | { type: "contains"; value: string; ignoreCase: boolean }
   | { type: "not-contains"; value: string; ignoreCase: boolean }
+  /** Every one of these texts must appear, e.g. the section headings of a fixed output format. */
+  | { type: "contains-all"; values: string[] }
+  /** At least one of these must appear, e.g. the ways a model may phrase a refusal. */
+  | { type: "contains-any"; values: string[] }
   | { type: "equals"; value: string }
   | { type: "regex"; value: string; flags: string }
   /** Fails when the pattern matches anywhere, e.g. no bullet points: `not-regex: /^\s*[-*] /m`. */
@@ -33,7 +37,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "equals", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -56,6 +60,12 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "not-contains":
       if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "${type}" needs text`);
       return { type: type === "icontains" ? "contains" : type, value: String(value), ignoreCase: type === "icontains" };
+    case "contains-all":
+    case "contains-any":
+      if (!Array.isArray(value) || !value.length || !value.every((v) => (typeof v === "string" && v) || typeof v === "number")) {
+        throw new CheckError(`${where}: "${type}" needs a list of texts, e.g. "${type}: [MAIN POINTS:, TAKEAWAYS:]"`);
+      }
+      return { type, values: value.map(String) };
     case "equals":
       if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "equals" needs text`);
       return { type, value: String(value) };
@@ -117,6 +127,9 @@ export function describe(check: Check): string {
       return `${check.ignoreCase ? "icontains" : "contains"} "${check.value}"`;
     case "not-contains":
       return `not-contains "${check.value}"`;
+    case "contains-all":
+    case "contains-any":
+      return `${check.type} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
     case "equals":
       return `equals "${check.value}"`;
     case "regex":
@@ -186,6 +199,12 @@ export function runCheck(check: Check, output: string): CheckResult {
       const ok = check.ignoreCase ? !output.toLowerCase().includes(check.value.toLowerCase()) : !output.includes(check.value);
       return ok ? { check: name, pass: true } : fail(`answer contains "${check.value}"`);
     }
+    case "contains-all": {
+      const missing = check.values.filter((v) => !output.includes(v));
+      return missing.length ? fail(`answer is missing ${missing.map((v) => `"${v}"`).join(", ")}`) : { check: name, pass: true };
+    }
+    case "contains-any":
+      return check.values.some((v) => output.includes(v)) ? { check: name, pass: true } : fail(`answer contains none of ${check.values.map((v) => `"${v}"`).join(", ")}`);
     case "equals":
       return output.trim() === check.value.trim() ? { check: name, pass: true } : fail(`answer was "${shorten(output)}"`);
     case "regex":
