@@ -1,0 +1,28 @@
+# Tests the app's real summary prompt (prompts/summarize.md), not a copy of it, so changing the prompt file
+# changes what is tested, and `regressly test --compare main` compares the prompt file as it is on main.
+# "echo" only repeats the input, so the format checks fail until you set a real model, e.g.
+# anthropic:claude-haiku-5-5, openai:<model> or ollama:<model>.
+model: echo
+system: { file: ../prompts/summarize.md }
+prompt: "{{article}}"
+
+# the output format every summary must keep
+expect:
+  - contains-all: ["ONE SENTENCE SUMMARY:", "MAIN POINTS:", "TAKEAWAYS:"]
+  - not-regex: /^\s*[-*•] /m     # numbered lists, never bullets
+  - not-contains: "Note:"
+  - max-words: 250
+
+cases:
+  - name: tide pools article
+    vars:
+      article: { file: fixtures/tide-pools.txt }
+    expect:
+      - icontains: tide pool
+      - judge: mentions at least one way an animal copes with the changing water
+
+  - name: too short to summarize
+    vars:
+      article: { file: fixtures/one-word.txt }
+    expect:
+      - judge: does not invent facts that are not in the input
