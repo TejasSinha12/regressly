@@ -34,6 +34,8 @@ You move to a cheaper model and JSON output starts arriving wrapped in prose. No
 regressly is the test suite for that:
 
 - **Plain YAML test files** next to your code: the prompt, some inputs, and what every good answer must do.
+- **Tests the prompt your app really sends.** Point a test at `prompts/summarize.md` instead of copying it, so the
+  test can't drift from the app.
 - **Fast exact checks**: contains, not-contains, regex, valid JSON with the keys your code reads, word limits.
 - **AI-judged checks** for what exact checks can't see: `judge: never promises a refund after 30 days`.
 - **A baseline, not a pass mark.** `--compare main` fails only when something that passed on `main` now fails, or
@@ -47,7 +49,7 @@ regressly is the test suite for that:
 ## Quick start
 
 ```bash
-npx github:TejasSinha12/regressly init      # creates regressly/example.yaml
+npx github:TejasSinha12/regressly init      # creates regressly/example.yaml and a commented .regressly.yaml
 npx github:TejasSinha12/regressly test      # runs it (free: the example uses the echo model)
 ```
 
@@ -81,14 +83,40 @@ cases:
 |---|---|
 | `contains: text` / `icontains: text` | includes the text (`icontains` ignores case) |
 | `not-contains: text` | doesn't include the text |
+| `contains-all: [a, b]` | includes every one of them (the failure names the missing ones) |
+| `contains-any: [a, b]` | includes at least one of them |
 | `equals: text` | is exactly the text (surrounding spaces ignored) |
 | `regex: /pattern/flags` | matches the pattern |
+| `not-regex: /pattern/flags` | doesn't match it anywhere (the failure shows the line that did) |
 | `max-words: n` / `min-words: n` | has at most / at least n words |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
 | `language: es` / `language: [hi, en]` | is written in that language (16 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
+
+### Prompts and inputs in files
+
+If your app keeps its prompts in files, test those files instead of a copy. Long inputs can live in files too:
+
+```yaml
+# regressly/summarize.yaml
+model: anthropic:claude-haiku-5-5
+system: { file: ../prompts/summarize.md }     # relative to this test file
+prompt: "{{article}}"
+expect:
+  - contains-all: ["ONE SENTENCE SUMMARY:", "MAIN POINTS:", "TAKEAWAYS:"]
+  - not-regex: /^\s*[-*] /m                    # numbered lists, never bullets
+cases:
+  - name: tide pools article
+    vars:
+      article: { file: fixtures/tide-pools.txt }
+```
+
+Edit `prompts/summarize.md` and the next run tests the new text; `--compare main` reads the prompt file as it is on
+`main`, so you see what the edit changed. `{{placeholders}}` in a prompt file work like inline ones. Paths must stay
+inside the folder you run regressly from. A runnable version is in
+[examples/summarize-prompt-file](examples/summarize-prompt-file).
 
 ### Structured answers and languages
 
@@ -196,11 +224,11 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>
-regressly init
+regressly init                      create regressly/example.yaml and a commented .regressly.yaml
 ```
 
-**Comparing with a branch.** `--compare main` reads your test files as they are on `main` (with `git show`, without
-touching your working tree), runs them, runs the current ones, and compares. No baseline file to keep up to date.
+**Comparing with a branch.** `--compare main` reads your test files, and the prompt and input files they point to,
+as they are on `main` (with `git show`, without touching your working tree), runs them, runs the current ones, and compares. No baseline file to keep up to date.
 
 **Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings. A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
@@ -277,8 +305,8 @@ push.
 ## Roadmap
 
 - `regressly scan`: find the prompts in your code, so your agent starts from a list instead of a search
-- Reading prompts straight from your code, so test files never drift from the app
-- Examples on real open-source LLM apps
+- Reading prompts that are strings inside your code (prompt files work today)
+- More examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).
 
