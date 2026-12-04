@@ -17,7 +17,15 @@ every prompt or model change against it. Never claim a change is safe without ru
 
 ## 2. Write the test files
 One YAML file per prompt in `regressly/`, named after what the prompt does (`regressly/summarize-ticket.yaml`).
-Copy the prompt text **exactly** as the app sends it, turning the parts that vary into `{{placeholders}}`.
+
+- **If the app keeps the prompt in its own file** (`prompts/summarize.md`, a `system.md`, a template), point at it
+  instead of copying it: `system: { file: ../prompts/summarize.md }` or `prompt: { file: ... }`, relative to the
+  test file. The test then always uses the real prompt, and `--compare main` reads the prompt file as it is on main.
+  `{{placeholders}}` in the file are filled like inline ones. Paths must stay inside the project folder.
+- **If the prompt is a string in the code,** copy it **exactly** as the app sends it, turning the parts that vary
+  into `{{placeholders}}`.
+- Long inputs (an article, a transcript, a document) go in files next to the test, e.g.
+  `vars: { article: { file: fixtures/article.txt } }`.
 
 ```yaml
 model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, ollama:)
@@ -32,8 +40,14 @@ cases:
       - icontains: 30 days
 ```
 
-Checks: `contains`, `icontains`, `not-contains`, `equals`, `regex` (`/pattern/flags`), `max-words`, `min-words`,
-`json` (`true`, or a list of keys the object must have), `json-schema`, `language`, `similar-to`, and `judge`.
+Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-any` (lists), `equals`, `regex` and
+`not-regex` (`/pattern/flags`), `max-words`, `min-words`, `json` (`true`, or a list of keys the object must have),
+`json-schema`, `language`, `similar-to`, and `judge`.
+
+- `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
+  every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`).
+- `not-regex:` for what the prompt forbids in a shape, not a word: `not-regex: /^\s*[-*] /m` for "no bullet points".
+  The failure shows the line that matched.
 
 - `json-schema:` when the code parses the answer. Copy the shape the code really reads (often a zod/pydantic model
   or a TypeScript type next to the call): `type`, `properties`, `required`, `enum`, `items`, `additionalProperties`,
@@ -88,7 +102,8 @@ Good cases:
   target branch and posts one comment that it updates on each push.
 
 ## Project settings
-Put shared defaults in `.regressly.yaml` at the project root, so you, CI and the user run the same thing:
+Put shared defaults in `.regressly.yaml` at the project root, so you, CI and the user run the same thing
+(`npx regressly init` writes a commented one, and leaves files that exist alone):
 
 ```yaml
 model: anthropic:claude-haiku-5-5        # for test files that name no model
