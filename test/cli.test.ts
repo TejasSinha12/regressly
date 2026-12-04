@@ -29,7 +29,7 @@ beforeAll(async () => {
 
 describe("cli (built)", () => {
   it("init, test, then catches a regression against the saved baseline", async () => {
-    expect((await cli("init")).stdout).toContain("Created regressly/example.yaml");
+    expect((await cli("init")).stdout).toContain("Created regressly/example.yaml and .regressly.yaml");
     const first = await cli("test", "--out", ".regressly/base.json");
     expect(first.code).toBe(0);
     expect(first.stdout).toContain("All cases passed.");
@@ -113,5 +113,20 @@ describe("cli (built)", () => {
     const second = await cli("test", "app/regressly", "--compare", "app/base.json");
     expect(second.code).toBe(1);
     expect(second.stdout).toContain("kids");
+  });
+
+  it("init writes a commented settings file that loads as no settings, and never overwrites", async () => {
+    const own = await mkdtemp(join(tmpdir(), "regressly-init-"));
+    const init = () => exec("node", [CLI, "init"], { cwd: own, env: { PATH: process.env.PATH, NO_COLOR: "1" } });
+    expect((await init()).stdout).toContain("Created regressly/example.yaml and .regressly.yaml");
+    const { parseConfig } = await import("../src/config.js");
+    expect(parseConfig(await readFile(join(own, ".regressly.yaml"), "utf8"), ".regressly.yaml")).toEqual({ file: ".regressly.yaml" });
+    // uncommenting a line gives a valid setting
+    const uncommented = (await readFile(join(own, ".regressly.yaml"), "utf8")).replace("# model: ", "model: ").replace("# concurrency: 4", "concurrency: 4");
+    expect(parseConfig(uncommented, "x")).toMatchObject({ model: "anthropic:claude-haiku-5-5", concurrency: 4 });
+
+    await writeFile(join(own, ".regressly.yaml"), "model: echo\n");
+    await expect(init()).rejects.toMatchObject({ stderr: expect.stringContaining("already exist") });
+    expect(await readFile(join(own, ".regressly.yaml"), "utf8")).toBe("model: echo\n");
   });
 });

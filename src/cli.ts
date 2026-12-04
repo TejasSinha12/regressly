@@ -33,7 +33,8 @@ Usage
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
-  regressly init                        Create ${DEFAULT_DIR}/example.yaml to start from
+  regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
+                                        to start from (files that exist are left alone)
 
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
@@ -80,6 +81,26 @@ cases:
       question: When are you open?
     expect:
       - regex: /open|hours/i
+`;
+
+const CONFIG = `# regressly project settings. Every line is optional; flags on the command line win.
+# Uncomment what you need.
+
+# model for test files that don't name one
+# model: anthropic:claude-haiku-5-5
+
+# model that grades "judge" checks in files that don't name a judge-model
+# judge-model: anthropic:claude-sonnet-5-5
+
+# model calls at once
+# concurrency: 4
+
+# where the test files are (default: regressly)
+# tests: [regressly]
+
+# US dollars per million tokens, for models regressly has no price for (Claude prices are built in)
+# prices:
+#   openai:my-model: { input: 1, output: 4 }
 `;
 
 class UsageError extends Error {}
@@ -216,11 +237,20 @@ async function compareCommand(args: string[]) {
 }
 
 async function init() {
-  const file = join(DEFAULT_DIR, "example.yaml");
-  if (await exists(file)) throw new UsageError(`${file} already exists.`);
-  await mkdir(DEFAULT_DIR, { recursive: true });
-  await writeFile(file, EXAMPLE);
-  console.log(`Created ${file}. Run it with: regressly test`);
+  const files: [string, string][] = [
+    [join(DEFAULT_DIR, "example.yaml"), EXAMPLE],
+    [".regressly.yaml", CONFIG],
+  ];
+  const created: string[] = [];
+  for (const [file, text] of files) {
+    // .regressly.yml counts as an existing settings file too
+    if ((await exists(file)) || (file === ".regressly.yaml" && (await exists(".regressly.yml")))) continue;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+    created.push(file);
+  }
+  if (!created.length) throw new UsageError(`${files.map(([f]) => f).join(" and ")} already exist.`);
+  console.log(`Created ${created.join(" and ")}. Run the tests with: regressly test`);
 }
 
 async function main() {
