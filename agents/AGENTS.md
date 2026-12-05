@@ -1,10 +1,14 @@
 ## Prompt regression tests (regressly)
 
 This project tests its LLM prompts with [regressly](https://github.com/TejasSinha12/regressly). Test files live in
-`regressly/`, one YAML file per prompt. When the app keeps a prompt in its own file, the test points at it
-(`system: { file: ../prompts/x.md }`, relative to the test file) so it always tests the real prompt; prompts that
-are strings in code are copied exactly as the app sends them. Long inputs live in files too:
-`vars: { article: { file: fixtures/article.txt } }`.
+`regressly/`, one YAML file per prompt. Tests point at the real prompt instead of a copy, relative to the test
+file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
+variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
+placeholders become vars). `npx regressly scan` lists the prompts in the code with the line to paste. Prompts that
+code builds (e.g. filling in `{datetime.now()}`) are copied exactly as the app sends them. Long inputs live in files
+too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
+For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
+holds the earlier messages; the prompt is the user's next one.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
   the same tests as they are on `main`). Without git, compare with a saved run instead:

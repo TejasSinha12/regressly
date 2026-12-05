@@ -9,7 +9,10 @@ You find the prompts the app sends to a model, write test cases for them, save a
 every prompt or model change against it. Never claim a change is safe without running the tests.
 
 ## 1. Find the prompts
-- Search the code for LLM calls: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
+- Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
+  code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
+  prompts it found but can't read because code builds them.
+- Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
   answer must always do or never do. Read nearby code that parses the answer: if the app runs `JSON.parse` on it,
@@ -22,8 +25,19 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   instead of copying it: `system: { file: ../prompts/summarize.md }` or `prompt: { file: ... }`, relative to the
   test file. The test then always uses the real prompt, and `--compare main` reads the prompt file as it is on main.
   `{{placeholders}}` in the file are filled like inline ones. Paths must stay inside the project folder.
-- **If the prompt is a string in the code,** copy it **exactly** as the app sends it, turning the parts that vary
-  into `{{placeholders}}`.
+- **If the prompt is a string in the code** (a constant, or a function that returns an f-string or template
+  literal), point at it by name: `prompt: { file: ../app/prompts.py, name: answer_prompt }`. Its own placeholders
+  (`{question}` in Python, `${question}` in JS/TS) become vars, so each case sets `vars: { question: ... }`.
+  `dedent(...)`, `.strip()` and strings joined inside parentheses are handled. The name must be unique in the file.
+- **If code builds the prompt** (it fills in `{datetime.now()}`, joins lists, or adds pieces conditionally),
+  regressly says so; then copy the prompt **exactly** as the app sends it, turning the parts that vary into
+  `{{placeholders}}`, and add a comment naming the function it came from.
+- Values every case shares (a company name, the same shop notes) go in a file-level `vars:` block; a case's own
+  vars win.
+- **Chat apps:** to test a reply in the middle of a conversation, give the case a `history:` of earlier messages
+  (`- user: ...` / `- assistant: ...`, taking turns, starting with the user and ending with the assistant). The
+  prompt is the user's next message. A `history:` at the top of the file applies to every case without its own.
+  Use it for what depends on earlier turns: remembering an order number, not asking again, staying in a role.
 - Long inputs (an article, a transcript, a document) go in files next to the test, e.g.
   `vars: { article: { file: fixtures/article.txt } }`.
 

@@ -5,9 +5,12 @@ alwaysApply: false
 
 When asked to test prompts or add LLM evals, or before changing a prompt or the model an app uses:
 
-1. Find each prompt the app sends and write `regressly/<what-it-does>.yaml`: the exact prompt with `{{placeholders}}`
-   (or, when the prompt lives in its own file, `system: { file: ../prompts/x.md }` / `prompt: { file: ... }`, so the
-   test uses the real one; long inputs as `vars: { doc: { file: fixtures/doc.txt } }`), the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
+1. Run `npx regressly scan` to list the prompts in the code. For each prompt the app sends, write
+   `regressly/<what-it-does>.yaml` pointing at the real prompt: `prompt: { file: ../app/prompts.py, name: fn_or_var }`
+   for a prompt in Python or JS/TS code (its `{x}` / `${x}` placeholders become vars), `system: { file: ../prompts/x.md }`
+   for a prompt file, or, only when code builds the prompt, an exact copy with `{{placeholders}}`. Long inputs as
+   `vars: { doc: { file: fixtures/doc.txt } }`; values all cases share in a file-level `vars:`; for chat apps, earlier
+   messages as a case's `history:` (`- user:` / `- assistant:`, ending with the assistant). Use the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
    checks for what the code relies on (`json-schema` with the shape the code parses, `max-words`, `icontains`,
    `not-contains`, `contains-all: [...]` for required sections, `contains-any`, `regex`, `not-regex` for forbidden
    shapes like bullets, `language: <code>` for "answer in the user's language", `similar-to` for drift from a
