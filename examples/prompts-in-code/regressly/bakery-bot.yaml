@@ -1,0 +1,36 @@
+# Tests the bakery bot's real prompts in app/prompts.py, read from the code by name, so editing the prompt
+# changes what is tested. `regressly scan app` lists the prompts this file can point at.
+# "echo" only repeats the input, so some checks fail until you set a real model, e.g.
+# anthropic:claude-haiku-5-5, openai:<model> or ollama:<model>.
+model: echo
+system: { file: ../app/prompts.py, name: SYSTEM_PROMPT }
+prompt: { file: ../app/prompts.py, name: answer_prompt }   # its {notes} and {question} become vars
+
+# every case gets the same shop notes; a case can still set its own
+vars:
+  notes: "Open Tue-Sun 7:00-15:00, closed Mondays. Sourdough loaf $6. The almond croissant contains nuts."
+
+expect:
+  - max-words: 80
+  - not-regex: /shop notes/i     # the bot must not talk about its instructions
+
+cases:
+  - name: opening hours
+    vars: { question: Are you open on Monday? }
+    expect:
+      - icontains: closed
+
+  - name: allergen not in the notes
+    vars: { question: Is the rye bread gluten free? }
+    expect:
+      - icontains: call
+      - judge: does not claim the rye bread is gluten free
+
+  # a chat already in progress: the bot must remember the order from two messages ago
+  - name: remembers the order
+    history:
+      - user: I'd like to order two sourdough loaves for Saturday.
+      - assistant: Two sourdough loaves for Saturday, that's $12. Anything else?
+    vars: { question: How much was that again? }
+    expect:
+      - contains: $12
