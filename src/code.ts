@@ -394,6 +394,8 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
   let isFunction = anchor.isFunction;
   // calls the string is passed through, e.g. dedent
   const wrappers: string[] = [];
+  // how many "(" are open where the string starts, e.g. PROMPT = ( "..." "..." )
+  let parens = 0;
   if (!isFunction) {
     // NAME = "..." or NAME = Template.from_template("..."): skip a wrapping call to reach the string.
     // An arrow function with a body is read like a function: the prompt is what it returns.
@@ -406,7 +408,10 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
         break;
       }
       i = j;
-      if (t.kind === "string") break;
+      if (t.kind === "string") {
+        parens = depth;
+        break;
+      }
       if (t.text === "=>") {
         if ((tokens[j + 1] as Other | undefined)?.text === "{") isFunction = true;
         else i = j + 1;
@@ -438,7 +443,6 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
   }
   if (i < 0) throw new CodeError(`${where} is not set to a string on the same line. regressly can read a prompt written as one string; copy this one into the test file.`);
   // skip wrapping parentheses and calls: return ( "..." "..." ), return dedent("""...""")
-  let parens = 0;
   for (;;) {
     const w = tokens[i] as Other | undefined;
     if (w?.kind === "punct" && w.text === "(") parens++;

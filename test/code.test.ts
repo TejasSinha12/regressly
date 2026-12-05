@@ -9,6 +9,11 @@ import textwrap
 
 SYSTEM = "You are a careful research assistant."
 
+LONG = (
+    "Line one. "
+    "Line two."
+)
+
 GREETING: str = 'Hi {name}, welcome back!'
 
 PLAIN_TEMPLATE = """Topic: {task}
@@ -95,7 +100,8 @@ function read(name: string, file = "app/prompts.py", source = python) {
 describe("prompts in Python code", () => {
   it("reads a constant and turns {name} placeholders into vars", () => {
     expect(read("SYSTEM").template).toBe("You are a careful research assistant.");
-    expect(read("GREETING")).toMatchObject({ template: "Hi {{name}}, welcome back!", vars: ["name"], line: 6 });
+    expect(read("LONG").template).toBe("Line one. Line two.");
+    expect(read("GREETING")).toMatchObject({ template: "Hi {{name}}, welcome back!", vars: ["name"], line: 11 });
   });
 
   it("keeps doubled braces as literal braces in format templates", () => {
@@ -112,7 +118,7 @@ describe("prompts in Python code", () => {
     const p = read("quick_summary");
     expect(p.template).toBe('\nAnswer the query using ONLY the results.\nQuery: "{{query}}"\n\nResults:\n{{context}}\n');
     expect(p.vars).toEqual(["query", "context"]);
-    expect(p.line).toBe(23);
+    expect(p.line).toBe(28);
   });
 
   it("joins strings written next to each other inside parentheses, with a multi-line signature", () => {
