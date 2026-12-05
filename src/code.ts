@@ -1,0 +1,477 @@
+import { extname } from "node:path";
+
+/**
+ * Read prompts that live in an app's code, so a test uses the real prompt instead of a copy that drifts:
+ *
+ *   prompt: { file: ../app/prompts.py, name: generate_summary_prompt }
+ *
+ * Python and JavaScript/TypeScript are supported. `name` is a function that returns the prompt, or a variable,
+ * constant or field it is assigned to. The prompt's own placeholders become regressly vars: `{query}` in Python
+ * (f-strings and .format/LangChain templates), `${query}` in JS/TS template literals.
+ */
+
+export type Language = "python" | "js";
+
+export class CodeError extends Error {}
+
+const LANGUAGES: Record<string, Language> = {
+  ".py": "python",
+  ".js": "js",
+  ".mjs": "js",
+  ".cjs": "js",
+  ".jsx": "js",
+  ".ts": "js",
+  ".mts": "js",
+  ".cts": "js",
+  ".tsx": "js",
+};
+
+export function languageOf(path: string): Language | undefined {
+  return LANGUAGES[extname(path).toLowerCase()];
+}
+
+interface Literal {
+  kind: "string";
+  start: number;
+  end: number;
+  /** The text with escapes resolved, and placeholders already turned into {{name}}. */
+  template: string;
+  /** Placeholder names, in order of first use. */
+  vars: string[];
+  /** Placeholders that are code, not plain names, e.g. {", ".join(tools)}. */
+  expressions: string[];
+}
+
+interface Other {
+  kind: "word" | "punct";
+  start: number;
+  end: number;
+  text: string;
+}
+
+type Token = Literal | Other;
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
+
+function unescape(body: string, raw: boolean): string {
+  if (raw) return body;
+  return body.replace(/\\(\r?\n|.)/g, (_, c: string) => {
+    switch (c) {
+      case "n":
+        return "\n";
+      case "t":
+        return "\t";
+      case "r":
+        return "\r";
+      case "\\":
+      case "'":
+      case '"':
+      case "`":
+      case "$":
+      case "{":
+      case "}":
+        return c;
+      default:
+        // a backslash at the end of a line continues the string
+        return c === "\n" || c === "\r\n" ? "" : "\\" + c;
+    }
+  });
+}
+
+/** Turn a Python string body into a regressly template. Format-style strings use {name} and {{ for a literal brace. */
+function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "expressions"> {
+  const vars: string[] = [];
+  const expressions: string[] = [];
+  let out = "";
+  const text = unescape(body, raw);
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if ((c === "{" || c === "}") && text[i + 1] === c) {
+      out += c;
+      i++;
+      continue;
+    }
+    if (c === "{") {
+      const close = text.indexOf("}", i);
+      if (close < 0) {
+        out += c;
+        continue;
+      }
+      const inside = text.slice(i + 1, close);
+      // {name}, {name:.2f}, {name!r}, {name=}
+      const name = inside.split(/[!:=]/)[0].trim();
+      if (IDENT.test(name)) {
+        if (!vars.includes(name)) vars.push(name);
+        out += `{{${name}}}`;
+        i = close;
+        continue;
+      }
+      if (fString) {
+        expressions.push(`{${inside}}`);
+        i = close;
+        continue;
+      }
+      // a plain string with a brace that isn't a placeholder, e.g. an inline JSON example
+      out += c;
+      continue;
+    }
+    out += c;
+  }
+  return { template: out, vars, expressions };
+}
+
+/** Turn a JS template literal body into a regressly template: ${name} is a placeholder. */
+function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" | "vars" | "expressions"> {
+  const vars: string[] = [];
+  const expressions: string[] = [];
+  if (!backtick) return { template: unescape(body, false), vars, expressions };
+  let out = "";
+  let last = 0;
+  // ${...} with no nested braces; the tokenizer already matched nested ones
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (body[i] === "$" && body[i + 1] === "{") {
+      let depth = 1;
+      let j = i + 2;
+      for (; j < body.length && depth; j++) {
+        if (body[j] === "{") depth++;
+        else if (body[j] === "}") depth--;
+      }
+      const inside = body.slice(i + 2, j - 1).trim();
+      out += unescape(body.slice(last, i), false);
+      if (IDENT.test(inside)) {
+        if (!vars.includes(inside)) vars.push(inside);
+        out += `{{${inside}}}`;
+      } else {
+        expressions.push("${" + inside + "}");
+      }
+      last = j;
+      i = j - 1;
+    }
+  }
+  out += unescape(body.slice(last), false);
+  return { template: out, vars, expressions };
+}
+
+/** Find where a string literal starting at `i` with `quote` ends (the index after the closing quote). */
+function endOf(source: string, i: number, quote: string, language: Language): number {
+  let j = i + quote.length;
+  while (j < source.length) {
+    const c = source[j];
+    if (c === "\\") {
+      j += 2;
+      continue;
+    }
+    if (language === "js" && quote === "`" && c === "$" && source[j + 1] === "{") {
+      // skip the expression, which may hold strings and braces of its own
+      let depth = 1;
+      j += 2;
+      while (j < source.length && depth) {
+        const d = source[j];
+        if (d === "'" || d === '"' || d === "`") j = endOf(source, j, d, language);
+        else {
+          if (d === "{") depth++;
+          else if (d === "}") depth--;
+          j++;
+        }
+      }
+      continue;
+    }
+    if (source.startsWith(quote, j)) return j + quote.length;
+    // a one-line string can't cross a line
+    if (quote.length === 1 && quote !== "`" && c === "\n") return j;
+    j++;
+  }
+  return j;
+}
+
+/** Split code into string literals, words and punctuation, skipping comments. Good enough to find prompts, not a full parser. */
+export function tokenize(source: string, language: Language, from = 0): Token[] {
+  const tokens: Token[] = [];
+  let i = from;
+  while (i < source.length) {
+    const c = source[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if ((language === "python" && c === "#") || (language === "js" && source.startsWith("//", i))) {
+      const nl = source.indexOf("\n", i);
+      i = nl < 0 ? source.length : nl;
+      continue;
+    }
+    if (language === "js" && source.startsWith("/*", i)) {
+      const close = source.indexOf("*/", i + 2);
+      i = close < 0 ? source.length : close + 2;
+      continue;
+    }
+    if (language === "python") {
+      const m = /^([rRbBuUfF]{0,2})('''|"""|'|")/.exec(source.slice(i, i + 5));
+      if (m && (m[1] === "" || !/[\w]/.test(source[i - 1] ?? ""))) {
+        const prefix = m[1].toLowerCase();
+        const quote = m[2];
+        const start = i;
+        const bodyStart = i + m[0].length;
+        const end = endOf(source, i + m[1].length, quote, language);
+        const body = source.slice(bodyStart, end - quote.length);
+        tokens.push({ kind: "string", start, end, ...pythonTemplate(body, prefix.includes("r"), prefix.includes("f")) });
+        i = end;
+        continue;
+      }
+    } else if (c === "'" || c === '"' || c === "`") {
+      const end = endOf(source, i, c, language);
+      tokens.push({ kind: "string", start: i, end, ...jsTemplate(source.slice(i + 1, end - 1), c === "`") });
+      i = end;
+      continue;
+    }
+    const word = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 200));
+    if (word) {
+      tokens.push({ kind: "word", start: i, end: i + word[0].length, text: word[0] });
+      i += word[0].length;
+      continue;
+    }
+    const punct = source.startsWith("=>", i) ? "=>" : c;
+    tokens.push({ kind: "punct", start: i, end: i + punct.length, text: punct });
+    i += punct.length;
+  }
+  return tokens;
+}
+
+export interface CodePrompt {
+  name: string;
+  /** 1-based line where the prompt's text starts. */
+  line: number;
+  template: string;
+  vars: string[];
+}
+
+/** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
+function anchorOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
+  const n = name.replace(/[$]/g, "\\$");
+  const patterns: [RegExp, boolean][] =
+    language === "python"
+      ? [
+          [new RegExp(`^[ \\t]*(?:async[ \\t]+)?def[ \\t]+${n}[ \\t]*\\(`, "m"), true],
+          [new RegExp(`^[ \\t]*(?:self\\.)?${n}[ \\t]*(?::[^=\\n]+)?=(?!=)`, "m"), false],
+        ]
+      : [
+          [new RegExp(`(?:^|[\\s;])(?:async[ \\t]+)?function\\*?[ \\t]+${n}[ \\t]*[(<]`, "m"), true],
+          [new RegExp(`(?:^|[\\s;(])(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${n}\\b[^=\\n]*=(?!=)`, "m"), false],
+          [new RegExp(`^[ \\t]*(?:(?:public|private|protected|static|readonly|async)[ \\t]+)*${n}[ \\t]*\\([^)]*\\)[^{\\n]*\\{`, "m"), true],
+          [new RegExp(`^[ \\t]*(?:(?:public|private|protected|static|readonly)[ \\t]+)*["']?${n}["']?[ \\t]*[:=](?!=)`, "m"), false],
+        ];
+  for (const [pattern, isFunction] of patterns) {
+    const m = pattern.exec(source);
+    // a function's tokens start at its name, so its parameters and body can be told apart
+    if (m) return { index: isFunction ? m.index + m[0].lastIndexOf(name) + name.length : m.index + m[0].length, isFunction };
+  }
+  return undefined;
+}
+
+/** Join a literal with the ones right after it: adjacent (Python) or with + (JS and Python). */
+function joinLiterals(source: string, tokens: Token[], at: number, where: string, language: Language, inParens: boolean): { literal: Literal; next: number } {
+  const first = tokens[at] as Literal;
+  let template = first.template;
+  const vars = [...first.vars];
+  const expressions = [...first.expressions];
+  let i = at + 1;
+  for (;;) {
+    const t = tokens[i];
+    let next: Token | undefined;
+    // Python joins strings written next to each other, across lines only inside parentheses
+    if (t?.kind === "string") {
+      if (language !== "python" || (!inParens && source.slice(tokens[i - 1].end, t.start).includes("\n"))) break;
+      next = t;
+    }
+    else if (t?.kind === "punct" && t.text === "+") {
+      next = tokens[i + 1];
+      if (next?.kind !== "string") throw new CodeError(`${where}: the prompt is built with code (joined to "${tokenText(next)}"). regressly can read a prompt written as one string.`);
+      i++;
+    }
+    if (next?.kind !== "string") break;
+    template += next.template;
+    for (const v of next.vars) if (!vars.includes(v)) vars.push(v);
+    expressions.push(...next.expressions);
+    i++;
+  }
+  return { literal: { ...first, template, vars, expressions }, next: i };
+}
+
+function tokenText(t: Token | undefined): string {
+  if (!t) return "the end of the file";
+  return t.kind === "string" ? "a string" : t.text;
+}
+
+/**
+ * The index of the first token after a function's body. Python: the first token that starts a line at or left of
+ * the def's indent. JS: the brace that closes the body.
+ */
+function bodyEnd(source: string, tokens: Token[], defEnd: number, language: Language): number {
+  if (language === "python") {
+    const lineStart = source.lastIndexOf("\n", defEnd) + 1;
+    const indent = /^[ \t]*/.exec(source.slice(lineStart))![0].length;
+    // the body starts after the ":" that ends the (maybe multi-line) signature
+    let parens = 0;
+    let from = 0;
+    for (; from < tokens.length; from++) {
+      const text = (tokens[from] as Other).text;
+      if (text === "(" || text === "[") parens++;
+      else if (text === ")" || text === "]") parens--;
+      else if (text === ":" && parens === 0) break;
+    }
+    for (let j = from + 1; j < tokens.length; j++) {
+      const start = tokens[j].start;
+      const before = source.slice(source.lastIndexOf("\n", start - 1) + 1, start);
+      if (/^[ \t]*$/.test(before) && before.length <= indent && source.lastIndexOf("\n", start - 1) >= defEnd) {
+        // decorators and the next def or class end it; so does any other statement at that level
+        return j;
+      }
+    }
+    return tokens.length;
+  }
+  // the body is the first { outside the parameters' parentheses
+  let parens = 0;
+  let depth = 0;
+  for (let j = 0; j < tokens.length; j++) {
+    const text = (tokens[j] as Other).text;
+    if (text === "(") parens++;
+    else if (text === ")") parens--;
+    else if (text === "{" && (depth > 0 || parens === 0)) depth++;
+    else if (text === "}" && depth > 0 && --depth === 0) return j + 1;
+  }
+  return tokens.length;
+}
+
+const TRIMS: Record<string, (text: string) => string> = {
+  strip: (t) => t.trim(),
+  trim: (t) => t.trim(),
+  lstrip: (t) => t.trimStart(),
+  trimStart: (t) => t.trimStart(),
+  rstrip: (t) => t.trimEnd(),
+  trimEnd: (t) => t.trimEnd(),
+};
+
+/** Python's textwrap.dedent: remove the indent every non-blank line shares. */
+export function dedent(text: string): string {
+  const lines = text.split("\n");
+  const indents = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)![0]);
+  if (!indents.length) return text;
+  let common = indents[0];
+  for (const indent of indents) while (!indent.startsWith(common)) common = common.slice(0, -1);
+  return lines.map((l) => (l.trim() ? l.slice(common.length) : l.replace(/^[ \t]+$/, ""))).join("\n");
+}
+
+/** The index of the ")" that closes the "(" at `open`. */
+function matching(tokens: Token[], open: number): number {
+  let depth = 0;
+  for (let j = open; j < tokens.length; j++) {
+    const text = (tokens[j] as Other).text;
+    if (text === "(") depth++;
+    else if (text === ")" && --depth === 0) return j;
+  }
+  return tokens.length;
+}
+
+function lineOf(source: string, index: number): number {
+  return source.slice(0, index).split("\n").length;
+}
+
+/**
+ * Read the prompt called `name` from source code. Throws a CodeError that says what was found instead when the
+ * prompt isn't a plain string, so the person knows to copy it into the test file.
+ */
+export function extractPrompt(source: string, name: string, path: string): CodePrompt {
+  const language = languageOf(path);
+  if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
+  const where = `${path}, ${name}`;
+  const anchor = anchorOf(source, name, language);
+  if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
+  const tokens = tokenize(source, language, anchor.index);
+  let i = 0;
+  let isFunction = anchor.isFunction;
+  // calls the string is passed through, e.g. dedent
+  const wrappers: string[] = [];
+  if (!isFunction) {
+    // NAME = "..." or NAME = Template.from_template("..."): skip a wrapping call to reach the string.
+    // An arrow function with a body is read like a function: the prompt is what it returns.
+    let depth = 0;
+    for (let j = 0; j < tokens.length; j++) {
+      const t = tokens[j];
+      // a new line outside parentheses ends the statement, so a string further down is not this prompt
+      if (j > 0 && depth === 0 && (tokens[j - 1] as Other).text !== "=>" && source.slice(tokens[j - 1].end, t.start).includes("\n")) {
+        i = -1;
+        break;
+      }
+      i = j;
+      if (t.kind === "string") break;
+      if (t.text === "=>") {
+        if ((tokens[j + 1] as Other | undefined)?.text === "{") isFunction = true;
+        else i = j + 1;
+        break;
+      }
+      // (params) of an arrow function: jump over them, they may hold types and default strings
+      if (t.text === "(" && depth === 0) {
+        const close = matching(tokens, j);
+        if ((tokens[close + 1] as Other | undefined)?.text === "=>" || (tokens[close + 1] as Other | undefined)?.text === ":") {
+          const arrow = tokens.findIndex((x, k) => k > close && (x as Other).text === "=>");
+          if (arrow > 0) {
+            j = arrow - 1;
+            continue;
+          }
+        }
+      }
+      // the call's name and its opening parenthesis, e.g. PromptTemplate.from_template(
+      if (t.kind === "word") wrappers.push(t.text);
+      else if (t.text === "(") depth++;
+      else if (t.text === ")") depth--;
+      else if (t.text !== "." && t.text !== ",") break;
+    }
+  }
+  if (isFunction) {
+    const end = bodyEnd(source, tokens, anchor.index, language);
+    i = tokens.slice(0, end).findIndex((t) => t.kind === "word" && t.text === "return");
+    if (i < 0) throw new CodeError(`${where}: the function has no return`);
+    i++;
+  }
+  if (i < 0) throw new CodeError(`${where} is not set to a string on the same line. regressly can read a prompt written as one string; copy this one into the test file.`);
+  // skip wrapping parentheses and calls: return ( "..." "..." ), return dedent("""...""")
+  let parens = 0;
+  for (;;) {
+    const w = tokens[i] as Other | undefined;
+    if (w?.kind === "punct" && w.text === "(") parens++;
+    else if (w?.kind === "word" && /^[.(]$/.test((tokens[i + 1] as Other | undefined)?.text ?? "")) wrappers.push(w.text);
+    else if (!(w?.kind === "punct" && w.text === "." && wrappers.length)) break;
+    i++;
+  }
+  const t = tokens[i];
+  if (t?.kind !== "string") {
+    const what = isFunction ? "returns" : "is set to";
+    throw new CodeError(`${where} ${what} ${tokenText(t)}, not a string. regressly can read a prompt written as one string; copy this one into the test file.`);
+  }
+  const { literal, next } = joinLiterals(source, tokens, i, where, language, parens > 0);
+  // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
+  let template = wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
+  // step out of the wrapping parentheses: textwrap.dedent("""...""").strip()
+  let k = next;
+  for (let open = parens; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--) k++;
+  for (; (tokens[k] as Other | undefined)?.text === "."; k += 4) {
+    const method = (tokens[k + 1] as Other | undefined)?.text ?? "";
+    const trim = TRIMS[method];
+    if (trim) template = trim(template);
+    else if (method !== "format") {
+      throw new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
+    }
+    // only "...".strip() and friends chain; .format(...) has arguments and ends the prompt
+    if (method === "format" || (tokens[k + 3] as Other | undefined)?.text !== ")") break;
+  }
+  if ((tokens[k] as Other | undefined)?.text === "%") {
+    throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
+  }
+  if (literal.expressions.length) {
+    throw new CodeError(`${where}: the prompt fills in code, not just names: ${literal.expressions.join(", ")}. regressly can fill plain {name} placeholders; copy this prompt into the test file.`);
+  }
+  return { name, line: lineOf(source, literal.start), template, vars: literal.vars };
+}

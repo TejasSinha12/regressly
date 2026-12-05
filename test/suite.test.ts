@@ -78,7 +78,7 @@ describe("suite files", () => {
     expect(() => parseSuite(suite("{ file: missing.md }"), "t/a.yaml", { read })).toThrow(/points to missing.md, which could not be read \(looked for t\/missing.md\)/);
     expect(() => parseSuite(suite("{ file: /etc/passwd }"), "t/a.yaml", { read })).toThrow(/not an absolute path/);
     expect(() => parseSuite(suite("{ file: ../../secret.txt }"), "t/a.yaml", { read })).toThrow(/outside the project folder/);
-    expect(() => parseSuite(suite("{ path: x.md }"), "t/a.yaml", { read })).toThrow(/must be text, or \{ file: path\/to\/prompt.md \}/);
+    expect(() => parseSuite(suite("{ path: x.md }"), "t/a.yaml", { read })).toThrow(/must be text, \{ file: path\/to\/prompt.md \}, or \{ file: app\/prompts.py, name:/);
     expect(parseSuite(suite("{ file: ../p.md }"), "t/a.yaml", { read: (p) => `read ${p}` }).prompt).toBe("read p.md");
     expect(resolveFileRef("prompts/x.md", "regressly/a.yaml")).toBe(join("regressly", "prompts", "x.md"));
   });

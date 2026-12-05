@@ -1,0 +1,187 @@
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+import { CodeError, dedent, extractPrompt } from "../src/code.js";
+import { parseSuite } from "../src/suite.js";
+
+const python = `
+import textwrap
+
+SYSTEM = "You are a careful research assistant."
+
+GREETING: str = 'Hi {name}, welcome back!'
+
+PLAIN_TEMPLATE = """Topic: {task}
+Return JSON like {{"title": "..."}} and nothing else."""
+
+WRAPPED = PromptTemplate.from_template("Summarize {text} in {words} words")
+
+LATER = make_prompt()
+OTHER = "not this one"
+
+
+class Prompts:
+    @staticmethod
+    def quick_summary(query: str, context: str) -> str:
+        """Builds the quick summary prompt.
+        Returns: str
+        """
+        return f"""
+Answer the query using ONLY the results.
+Query: "{query}"
+
+Results:
+{context}
+"""
+
+    @staticmethod
+    def joined(query,
+               data):
+        return (
+            f'{data}\\n Using the above text, answer: "{query}".\\n '
+            f"Keep numbers and quotes."
+        )
+
+    def with_dedent(self, topic):
+        return textwrap.dedent(f"""
+            Write about {topic}.
+              - be brief
+        """).strip()
+
+    def dated(self, question):
+        return f"Today is {datetime.now().strftime('%B %d')}. {question}"
+
+    def joins(self, docs):
+        return "\\n".join(docs)
+
+    def no_return(self):
+        pass
+
+    def returns_variable(self):
+        prompt = "x"
+        return prompt
+`;
+
+const ts = `
+export const SYSTEM_PROMPT = \`You are a support agent for \${company}.
+Answer in under \${maxWords} words.\`;
+
+const plain = "Classify the ticket: ";
+
+export function triagePrompt(ticket: { title: string }) {
+  const unused = "not this one";
+  return \`Ticket: \${ticket.title}\`;
+}
+
+export const reviewPrompt = (diff: string, lang = "en") => \`Review this diff:\\n\${diff}\`.trim();
+
+const withBody = ({ question }: { question: string }) => {
+  return "Q: " + \`\${question}\`;
+};
+
+class Agent {
+  buildPrompt(goal: string) {
+    return \`Goal: \${goal}\`;
+  }
+}
+
+const built = "Hello " + name;
+`;
+
+function read(name: string, file = "app/prompts.py", source = python) {
+  return extractPrompt(source, name, file);
+}
+
+describe("prompts in Python code", () => {
+  it("reads a constant and turns {name} placeholders into vars", () => {
+    expect(read("SYSTEM").template).toBe("You are a careful research assistant.");
+    expect(read("GREETING")).toMatchObject({ template: "Hi {{name}}, welcome back!", vars: ["name"], line: 6 });
+  });
+
+  it("keeps doubled braces as literal braces in format templates", () => {
+    const p = read("PLAIN_TEMPLATE");
+    expect(p.template).toBe('Topic: {{task}}\nReturn JSON like {"title": "..."} and nothing else.');
+    expect(p.vars).toEqual(["task"]);
+  });
+
+  it("reads through a wrapping call, like PromptTemplate.from_template", () => {
+    expect(read("WRAPPED")).toMatchObject({ template: "Summarize {{text}} in {{words}} words", vars: ["text", "words"] });
+  });
+
+  it("reads what a function returns, skipping its docstring", () => {
+    const p = read("quick_summary");
+    expect(p.template).toBe('\nAnswer the query using ONLY the results.\nQuery: "{{query}}"\n\nResults:\n{{context}}\n');
+    expect(p.vars).toEqual(["query", "context"]);
+    expect(p.line).toBe(23);
+  });
+
+  it("joins strings written next to each other inside parentheses, with a multi-line signature", () => {
+    expect(read("joined").template).toBe('{{data}}\n Using the above text, answer: "{{query}}".\n Keep numbers and quotes.');
+  });
+
+  it("applies dedent and strip like Python would", () => {
+    expect(read("with_dedent").template).toBe("Write about {{topic}}.\n  - be brief");
+    expect(dedent("\n    a\n      b\n")).toBe("\na\n  b\n");
+  });
+
+  it("explains prompts it can't read, instead of guessing", () => {
+    expect(() => read("dated")).toThrow(/fills in code, not just names: \{datetime\.now\(\)\.strftime\('%B %d'\)\}/);
+    expect(() => read("joins")).toThrow(/built with code \(a string, then \.join\(\)\)/);
+    expect(() => read("no_return")).toThrow(/has no return/);
+    expect(() => read("returns_variable")).toThrow(/returns prompt, not a string/);
+    expect(() => read("LATER")).toThrow(/is not set to a string on the same line/);
+    expect(() => read("missing")).toThrow(/no function, variable or field called "missing"/);
+    expect(() => extractPrompt("X = 1", "X", "prompt.md")).toThrow(CodeError);
+  });
+});
+
+describe("prompts in JavaScript and TypeScript code", () => {
+  const readTs = (name: string) => read(name, "src/prompts.ts", ts);
+
+  it("reads template literals and turns ${name} into vars", () => {
+    expect(readTs("SYSTEM_PROMPT")).toMatchObject({
+      template: "You are a support agent for {{company}}.\nAnswer in under {{maxWords}} words.",
+      vars: ["company", "maxWords"],
+    });
+    expect(readTs("plain").template).toBe("Classify the ticket: ");
+  });
+
+  it("reads what functions, arrow functions and methods return", () => {
+    expect(readTs("reviewPrompt").template).toBe("Review this diff:\n{{diff}}");
+    expect(readTs("withBody").template).toBe("Q: {{question}}");
+    expect(readTs("buildPrompt").template).toBe("Goal: {{goal}}");
+  });
+
+  it("explains prompts built with code", () => {
+    expect(() => readTs("triagePrompt")).toThrow(/fills in code, not just names: \$\{ticket\.title\}/);
+    expect(() => readTs("built")).toThrow(/built with code \(joined to "name"\)/);
+  });
+});
+
+describe("test files that point at a prompt in code", () => {
+  it("uses the prompt's own placeholders as vars", async () => {
+    const dir = await mkdtemp(join(process.cwd(), ".tmp-code-"));
+    try {
+      await mkdir(join(dir, "app"));
+      await mkdir(join(dir, "regressly"));
+      await writeFile(join(dir, "app", "prompts.py"), python);
+      const file = relative(process.cwd(), join(dir, "regressly", "summary.yaml"));
+      const yaml = `prompt: { file: ../app/prompts.py, name: quick_summary }
+system: { file: ../app/prompts.py, name: SYSTEM }
+cases:
+  - vars: { query: tides, context: "[1] The moon pulls the sea." }
+    expect: [{ contains: moon }]`;
+      const suite = parseSuite(yaml, file);
+      expect(suite.system).toBe("You are a careful research assistant.");
+      expect(suite.prompt).toContain('Query: "{{query}}"');
+      expect(() => parseSuite(yaml.replace("query: tides, ", ""), file)).toThrow(/no var called "query"/);
+      expect(() => parseSuite(yaml.replace("name: quick_summary", "name: dated"), file)).toThrow(/"prompt": .*fills in code/);
+      expect(() => parseSuite(yaml.replace("{ file: ../app/prompts.py, name: SYSTEM }", "{ file: ../app/prompts.py, nme: SYSTEM }"), file)).toThrow(
+        /must be text, \{ file: path\/to\/system\.md \}, or \{ file: app\/prompts\.py, name:/,
+      );
+    } finally {
+      const { rm } = await import("node:fs/promises");
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

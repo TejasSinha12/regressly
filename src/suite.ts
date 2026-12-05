@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
+import { CodeError, extractPrompt } from "./code.js";
 
 /**
  * One test file. A suite is a prompt plus the cases it must keep passing, e.g.
@@ -113,23 +114,36 @@ export function resolveFileRef(ref: string, file: string): string {
   return path;
 }
 
-/** A field that is either text, or `{ file: path }` to read the text from a file next to the test file. */
+/**
+ * A field that is either text, `{ file: path }` to read the text from a file next to the test file, or
+ * `{ file: path, name: x }` to read the prompt that function or variable `x` holds in Python or JS/TS code.
+ */
 function textOf(value: unknown, field: string, file: string, read: ReadText): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value;
   if (typeof value === "object" && !Array.isArray(value)) {
     const keys = Object.keys(value);
-    const ref = (value as Record<string, unknown>).file;
-    if (keys.length === 1 && typeof ref === "string" && ref) {
+    const { file: ref, name } = value as Record<string, unknown>;
+    const named = keys.length === 2 && keys.includes("name") && typeof name === "string" && !!name;
+    if ((keys.length === 1 || named) && typeof ref === "string" && ref) {
       const path = resolveFileRef(ref, file);
+      let text: string;
       try {
-        return read(path);
+        text = read(path);
       } catch {
         throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
       }
+      if (!named) return text;
+      // a prompt kept in the app's code: read the string that function or variable holds
+      try {
+        return extractPrompt(text, name as string, ref).template;
+      } catch (error) {
+        if (error instanceof CodeError) throw new SuiteError(`${file}: "${field}": ${error.message}`);
+        throw error;
+      }
     }
   }
-  throw new SuiteError(`${file}: "${field}" must be text, or { file: path/to/${field}.md }`);
+  throw new SuiteError(`${file}: "${field}" must be text, { file: path/to/${field}.md }, or { file: app/prompts.py, name: the_function_or_variable }`);
 }
 
 /** Parse and validate one suite. Errors name the file and the case, in words a person can act on. */
