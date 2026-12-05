@@ -1,0 +1,129 @@
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { CodeError, extractPrompt, languageOf } from "./code.js";
+
+/**
+ * `regressly scan`: find the prompts in an app's code, so the agent writing tests knows what exists and can point
+ * a test at each one with `prompt: { file, name }`. It only reads files; nothing is sent anywhere.
+ */
+
+export interface FoundPrompt {
+  file: string;
+  line: number;
+  name: string;
+  vars: string[];
+  /** The first words of the prompt, on one line. */
+  preview: string;
+  /** Set when the name looks like a prompt but its text is built with code, so a test must copy it. */
+  unreadable?: string;
+}
+
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
+const MAX_FILE = 512 * 1024;
+
+/** Words that show up in prompts far more than in other strings. */
+const PROMPT_WORDS = /\b(you are|you're|assistant|answer|respond|reply|instructions?|task|summari[sz]e|classify|extract|json|the user|the following|do not|must|step by step|context|question)\b/gi;
+const PROMPT_NAME = /prompt|instruction|system|template|persona|message/i;
+
+/** Candidate names in a file: functions, and variables or fields assigned at the start of a line. */
+function candidates(source: string, path: string): string[] {
+  const language = languageOf(path)!;
+  const patterns =
+    language === "python"
+      ? [/^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z_]\w*)[ \t]*\(/gm, /^[ \t]*(?:self\.)?([A-Za-z_]\w*)[ \t]*(?::[^=\n]+)?=(?!=)/gm]
+      : [
+          /(?:^|[\s;])(?:async[ \t]+)?function\*?[ \t]+([A-Za-z_$][\w$]*)/gm,
+          /(?:^|[\s;(])(?:export[ \t]+)?(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)\b[^=\n]*=(?!=)/gm,
+          /^[ \t]*(?:(?:public|private|protected|static|readonly|async)[ \t]+)*([A-Za-z_$][\w$]*)[ \t]*\([^)\n]*\)[^{\n;]*\{/gm,
+          /^[ \t]*(?:(?:public|private|protected|static|readonly)[ \t]+)*["']?([A-Za-z_$][\w$]*)["']?[ \t]*[:=](?!=)/gm,
+        ];
+  const names: string[] = [];
+  for (const pattern of patterns) for (const m of source.matchAll(pattern)) if (!names.includes(m[1])) names.push(m[1]);
+  return names.filter((n) => !["if", "for", "while", "switch", "catch", "return", "constructor", "super"].includes(n));
+}
+
+/** Is this text a prompt, rather than a log line, a URL or an error message? */
+export function looksLikePrompt(text: string, name: string, vars: string[]): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  if (words < 8) return false;
+  const hints = (text.match(PROMPT_WORDS) ?? []).length + (PROMPT_NAME.test(name) ? 2 : 0) + (vars.length ? 1 : 0);
+  // long text with a hint, or shorter text with several
+  return (words >= 25 && hints >= 1) || hints >= 3;
+}
+
+function preview(text: string): string {
+  const flat = text.replace(/\{\{(\w+)\}\}/g, "{$1}").replace(/\s+/g, " ").trim();
+  return flat.length > 90 ? flat.slice(0, 87) + "..." : flat;
+}
+
+/** Find the prompts in one file's source. */
+export function scanSource(source: string, path: string): FoundPrompt[] {
+  if (!languageOf(path)) return [];
+  const found: FoundPrompt[] = [];
+  for (const name of candidates(source, path)) {
+    try {
+      const p = extractPrompt(source, name, path);
+      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, preview: preview(p.template) });
+    } catch (error) {
+      if (!(error instanceof CodeError)) throw error;
+      // only worth mentioning when the name says it's a prompt and the text is built with code
+      if (PROMPT_NAME.test(name) && /fills in code|built with code/.test(error.message)) {
+        const line = source.slice(0, source.search(new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`))).split("\n").length;
+        found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
+      }
+    }
+  }
+  return found.sort((a, b) => a.line - b.line);
+}
+
+/** Walk folders for Python and JS/TS files, skipping dependencies, builds and hidden folders. */
+export async function scan(paths: string[]): Promise<FoundPrompt[]> {
+  const files: string[] = [];
+  async function walk(path: string) {
+    const info = await stat(path).catch(() => null);
+    if (!info) throw new Error(`${path} does not exist`);
+    if (info.isFile()) {
+      if (languageOf(path) && info.size <= MAX_FILE) files.push(path);
+      return;
+    }
+    for (const entry of await readdir(path, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) await walk(child);
+      else if (entry.isFile() && languageOf(child) && !/\.(d\.ts|min\.js)$/.test(entry.name)) {
+        if ((await stat(child)).size <= MAX_FILE) files.push(child);
+      }
+    }
+  }
+  for (const p of paths) await walk(p);
+  const found: FoundPrompt[] = [];
+  for (const file of [...new Set(files)].sort()) {
+    const rel = relative(process.cwd(), file).split(sep).join("/") || file;
+    found.push(...scanSource(await readFile(file, "utf8"), rel));
+  }
+  return found;
+}
+
+/** The report: each prompt with the line to put in a test file in ./regressly. */
+export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string {
+  if (!found.length) return "No prompts found in Python or JS/TS code. If the app keeps prompts in .md or .txt files, point a test at one with prompt: { file: path }.";
+  const readable = found.filter((p) => !p.unreadable);
+  const unreadable = found.filter((p) => p.unreadable);
+  const up = testsDir.split("/").filter(Boolean).map(() => "..").join("/");
+  const lines: string[] = [];
+  if (readable.length) {
+    lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
+    for (const p of readable) {
+      lines.push(`  ${p.file}:${p.line}  ${p.name}${p.vars.length ? `  (vars: ${p.vars.join(", ")})` : ""}`);
+      lines.push(`    "${p.preview}"`);
+      lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name} }`, "");
+    }
+  }
+  if (unreadable.length) {
+    const one = unreadable.length === 1;
+    lines.push(`${unreadable.length} more ${one ? "looks like a prompt but is" : "look like prompts but are"} built with code, so a test needs a copy:`, "");
+    for (const p of unreadable) lines.push(`  ${p.file}:${p.line}  ${p.name}: ${p.unreadable}`);
+    lines.push("");
+  }
+  return lines.join("\n").trimEnd();
+}

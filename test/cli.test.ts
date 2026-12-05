@@ -115,6 +115,23 @@ describe("cli (built)", () => {
     expect(second.stdout).toContain("kids");
   });
 
+  it("scan lists prompts in code, and a test can use the line it prints", async () => {
+    await mkdir(join(dir, "bot"), { recursive: true });
+    await writeFile(
+      join(dir, "bot/prompts.py"),
+      'def answer_prompt(question):\n    return f"You are the Acme help bot. Answer the customer question in one short paragraph: {question}"\n',
+    );
+    const scanned = await cli("scan", "bot");
+    expect(scanned.code).toBe(0);
+    expect(scanned.stdout).toContain("bot/prompts.py:2  answer_prompt  (vars: question)");
+    const line = /prompt: \{ file: .*answer_prompt \}/.exec(scanned.stdout)![0];
+    await mkdir(join(dir, "scanned"), { recursive: true });
+    await writeFile(join(dir, "scanned/bot.yaml"), `model: echo\n${line}\ncases:\n  - vars: { question: Where is my order? }\n    expect: [{ contains: Where is my order }]\n`);
+    expect((await cli("test", "scanned")).code).toBe(0);
+    expect(JSON.parse((await cli("scan", "bot", "--json")).stdout)[0]).toMatchObject({ file: "bot/prompts.py", name: "answer_prompt" });
+    expect((await cli("scan", "missing")).code).toBe(2);
+  });
+
   it("init writes a commented settings file that loads as no settings, and never overwrites", async () => {
     const own = await mkdtemp(join(tmpdir(), "regressly-init-"));
     const init = () => exec("node", [CLI, "init"], { cwd: own, env: { PATH: process.env.PATH, NO_COLOR: "1" } });

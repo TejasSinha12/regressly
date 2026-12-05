@@ -11,6 +11,7 @@ import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
+import { formatScan, scan } from "./scan.js";
 import { loadSuites, SuiteError, type Suite } from "./suite.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,6 +34,9 @@ Usage
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
+  regressly scan [folders]              List the prompts in the app's Python and JS/TS code (default: .),
+                                        each with the line that points a test at it
+      --json                     print JSON, for scripts and agents
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)
 
@@ -236,6 +240,19 @@ async function compareCommand(args: string[]) {
   if (result.regressed) process.exitCode = 1;
 }
 
+async function scanCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" } } });
+  const config = await loadConfig();
+  let found;
+  try {
+    found = await scan(positionals.length ? positionals : ["."]);
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  if (values.json) console.log(JSON.stringify(found, null, 2));
+  else console.log(formatScan(found, config.tests?.[0] ?? DEFAULT_DIR));
+}
+
 async function init() {
   const files: [string, string][] = [
     [join(DEFAULT_DIR, "example.yaml"), EXAMPLE],
@@ -263,6 +280,7 @@ async function main() {
   if (command === "test") return test(rest);
   if (command === "compare") return compareCommand(rest);
   if (command === "init") return init();
+  if (command === "scan") return scanCommand(rest);
   throw new UsageError(`Unknown command "${command}". Run regressly help to see the commands.`);
 }
 
