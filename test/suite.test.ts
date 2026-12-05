@@ -30,6 +30,16 @@ describe("suite files", () => {
     expect(s.expect).toHaveLength(1);
   });
 
+  it("gives every case the file's shared vars, and lets a case override them", () => {
+    const s = parseSuite(
+      "prompt: '{{company}}: {{question}}'\nvars: { company: Acme, question: default }\ncases:\n  - { name: a, vars: { question: Refund? }, expect: [{ contains: x }] }\n  - { name: b, vars: { company: Globex }, expect: [{ contains: x }] }",
+      "a.yaml",
+    );
+    expect(s.cases[0].vars).toEqual({ company: "Acme", question: "Refund?" });
+    expect(s.cases[1].vars).toEqual({ company: "Globex", question: "default" });
+    expect(() => parseSuite("prompt: hi\nvars: [a]\ncases:\n  - expect: [{ contains: x }]", "a.yaml")).toThrow(/"vars" must be a map/);
+  });
+
   it("fills placeholders and refuses unknown ones", () => {
     expect(render("Hi {{ name }}", { name: "Tejas" }, "t")).toBe("Hi Tejas");
     expect(() => parseSuite("prompt: Hi {{nme}}\ncases:\n  - vars: { name: x }\n    expect: [{ contains: x }]", "a.yaml")).toThrow(

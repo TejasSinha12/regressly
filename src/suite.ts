@@ -10,6 +10,7 @@ import { parseCheck, type Check } from "./checks.js";
  *   model: anthropic:claude-haiku-5-5
  *   system: You are a support agent for Acme.
  *   prompt: "Customer: {{question}}"
+ *   vars: { tone: friendly }          # every case gets these; a case's own vars win
  *   cases:
  *     - name: refund policy
  *       vars: { question: Can I get a refund? }
@@ -153,6 +154,8 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new SuiteError(`${file}: "max-tokens" must be a whole number above 0`);
   if (s.effort !== undefined && !EFFORTS.includes(s.effort as Effort)) throw new SuiteError(`${file}: "effort" must be one of ${EFFORTS.join(", ")}`);
 
+  // vars every case gets, e.g. the company name; a case's own vars win
+  const sharedVars = varsOf(s.vars, file, file, read);
   const names = new Set<string>();
   const cases = s.cases.map((c, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
@@ -161,7 +164,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
     names.add(name);
     const where = `${file}, case "${name}"`;
-    const vars = varsOf(entry.vars, where, file, read);
+    const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
     render(s.prompt as string, vars, where);
     if (typeof s.system === "string") render(s.system, vars, where);
     return { name, vars, expect: checksOf(entry.expect, where) };
