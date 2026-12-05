@@ -118,6 +118,74 @@ Edit `prompts/summarize.md` and the next run tests the new text; `--compare main
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).
 
+### Prompts in your code
+
+Most apps keep prompts in the code. Point the test at the function or variable by name, and regressly reads the
+string from the code itself (Python, JavaScript, TypeScript):
+
+```python
+# app/prompts.py
+def answer_prompt(notes: str, question: str) -> str:
+    return f"""Shop notes:
+{notes}
+
+Customer question: {question}"""
+```
+
+```yaml
+# regressly/bakery-bot.yaml
+system: { file: ../app/prompts.py, name: SYSTEM_PROMPT }
+prompt: { file: ../app/prompts.py, name: answer_prompt }   # {notes} and {question} become vars
+vars:                                                       # shared by every case; a case's own vars win
+  notes: "Open Tue-Sun 7:00-15:00, closed Mondays."
+cases:
+  - name: opening hours
+    vars: { question: Are you open on Monday? }
+    expect: [{ icontains: closed }]
+```
+
+Python `{name}` placeholders (f-strings, `.format`, LangChain templates) and JS/TS `${name}` become vars. Constants,
+functions, methods and arrow functions work, as do `dedent(...)`, `.strip()` and strings joined inside parentheses.
+When code builds the prompt (it fills in `{datetime.now()}`, joins a list, adds parts conditionally), regressly says
+so instead of guessing, and the test copies that prompt.
+
+`regressly scan` lists every prompt it can read, with the line to paste. On
+[gpt-researcher](https://github.com/assafelovic/gpt-researcher)'s `prompts.py` it found 12 prompts it can read and
+8 more that code builds (they fill in today's date or `report_format.upper()`), each with the reason:
+
+```
+$ regressly scan
+Found 12 prompts regressly can read from the code:
+
+  gpt_researcher/prompts.py:540  generate_quick_summary_prompt  (vars: query, context)
+    "Synthesize a comprehensive answer to the following query based ONLY on the provided sea..."
+    prompt: { file: ../gpt_researcher/prompts.py, name: generate_quick_summary_prompt }
+  ...
+8 more look like prompts but are built with code, so a test needs a copy:
+
+  gpt_researcher/prompts.py:262  generate_report_prompt: the prompt fills in code, not just names: {date.today()}
+  ...
+```
+
+### Chats in progress
+
+To test a reply in the middle of a conversation, give the case the earlier messages. The prompt is the user's next
+message:
+
+```yaml
+  - name: remembers the order
+    history:
+      - user: I'd like two sourdough loaves for Saturday.
+      - assistant: Two sourdough loaves for Saturday, that's $12. Anything else?
+    vars: { question: How much was that again? }
+    expect:
+      - contains: $12
+```
+
+A `history:` at the top of the file applies to every case that has none of its own. Messages take turns, start with
+the user and end with the assistant. `judge` checks see the earlier messages too. A runnable version of both is in
+[examples/prompts-in-code](examples/prompts-in-code).
+
 ### Structured answers and languages
 
 When your code parses the answer, test the shape it reads, not just that it's JSON:
@@ -224,6 +292,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>
+regressly scan [folders]            list the prompts in Python and JS/TS code, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
 ```
 
@@ -248,7 +317,7 @@ Exit codes: `0` all good, `1` a case failed (or, with `--compare`, something got
 | Codex and other AGENTS.md agents | add `agents/AGENTS.md` to your project's `AGENTS.md` |
 | Cursor | copy `agents/cursor/regressly.mdc` into `.cursor/rules/` |
 
-Then ask: *"Add regression tests for the prompts in this app."* The agent finds each LLM call, writes a test file
+Then ask: *"Add regression tests for the prompts in this app."* The agent starts from `regressly scan`, writes a test file
 with real inputs from your repo, runs it, and saves a baseline. Later, *"Shorten the system prompt"* comes with a
 check that nothing broke.
 
@@ -304,8 +373,7 @@ push.
 
 ## Roadmap
 
-- `regressly scan`: find the prompts in your code, so your agent starts from a list instead of a search
-- Reading prompts that are strings inside your code (prompt files work today)
+- Prompts that fill in simple code (like today's date) by giving that value as a var
 - More examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).
