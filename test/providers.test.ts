@@ -47,6 +47,16 @@ describe("anthropic provider", () => {
     expect(lastBody).not.toHaveProperty("temperature");
   });
 
+  it("sends earlier chat turns before the prompt", async () => {
+    reply = { status: 200, body: message("Order 123 ships today.") };
+    const history = [
+      { role: "user" as const, content: "Where is my lamp?" },
+      { role: "assistant" as const, content: "What's the order number?" },
+    ];
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, history, prompt: "It's 123." });
+    expect(lastBody.messages).toEqual([...history, { role: "user", content: "It's 123." }]);
+  });
+
   it("flags refusals and cut-off answers", async () => {
     reply = { status: 200, body: message("", "refusal") };
     expect((await anthropicProvider("claude-opus-5-5", client).complete(request)).refused).toBe(true);
@@ -77,6 +87,20 @@ describe("openai-compatible provider", () => {
     expect(calls[0].url).toBe("http://127.0.0.1:11434/v1/chat/completions");
     expect(calls[0].body.messages).toEqual([{ role: "system", content: "Be brief." }, { role: "user", content: "Hi" }]);
     expect(calls[0].body.temperature).toBe(0);
+  });
+
+  it("sends earlier chat turns after the system message", async () => {
+    let body: Record<string, unknown> = {};
+    const fake = (async (_: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    const history = [
+      { role: "user" as const, content: "a" },
+      { role: "assistant" as const, content: "b" },
+    ];
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, history });
+    expect(body.messages).toEqual([{ role: "system", content: "Be brief." }, ...history, { role: "user", content: "Hi" }]);
   });
 
   it("does not retry a bad key", async () => {

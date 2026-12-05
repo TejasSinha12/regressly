@@ -53,6 +53,36 @@ describe("run", () => {
     expect(result.cost).toBeCloseTo(0.03);
   });
 
+  it("sends each case's chat history with its vars filled in", async () => {
+    const chat = parseSuite(
+      `model: fake
+prompt: "{{reply}}"
+history:
+  - user: I ordered a {{item}}.
+  - assistant: Order number?
+cases:
+  - { name: shared, vars: { reply: "123", item: lamp }, expect: [{ contains: x }] }
+  - { name: none, vars: { reply: hi }, history: [], expect: [{ contains: x }] }`,
+      "chat.yaml",
+    );
+    const sent: unknown[] = [];
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        sent.push(r.history);
+        return { text: "x", ms: 1 };
+      },
+    });
+    await run([chat], { providerFor: fake, concurrency: 1 });
+    expect(sent).toEqual([
+      [
+        { role: "user", content: "I ordered a lamp." },
+        { role: "assistant", content: "Order number?" },
+      ],
+      undefined,
+    ]);
+  });
+
   it("marks refusals, cut-off answers and failed calls as failures with a reason", async () => {
     let n = 0;
     const fake = (): Provider => ({

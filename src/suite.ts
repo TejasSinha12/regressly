@@ -35,14 +35,24 @@ export interface Suite {
   judgeModel?: string;
   /** Claude effort level: low, medium, high, xhigh or max. Leave unset to use the model's default. */
   effort?: Effort;
+  /** Earlier turns of a chat, sent before the prompt. A case's own history replaces it. */
+  history: Turn[];
   /** Checks applied to every case, on top of the case's own. */
   expect: Check[];
   cases: Case[];
 }
 
+/** One earlier message of a chat. Its text can use {{placeholders}} like the prompt. */
+export interface Turn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface Case {
   name: string;
   vars: Record<string, string>;
+  /** This case's own earlier turns, instead of the file's. */
+  history?: Turn[];
   expect: Check[];
 }
 
@@ -65,6 +75,36 @@ function checksOf(value: unknown, where: string): Check[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new SuiteError(`${where}: "expect" must be a list of checks`);
   return value.map((entry, i) => parseCheck(entry, `${where}, check ${i + 1}`));
+}
+
+/**
+ * Earlier turns of a chat, written as
+ *   history:
+ *     - user: I ordered a lamp last week.
+ *     - assistant: Thanks! What's the order number?
+ * They must take turns, start with the user and end with the assistant, since the prompt is the next user message.
+ */
+function historyOf(value: unknown, where: string): Turn[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const shape = `"history" must be a list like - user: ... / - assistant: ..., taking turns`;
+  if (!Array.isArray(value)) throw new SuiteError(`${where}: ${shape}`);
+  const turns = value.map((entry, i): Turn => {
+    const keys = entry && typeof entry === "object" && !Array.isArray(entry) ? Object.keys(entry) : [];
+    const role = keys[0];
+    const content = keys.length === 1 ? (entry as Record<string, unknown>)[role] : undefined;
+    if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+      throw new SuiteError(`${where}: history message ${i + 1}: ${shape}`);
+    }
+    return { role, content };
+  });
+  turns.forEach((turn, i) => {
+    const expected = i % 2 === 0 ? "user" : "assistant";
+    if (turn.role !== expected) throw new SuiteError(`${where}: history message ${i + 1} should be from the ${expected}: messages take turns, starting with the user`);
+  });
+  if (turns.length && turns[turns.length - 1].role !== "assistant") {
+    throw new SuiteError(`${where}: history must end with an assistant message, since the prompt is the user's next message`);
+  }
+  return turns;
 }
 
 /** A var value `{ file: path }` reads the value from a file, e.g. a long article to summarize. */
@@ -170,6 +210,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
 
   // vars every case gets, e.g. the company name; a case's own vars win
   const sharedVars = varsOf(s.vars, file, file, read);
+  const history = historyOf(s.history, file) ?? [];
   const names = new Set<string>();
   const cases = s.cases.map((c, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
@@ -181,7 +222,9 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
     render(s.prompt as string, vars, where);
     if (typeof s.system === "string") render(s.system, vars, where);
-    return { name, vars, expect: checksOf(entry.expect, where) };
+    const own = historyOf(entry.history, where);
+    for (const turn of own ?? history) render(turn.content, vars, where);
+    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(entry.expect, where) };
   });
 
   const shared = checksOf(s.expect, file);
@@ -198,6 +241,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     temperature,
     maxTokens,
     effort: s.effort as Effort | undefined,
+    history,
     expect: shared,
     cases,
   };

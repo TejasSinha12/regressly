@@ -19,6 +19,15 @@ describe("cache keys", () => {
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, effort: "low" })).not.toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, maxTokens: 50 })).not.toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", request, 1)).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, history: [] })).toBe(base);
+    const history = [
+      { role: "user" as const, content: "a" },
+      { role: "assistant" as const, content: "b" },
+    ];
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, history })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, history: [history[0], { ...history[1], content: "c" }] })).not.toBe(
+      cacheKey("anthropic:claude-opus-5-5", { ...request, history }),
+    );
   });
 });
 

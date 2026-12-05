@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "./suite.js";
+import type { Effort, Turn } from "./suite.js";
 
 /** What every model call returns, whichever provider ran it. */
 export interface Completion {
@@ -17,6 +17,8 @@ export interface Completion {
 
 export interface Request {
   system?: string;
+  /** Earlier turns of the chat, before the prompt. */
+  history?: Turn[];
   prompt: string;
   temperature: number;
   maxTokens: number;
@@ -77,7 +79,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           max_tokens: request.maxTokens,
           ...(request.system ? { system: request.system } : {}),
           ...(request.effort ? { output_config: { effort: request.effort } } : {}),
-          messages: [{ role: "user", content: request.prompt }],
+          messages: [...(request.history ?? []), { role: "user", content: request.prompt }],
         });
         const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
         const { input_tokens: inputTokens, output_tokens: outputTokens } = response.usage;
@@ -116,6 +118,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       const start = performance.now();
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
+        ...(request.history ?? []),
         { role: "user", content: request.prompt },
       ];
       const body = JSON.stringify({ model, messages, temperature: request.temperature, max_tokens: request.maxTokens });

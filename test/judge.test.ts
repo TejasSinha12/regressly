@@ -26,6 +26,15 @@ describe("judge verdicts", () => {
     expect(r.prompt).toContain("<rule>\nis polite\n</rule>");
     expect(r.prompt).toContain("<answer>\nGo away.\n</answer>");
     expect(r.system).toMatch(/PASS or FAIL/);
+    expect(r.prompt).not.toContain("earlier_messages");
+  });
+
+  it("shows the judge the earlier chat turns, so a reply that depends on them can be graded", () => {
+    const r = judgeRequest("uses the order number the user gave", "Any news?", "Order 123 ships today.", [
+      { role: "user", content: "My order is 123." },
+      { role: "assistant", content: "Noted." },
+    ]);
+    expect(r.prompt).toContain("<earlier_messages>\nuser: My order is 123.\n\nassistant: Noted.\n</earlier_messages>\n\n<question>\nAny news?");
   });
 });
 

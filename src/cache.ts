@@ -14,7 +14,9 @@ export interface AnswerCache {
 
 /** The key for one model call. `round` keeps the answers of `--repeat` runs apart. */
 export function cacheKey(model: string, request: Request, round = 0): string {
-  const parts = [model, request.system ?? null, request.prompt, request.temperature, request.maxTokens, request.effort ?? null, round];
+  const parts: unknown[] = [model, request.system ?? null, request.prompt, request.temperature, request.maxTokens, request.effort ?? null, round];
+  // added only when there is one, so answers saved before chat history existed keep their keys
+  if (request.history?.length) parts.push(request.history);
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 

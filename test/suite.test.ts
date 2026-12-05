@@ -40,6 +40,41 @@ describe("suite files", () => {
     expect(() => parseSuite("prompt: hi\nvars: [a]\ncases:\n  - expect: [{ contains: x }]", "a.yaml")).toThrow(/"vars" must be a map/);
   });
 
+  it("reads chat history for the file and per case, with placeholders", () => {
+    const yaml = `prompt: "{{reply}}"
+history:
+  - user: I ordered a {{item}}.
+  - assistant: What's the order number?
+cases:
+  - name: shared
+    vars: { reply: "123", item: lamp }
+    expect: [{ contains: x }]
+  - name: own
+    vars: { reply: "yes" }
+    history:
+      - user: Can I cancel?
+      - assistant: Sure, shall I?
+    expect: [{ contains: x }]`;
+    const s = parseSuite(yaml, "chat.yaml");
+    expect(s.history).toEqual([
+      { role: "user", content: "I ordered a {{item}}." },
+      { role: "assistant", content: "What's the order number?" },
+    ]);
+    expect(s.cases[0].history).toBeUndefined();
+    expect(s.cases[1].history?.[0]).toEqual({ role: "user", content: "Can I cancel?" });
+    // the shared history needs {{item}}; the case with its own history doesn't
+    expect(() => parseSuite(yaml.replace("reply: \"123\", item: lamp", "reply: \"123\""), "chat.yaml")).toThrow(/case "shared": the prompt uses \{\{item\}\}/);
+  });
+
+  it("explains chat history that can't be sent", () => {
+    const withHistory = (h: string) => `prompt: hi\nhistory: ${h}\ncases:\n  - expect: [{ contains: x }]`;
+    expect(() => parseSuite(withHistory("[{ assistant: hi }, { user: yo }]"), "a.yaml")).toThrow(/message 1 should be from the user/);
+    expect(() => parseSuite(withHistory("[{ user: hi }]"), "a.yaml")).toThrow(/must end with an assistant message/);
+    expect(() => parseSuite(withHistory("[{ user: hi, assistant: yo }]"), "a.yaml")).toThrow(/history message 1: "history" must be a list/);
+    expect(() => parseSuite(withHistory("[{ system: hi }]"), "a.yaml")).toThrow(/"history" must be a list/);
+    expect(() => parseSuite(withHistory("hello"), "a.yaml")).toThrow(/"history" must be a list/);
+  });
+
   it("fills placeholders and refuses unknown ones", () => {
     expect(render("Hi {{ name }}", { name: "Tejas" }, "t")).toBe("Hi Tejas");
     expect(() => parseSuite("prompt: Hi {{nme}}\ncases:\n  - vars: { name: x }\n    expect: [{ contains: x }]", "a.yaml")).toThrow(

@@ -132,7 +132,7 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, prompt: string, answer: Completion, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
+async function grade(check: Check, request: Request, answer: Completion, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
   if (check.type !== "judge") return { result: runCheck(check, answer.text) };
   const name = describe(check);
   // no point paying a judge to grade an answer that never came
@@ -141,7 +141,7 @@ async function grade(check: Check, prompt: string, answer: Completion, job: Job,
     return { result: { check: name, pass: false, reason: 'the echo model can\'t judge. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
   }
   try {
-    const reply = await complete(job.judge, judgeRequest(check.rule, prompt, answer.text), job.round, options);
+    const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history), job.round, options);
     return { result: judgeResult(name, reply), cost: reply.cost };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
@@ -153,8 +153,10 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
   const { suite, provider, index } = job;
   const c = suite.cases[index];
   const where = `${suite.file}, case "${c.name}"`;
+  const history = c.history ?? suite.history ?? [];
   const request: Request = {
     system: suite.system === undefined ? undefined : render(suite.system, c.vars, where),
+    ...(history.length ? { history: history.map((turn) => ({ role: turn.role, content: render(turn.content, c.vars, where) })) } : {}),
     prompt: render(suite.prompt, c.vars, where),
     temperature: suite.temperature,
     maxTokens: suite.maxTokens,
@@ -163,7 +165,7 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
   const checks = [...suite.expect, ...c.expect];
   try {
     const answer = await complete(provider, request, job.round, options);
-    const graded = await Promise.all(checks.map((check) => grade(check, request.prompt, answer, job, options)));
+    const graded = await Promise.all(checks.map((check) => grade(check, request, answer, job, options)));
     const results = graded.map((g) => g.result);
     // the judge's calls are part of what the case costs
     const judgeCost = graded.reduce<number | undefined>((total, g) => (g.cost === undefined ? total : (total ?? 0) + g.cost), undefined);
