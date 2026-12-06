@@ -180,6 +180,35 @@ describe("prompts in JavaScript and TypeScript code", () => {
   });
 });
 
+describe("prompts built from other prompts in the same file", () => {
+  const parts = `
+export const RULES = \`Never share secrets. Answer in \${language}.\`;
+const persona = "You are Ada, a support agent.";
+export const hints = (city: string) => \`User is in \${city}.\`;
+
+export const systemPrompt = ({ hints: h }: { hints: string }) => {
+  const extra = makeExtra();
+  return \`\${persona}\n\${RULES}\n\${extra}\n\${hints}\`;
+};
+
+export const loop = \`\${loop2}\`;
+export const loop2 = \`a \${loop}\`;
+`;
+
+  it("fills in constants it uses by name, but not functions, parameters or locals", () => {
+    const p = extractPrompt(parts, "systemPrompt", "prompts.ts");
+    expect(p.template).toBe("You are Ada, a support agent.\nNever share secrets. Answer in {{language}}.\n{{extra}}\n{{hints}}");
+    expect(p.vars).toEqual(["language", "extra", "hints"]);
+    expect(p.inlined).toEqual(["persona", "RULES"]);
+  });
+
+  it("works in Python and stops at a prompt that uses itself", () => {
+    const py = 'BASE = "Be kind. Reply in {language}."\n\ndef task(question):\n    return f"{BASE}\\nQ: {question}"\n';
+    expect(extractPrompt(py, "task", "a.py")).toMatchObject({ template: "Be kind. Reply in {{language}}.\nQ: {{question}}", inlined: ["BASE"] });
+    expect(extractPrompt(parts, "loop", "prompts.ts").template).toBe("a {{loop}}");
+  });
+});
+
 describe("test files that point at a prompt in code", () => {
   it("uses the prompt's own placeholders as vars", async () => {
     const dir = await mkdtemp(join(process.cwd(), ".tmp-code-"));

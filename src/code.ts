@@ -270,6 +270,8 @@ export interface CodePrompt {
   vars: string[];
   /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. A test sets their values. */
   filled: Record<string, string>;
+  /** Other prompts from the same file that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
+  inlined: string[];
 }
 
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
@@ -408,6 +410,10 @@ function lineOf(source: string, index: number): number {
  * prompt isn't a plain string, so the person knows to copy it into the test file.
  */
 export function extractPrompt(source: string, name: string, path: string): CodePrompt {
+  return read(source, name, path, new Set()).prompt;
+}
+
+function read(source: string, name: string, path: string, seen: Set<string>): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
@@ -416,6 +422,8 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
   const tokens = tokenize(source, language, anchor.index);
   let i = 0;
   let isFunction = anchor.isFunction;
+  // an arrow function, even one that returns a string directly: its prompt depends on its arguments
+  let arrow = false;
   // calls the string is passed through, e.g. dedent
   const wrappers: string[] = [];
   // how many "(" are open where the string starts, e.g. PROMPT = ( "..." "..." )
@@ -437,6 +445,7 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
         break;
       }
       if (t.text === "=>") {
+        arrow = true;
         if ((tokens[j + 1] as Other | undefined)?.text === "{") isFunction = true;
         else i = j + 1;
         break;
@@ -498,5 +507,32 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  return { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled };
+  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: [] };
+  inline(prompt, source, path, source.slice(anchor.index, literal.start), new Set([...seen, name]));
+  return { prompt, isFunction: isFunction || arrow };
+}
+
+/**
+ * Fill in placeholders that name another prompt in the same file, e.g. `${BASE_RULES}\n\n${TASK}`, so a test of a
+ * prompt built from parts sends the real parts. Only constants are filled in: a function's prompt depends on its
+ * arguments, and a name that is a parameter or set earlier in the function (`before`) is the caller's to give.
+ */
+function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>): void {
+  for (const v of [...prompt.vars]) {
+    if (v in prompt.filled || seen.has(v) || new RegExp(`(?<![\\w$])${v.replace(/\$/g, "\\$")}(?![\\w$])`).test(before)) continue;
+    let part: { prompt: CodePrompt; isFunction: boolean };
+    try {
+      part = read(source, v, path, seen);
+    } catch (error) {
+      if (error instanceof CodeError) continue;
+      throw error;
+    }
+    if (part.isFunction) continue;
+    prompt.template = prompt.template.split(`{{${v}}}`).join(part.prompt.template);
+    const at = prompt.vars.indexOf(v);
+    const added = part.prompt.vars.filter((x) => !prompt.vars.includes(x));
+    prompt.vars.splice(at, 1, ...added);
+    for (const [k, code] of Object.entries(part.prompt.filled)) prompt.filled[k] ??= code;
+    for (const n of [v, ...part.prompt.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
+  }
 }

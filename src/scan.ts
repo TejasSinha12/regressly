@@ -14,6 +14,8 @@ export interface FoundPrompt {
   vars: string[];
   /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. */
   filled?: Record<string, string>;
+  /** Other prompts from the same file that this one is built from; they are filled in. */
+  uses?: string[];
   /** The first words of the prompt, on one line. */
   preview: string;
   /** Set when the name looks like a prompt but its text is built with code, so a test must copy it. */
@@ -65,7 +67,7 @@ export function scanSource(source: string, path: string): FoundPrompt[] {
   for (const name of candidates(source, path)) {
     try {
       const p = extractPrompt(source, name, path);
-      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), preview: preview(p.template) });
+      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), preview: preview(p.template) });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
@@ -117,7 +119,8 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
     for (const p of readable) {
       const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${p.filled[v]}` : v));
-      lines.push(`  ${p.file}:${p.line}  ${p.name}${vars.length ? `  (vars: ${vars.join(", ")})` : ""}`);
+      const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : [])];
+      lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
       lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name} }`, "");
     }
