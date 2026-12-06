@@ -21,3 +21,13 @@ jobs:
       - run: npm run build
       # no API keys in CI: tests use the free echo model and a stand-in Claude server
       - run: npm test
+      # the package as npm would ship it: install the packed file in an empty project and run it there
+      - name: Packed package works
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/fresh" && cd "$RUNNER_TEMP/fresh"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/regressly-*.tgz
+          npx regressly --version
+          npx regressly init
+          npx regressly test --model echo
