@@ -4,8 +4,10 @@ This project tests its LLM prompts with [regressly](https://github.com/TejasSinh
 `regressly/`, one YAML file per prompt. Tests point at the real prompt instead of a copy, relative to the test
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
 variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
-placeholders become vars). `npx regressly scan` lists the prompts in the code with the line to paste. Prompts that
-code builds (e.g. filling in `{datetime.now()}`) are copied exactly as the app sends them. Long inputs live in files
+placeholders become vars). `npx regressly scan` lists the prompts in the code with the line to paste. Code in a
+placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
+prompts a prompt uses by name are filled in. Only prompts that code assembles (joins, `if`, `%`) are copied
+exactly as the app sends them. Long inputs live in files
 too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
 holds the earlier messages; the prompt is the user's next one.

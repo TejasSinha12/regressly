@@ -29,9 +29,14 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   literal), point at it by name: `prompt: { file: ../app/prompts.py, name: answer_prompt }`. Its own placeholders
   (`{question}` in Python, `${question}` in JS/TS) become vars, so each case sets `vars: { question: ... }`.
   `dedent(...)`, `.strip()` and strings joined inside parentheses are handled. The name must be unique in the file.
-- **If code builds the prompt** (it fills in `{datetime.now()}`, joins lists, or adds pieces conditionally),
-  regressly says so; then copy the prompt **exactly** as the app sends it, turning the parts that vary into
-  `{{placeholders}}`, and add a comment naming the function it came from.
+- **Code inside a placeholder** (`{date.today()}`, `${user.name}`) becomes a var named after the code
+  (`date_today`, `user_name`); scan shows each as `date_today = {date.today()}`. Give it a fixed, realistic value
+  (in the file-level `vars:` if every case shares it), so the test doesn't change with the date. A placeholder that
+  names another constant prompt in the same file is filled in with that prompt (scan says `built from: ...`).
+  If a case misses vars, the error lists all of them at once: add them, don't remove the prompt.
+- **If code builds the prompt in other ways** (joins lists, adds pieces with `if`, uses `%`), regressly says so;
+  then copy the prompt **exactly** as the app sends it, turning the parts that vary into `{{placeholders}}`, and
+  add a comment naming the function it came from.
 - Values every case shares (a company name, the same shop notes) go in a file-level `vars:` block; a case's own
   vars win.
 - **Chat apps:** to test a reply in the middle of a conversation, give the case a `history:` of earlier messages
