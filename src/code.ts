@@ -38,8 +38,8 @@ interface Literal {
   template: string;
   /** Placeholder names, in order of first use. */
   vars: string[];
-  /** Placeholders that are code, not plain names, e.g. {", ".join(tools)}. */
-  expressions: string[];
+  /** Placeholders that are code, not plain names: the var each became, and the placeholder as written, e.g. {date.today()}. */
+  filled: Record<string, string>;
 }
 
 interface Other {
@@ -52,6 +52,27 @@ interface Other {
 type Token = Literal | Other;
 
 const IDENT = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * The var a code placeholder becomes, named after its code: {date.today()} -> date_today,
+ * ${user.name} -> user_name, {", ".join(tools)} -> join_tools. Strings inside the code are left out.
+ */
+export function exprVar(code: string): string {
+  const name = code
+    .replace(/(["'`])(?:\\.|(?!\1).)*\1/g, " ")
+    .replace(/[^A-Za-z0-9_]+/g, "_")
+    .replace(/^[_0-9]+|_+$/g, "")
+    .replace(/_+/g, "_");
+  return name || "value";
+}
+
+/** Record a code placeholder as a var and return its {{name}}. `shown` is the placeholder as written in the code. */
+function fillWithVar(code: string, shown: string, vars: string[], filled: Record<string, string>): string {
+  const name = exprVar(code);
+  if (!vars.includes(name)) vars.push(name);
+  filled[name] ??= shown;
+  return `{{${name}}}`;
+}
 
 function unescape(body: string, raw: boolean): string {
   if (raw) return body;
@@ -79,9 +100,9 @@ function unescape(body: string, raw: boolean): string {
 }
 
 /** Turn a Python string body into a regressly template. Format-style strings use {name} and {{ for a literal brace. */
-function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "expressions"> {
+function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "filled"> {
   const vars: string[] = [];
-  const expressions: string[] = [];
+  const filled: Record<string, string> = {};
   let out = "";
   const text = unescape(body, raw);
   for (let i = 0; i < text.length; i++) {
@@ -107,7 +128,8 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
         continue;
       }
       if (fString) {
-        expressions.push(`{${inside}}`);
+        // {date.today()} and other code: the test sets the value, so the run doesn't depend on today's date
+        out += fillWithVar(inside.replace(/(![rsa])?(:[^\]\)}'"]*)?$/, "").trim(), `{${inside}}`, vars, filled);
         i = close;
         continue;
       }
@@ -117,14 +139,14 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
     }
     out += c;
   }
-  return { template: out, vars, expressions };
+  return { template: out, vars, filled };
 }
 
 /** Turn a JS template literal body into a regressly template: ${name} is a placeholder. */
-function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" | "vars" | "expressions"> {
+function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" | "vars" | "filled"> {
   const vars: string[] = [];
-  const expressions: string[] = [];
-  if (!backtick) return { template: unescape(body, false), vars, expressions };
+  const filled: Record<string, string> = {};
+  if (!backtick) return { template: unescape(body, false), vars, filled };
   let out = "";
   let last = 0;
   // ${...} with no nested braces; the tokenizer already matched nested ones
@@ -146,14 +168,14 @@ function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" |
         if (!vars.includes(inside)) vars.push(inside);
         out += `{{${inside}}}`;
       } else {
-        expressions.push("${" + inside + "}");
+        out += fillWithVar(inside, "${" + inside + "}", vars, filled);
       }
       last = j;
       i = j - 1;
     }
   }
   out += unescape(body.slice(last), false);
-  return { template: out, vars, expressions };
+  return { template: out, vars, filled };
 }
 
 /** Find where a string literal starting at `i` with `quote` ends (the index after the closing quote). */
@@ -246,6 +268,8 @@ export interface CodePrompt {
   line: number;
   template: string;
   vars: string[];
+  /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. A test sets their values. */
+  filled: Record<string, string>;
 }
 
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
@@ -276,7 +300,7 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
   const first = tokens[at] as Literal;
   let template = first.template;
   const vars = [...first.vars];
-  const expressions = [...first.expressions];
+  const filled = { ...first.filled };
   let i = at + 1;
   for (;;) {
     const t = tokens[i];
@@ -294,10 +318,10 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
     if (next?.kind !== "string") break;
     template += next.template;
     for (const v of next.vars) if (!vars.includes(v)) vars.push(v);
-    expressions.push(...next.expressions);
+    for (const [k, v] of Object.entries(next.filled)) filled[k] ??= v;
     i++;
   }
-  return { literal: { ...first, template, vars, expressions }, next: i };
+  return { literal: { ...first, template, vars, filled }, next: i };
 }
 
 function tokenText(t: Token | undefined): string {
@@ -474,8 +498,5 @@ export function extractPrompt(source: string, name: string, path: string): CodeP
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  if (literal.expressions.length) {
-    throw new CodeError(`${where}: the prompt fills in code, not just names: ${literal.expressions.join(", ")}. regressly can fill plain {name} placeholders; copy this prompt into the test file.`);
-  }
-  return { name, line: lineOf(source, literal.start), template, vars: literal.vars };
+  return { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled };
 }

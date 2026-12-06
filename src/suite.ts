@@ -158,7 +158,7 @@ export function resolveFileRef(ref: string, file: string): string {
  * A field that is either text, `{ file: path }` to read the text from a file next to the test file, or
  * `{ file: path, name: x }` to read the prompt that function or variable `x` holds in Python or JS/TS code.
  */
-function textOf(value: unknown, field: string, file: string, read: ReadText): string | undefined {
+function textOf(value: unknown, field: string, file: string, read: ReadText, filled: Record<string, string> = {}): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value;
   if (typeof value === "object" && !Array.isArray(value)) {
@@ -176,7 +176,9 @@ function textOf(value: unknown, field: string, file: string, read: ReadText): st
       if (!named) return text;
       // a prompt kept in the app's code: read the string that function or variable holds
       try {
-        return extractPrompt(text, name as string, ref).template;
+        const found = extractPrompt(text, name as string, ref);
+        Object.assign(filled, found.filled);
+        return found.template;
       } catch (error) {
         if (error instanceof CodeError) throw new SuiteError(`${file}: "${field}": ${error.message}`);
         throw error;
@@ -197,8 +199,10 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
   const s = raw as Record<string, unknown>;
-  s.prompt = textOf(s.prompt, "prompt", file, read);
-  s.system = textOf(s.system, "system", file, read);
+  // vars that stand for code in a prompt read from the app, e.g. date_today for {date.today()}
+  const filled: Record<string, string> = {};
+  s.prompt = textOf(s.prompt, "prompt", file, read, filled);
+  s.system = textOf(s.system, "system", file, read, filled);
   if (typeof s.prompt !== "string" || !s.prompt.trim()) throw new SuiteError(`${file}: "prompt" is missing`);
   if (!Array.isArray(s.cases) || s.cases.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case`);
   const temperature = s.temperature === undefined ? 0 : Number(s.temperature);
@@ -220,10 +224,19 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     names.add(name);
     const where = `${file}, case "${name}"`;
     const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
-    render(s.prompt as string, vars, where);
-    if (typeof s.system === "string") render(s.system, vars, where);
     const own = historyOf(entry.history, where);
-    for (const turn of own ?? history) render(turn.content, vars, where);
+    try {
+      render(s.prompt as string, vars, where);
+      if (typeof s.system === "string") render(s.system, vars, where);
+      for (const turn of own ?? history) render(turn.content, vars, where);
+    } catch (error) {
+      // a var that stands for code: say which code, so the person knows what value to give it
+      const missing = /no var called "([^"]+)"/.exec((error as Error).message)?.[1];
+      if (missing && missing in filled) {
+        throw new SuiteError(`${(error as Error).message}. In the app's code it is ${filled[missing]}; give it a fixed value, e.g. vars: { ${missing}: ... }`);
+      }
+      throw error;
+    }
     return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(entry.expect, where) };
   });
 

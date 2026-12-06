@@ -12,6 +12,8 @@ export interface FoundPrompt {
   line: number;
   name: string;
   vars: string[];
+  /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. */
+  filled?: Record<string, string>;
   /** The first words of the prompt, on one line. */
   preview: string;
   /** Set when the name looks like a prompt but its text is built with code, so a test must copy it. */
@@ -63,11 +65,11 @@ export function scanSource(source: string, path: string): FoundPrompt[] {
   for (const name of candidates(source, path)) {
     try {
       const p = extractPrompt(source, name, path);
-      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, preview: preview(p.template) });
+      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), preview: preview(p.template) });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
-      if (PROMPT_NAME.test(name) && /fills in code|built with code/.test(error.message)) {
+      if (PROMPT_NAME.test(name) && /built with code/.test(error.message)) {
         const line = source.slice(0, source.search(new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`))).split("\n").length;
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }
@@ -114,7 +116,8 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   if (readable.length) {
     lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
     for (const p of readable) {
-      lines.push(`  ${p.file}:${p.line}  ${p.name}${p.vars.length ? `  (vars: ${p.vars.join(", ")})` : ""}`);
+      const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${p.filled[v]}` : v));
+      lines.push(`  ${p.file}:${p.line}  ${p.name}${vars.length ? `  (vars: ${vars.join(", ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
       lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name} }`, "");
     }

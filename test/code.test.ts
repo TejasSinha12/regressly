@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CodeError, dedent, extractPrompt } from "../src/code.js";
+import { CodeError, dedent, exprVar, extractPrompt } from "../src/code.js";
 import { parseSuite } from "../src/suite.js";
 
 const python = `
@@ -130,8 +130,24 @@ describe("prompts in Python code", () => {
     expect(dedent("\n    a\n      b\n")).toBe("\na\n  b\n");
   });
 
+  it("turns code in a placeholder into a var named after the code, so the test sets its value", () => {
+    expect(read("dated")).toMatchObject({
+      template: "Today is {{datetime_now_strftime}}. {{question}}",
+      vars: ["datetime_now_strftime", "question"],
+      filled: { datetime_now_strftime: "{datetime.now().strftime('%B %d')}" },
+    });
+    expect(extractPrompt("P = f\"Tools: {', '.join(tools)}. Mode: {mode.upper()!r:>8} {mode.upper()}\"", "P", "a.py")).toMatchObject({
+      template: "Tools: {{join_tools}}. Mode: {{mode_upper}} {{mode_upper}}",
+      vars: ["join_tools", "mode_upper"],
+    });
+    expect(exprVar("date.today()")).toBe("date_today");
+    expect(exprVar("user['name']")).toBe("user");
+    expect(exprVar("1 + 2")).toBe("value");
+    // a plain string's braces are not placeholders when they aren't names
+    expect(read("PLAIN_TEMPLATE").filled).toEqual({});
+  });
+
   it("explains prompts it can't read, instead of guessing", () => {
-    expect(() => read("dated")).toThrow(/fills in code, not just names: \{datetime\.now\(\)\.strftime\('%B %d'\)\}/);
     expect(() => read("joins")).toThrow(/built with code \(a string, then \.join\(\)\)/);
     expect(() => read("no_return")).toThrow(/has no return/);
     expect(() => read("returns_variable")).toThrow(/returns prompt, not a string/);
@@ -158,8 +174,8 @@ describe("prompts in JavaScript and TypeScript code", () => {
     expect(readTs("buildPrompt").template).toBe("Goal: {{goal}}");
   });
 
-  it("explains prompts built with code", () => {
-    expect(() => readTs("triagePrompt")).toThrow(/fills in code, not just names: \$\{ticket\.title\}/);
+  it("turns code placeholders into vars and explains prompts built with code", () => {
+    expect(readTs("triagePrompt")).toMatchObject({ template: "Ticket: {{ticket_title}}", filled: { ticket_title: "${ticket.title}" } });
     expect(() => readTs("built")).toThrow(/built with code \(joined to "name"\)/);
   });
 });
@@ -181,7 +197,13 @@ cases:
       expect(suite.system).toBe("You are a careful research assistant.");
       expect(suite.prompt).toContain('Query: "{{query}}"');
       expect(() => parseSuite(yaml.replace("query: tides, ", ""), file)).toThrow(/no var called "query"/);
-      expect(() => parseSuite(yaml.replace("name: quick_summary", "name: dated"), file)).toThrow(/"prompt": .*fills in code/);
+      const dated = yaml.replace("name: quick_summary", "name: dated");
+      expect(() => parseSuite(dated, file)).toThrow(
+        /no var called "datetime_now_strftime"\. In the app's code it is \{datetime\.now\(\)\.strftime\('%B %d'\)\}; give it a fixed value/,
+      );
+      expect(parseSuite(dated.replace("query: tides,", "question: tides, datetime_now_strftime: March 3,"), file).prompt).toBe(
+        "Today is {{datetime_now_strftime}}. {{question}}",
+      );
       expect(() => parseSuite(yaml.replace("{ file: ../app/prompts.py, name: SYSTEM }", "{ file: ../app/prompts.py, nme: SYSTEM }"), file)).toThrow(
         /must be text, \{ file: path\/to\/system\.md \}, or \{ file: app\/prompts\.py, name:/,
       );

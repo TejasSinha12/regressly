@@ -36,7 +36,8 @@ describe("scan", () => {
     expect(names).toEqual(["SYSTEM_PROMPT", "summarize_prompt", "dated_prompt"]);
     expect(found[1]).toMatchObject({ line: 13, vars: ["words", "text"] });
     expect(found[1].preview).toMatch(/^Summarize the following article in \{words\} words\./);
-    expect(found[2].unreadable).toMatch(/fills in code, not just names: \{date\.today\(\)\}/);
+    expect(found[2]).toMatchObject({ vars: ["date_today", "question"], filled: { date_today: "{date.today()}" } });
+    expect(found[2].unreadable).toBeUndefined();
   });
 
   it("finds prompts in TypeScript", () => {
@@ -53,10 +54,11 @@ const url = "https://example.com";`;
 
   it("prints the line that points a test at each prompt", () => {
     const out = formatScan(scanSource(python, "app/prompts.py"));
-    expect(out).toContain("Found 2 prompts regressly can read from the code:");
+    expect(out).toContain("Found 3 prompts regressly can read from the code:");
+    expect(out).toContain("dated_prompt  (vars: date_today = {date.today()}, question)");
     expect(out).toContain("app/prompts.py:13  summarize_prompt  (vars: words, text)");
     expect(out).toContain("prompt: { file: ../app/prompts.py, name: summarize_prompt }");
-    expect(out).toContain("1 more looks like a prompt but is built with code, so a test needs a copy:");
+    expect(out).not.toContain("built with code");
     expect(formatScan(scanSource(python, "app/prompts.py"), "tests/llm")).toContain("file: ../../app/prompts.py");
     expect(formatScan([])).toMatch(/^No prompts found/);
   });
