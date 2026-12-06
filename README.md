@@ -146,25 +146,49 @@ cases:
 
 Python `{name}` placeholders (f-strings, `.format`, LangChain templates) and JS/TS `${name}` become vars. Constants,
 functions, methods and arrow functions work, as do `dedent(...)`, `.strip()` and strings joined inside parentheses.
-When code builds the prompt (it fills in `{datetime.now()}`, joins a list, adds parts conditionally), regressly says
-so instead of guessing, and the test copies that prompt.
+
+**Code inside a placeholder** becomes a var named after the code, and the test gives it a fixed value. That also
+makes the test repeatable: the answer no longer depends on today's date.
+
+```python
+def report_prompt(question):
+    return f"Today is {date.today()}. Answer: {question}"
+```
+
+```yaml
+prompt: { file: ../app/prompts.py, name: report_prompt }
+vars: { date_today: "March 3, 2026" }                     # {date.today()} -> date_today
+```
+
+`${user.name}` becomes `user_name`, `{report_format.upper()}` becomes `report_format_upper`. If a case leaves one
+out, the error lists every missing var at once and the code each one stands for.
+
+**Prompts built from other prompts** in the same file are filled in. If `systemPrompt` returns
+`` `${regularPrompt}\n\n${requestPrompt}` `` and `regularPrompt` is a constant in that file, the test sends the real
+`regularPrompt` text. Parameters, local variables and functions stay vars for the test to set.
+
+When code builds the prompt in other ways (joins a list, adds parts with `if`, uses `%`), regressly says so instead
+of guessing, and the test copies that prompt.
 
 `regressly scan` lists every prompt it can read, with the line to paste. On
-[gpt-researcher](https://github.com/assafelovic/gpt-researcher)'s `prompts.py` it found 12 prompts it can read and
-8 more that code builds (they fill in today's date or `report_format.upper()`), each with the reason:
+[gpt-researcher](https://github.com/assafelovic/gpt-researcher)'s `prompts.py` it finds 20 prompts it can read,
+8 of them with code placeholders like today's date:
 
 ```
 $ regressly scan
-Found 12 prompts regressly can read from the code:
+Found 20 prompts regressly can read from the code:
 
-  gpt_researcher/prompts.py:540  generate_quick_summary_prompt  (vars: query, context)
-    "Synthesize a comprehensive answer to the following query based ONLY on the provided sea..."
-    prompt: { file: ../gpt_researcher/prompts.py, name: generate_quick_summary_prompt }
+  gpt_researcher/prompts.py:293  generate_report_prompt  (vars: context, question, total_words, report_format, reference_prompt, tone_prompt, language, date_today = {date.today()})
+    "Information: "{context}" --- Using the above information, answer the following query or..."
+    prompt: { file: ../gpt_researcher/prompts.py, name: generate_report_prompt }
   ...
-8 more look like prompts but are built with code, so a test needs a copy:
+```
 
-  gpt_researcher/prompts.py:262  generate_report_prompt: the prompt fills in code, not just names: {date.today()}
-  ...
+On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 11 in `lib/ai`, including the
+system prompt the app builds from its parts:
+
+```
+  lib/ai/prompts.ts:76  systemPrompt  (vars: requestPrompt; built from: regularPrompt)
 ```
 
 ### Chats in progress
@@ -373,7 +397,6 @@ push.
 
 ## Roadmap
 
-- Prompts that fill in simple code (like today's date) by giving that value as a var
 - More examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).

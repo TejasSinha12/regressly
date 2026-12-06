@@ -16,8 +16,8 @@ prompts-in-code/
 ```
 
 This works for Python (`{name}` placeholders in f-strings, `.format` and LangChain templates) and for
-JavaScript/TypeScript (`${name}` in template literals). A prompt that fills in code instead of a plain name,
-like `{datetime.now()}`, can't be read; regressly says so, and the test copies that one instead.
+JavaScript/TypeScript (`${name}` in template literals). Code inside a placeholder,
+like `{datetime.now()}`, becomes a var named after it (`datetime_now`) that the test gives a fixed value.
 
 ## Find the prompts
 
