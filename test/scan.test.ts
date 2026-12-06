@@ -46,6 +46,16 @@ const url = "https://example.com";`;
     expect(scanSource(ts, "src/ai.ts")).toMatchObject([{ name: "triage", line: 1, vars: ["ticket"] }]);
   });
 
+  it("shows the parts a prompt is built from, and functions with several returns", () => {
+    const ts = `const RULES = "Never share secrets. Answer the user's question in one short paragraph.";
+export function systemPrompt(tools: boolean) {
+  if (!tools) return \`\${RULES}\`;
+  return \`\${RULES}\\nYou can call tools when the user asks for files.\`;
+}`;
+    const out = formatScan(scanSource(ts, "src/ai.ts"));
+    expect(out).toContain("src/ai.ts:3  systemPrompt  (built from: RULES; reads the first of 2 returns; copy another into the test if it matters)");
+  });
+
   it("tells prompts from other text", () => {
     expect(looksLikePrompt("Could not reach the search service, try again later", "ERROR", [])).toBe(false);
     expect(looksLikePrompt("You are a support agent. Answer the question in JSON.", "x", [])).toBe(true);

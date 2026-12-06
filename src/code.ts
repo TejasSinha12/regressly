@@ -272,6 +272,8 @@ export interface CodePrompt {
   filled: Record<string, string>;
   /** Other prompts from the same file that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
   inlined: string[];
+  /** Set when the function returns a string in more than one place (if/else): how many. Only the first is read. */
+  returns?: number;
 }
 
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
@@ -424,6 +426,7 @@ function read(source: string, name: string, path: string, seen: Set<string>): { 
   let isFunction = anchor.isFunction;
   // an arrow function, even one that returns a string directly: its prompt depends on its arguments
   let arrow = false;
+  let returns = 0;
   // calls the string is passed through, e.g. dedent
   const wrappers: string[] = [];
   // how many "(" are open where the string starts, e.g. PROMPT = ( "..." "..." )
@@ -472,6 +475,9 @@ function read(source: string, name: string, path: string, seen: Set<string>): { 
     const end = bodyEnd(source, tokens, anchor.index, language);
     i = tokens.slice(0, end).findIndex((t) => t.kind === "word" && t.text === "return");
     if (i < 0) throw new CodeError(`${where}: the function has no return`);
+    // other branches may return other prompts; only the first is read, so say how many there are
+    const body = tokens.slice(0, end);
+    returns = body.filter((t, k) => t.kind === "word" && t.text === "return" && [body[k + 1], body[k + 2]].some((n, m) => n?.kind === "string" && (m === 0 || (body[k + 1] as Other).text === "("))).length;
     i++;
   }
   if (i < 0) throw new CodeError(`${where} is not set to a string on the same line. regressly can read a prompt written as one string; copy this one into the test file.`);
@@ -507,14 +513,14 @@ function read(source: string, name: string, path: string, seen: Set<string>): { 
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: [] };
+  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: [], ...(returns > 1 ? { returns } : {}) };
   inline(prompt, source, path, source.slice(anchor.index, literal.start), new Set([...seen, name]));
   return { prompt, isFunction: isFunction || arrow };
 }
 
 /**
  * Fill in placeholders that name another prompt in the same file, e.g. `${BASE_RULES}\n\n${TASK}`, so a test of a
- * prompt built from parts sends the real parts. Only constants are filled in: a function's prompt depends on its
+ * prompt built from parts sends the real parts. Only top-level constants are filled in: a function's prompt depends on its
  * arguments, and a name that is a parameter or set earlier in the function (`before`) is the caller's to give.
  */
 function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>): void {
@@ -527,11 +533,13 @@ function inline(prompt: CodePrompt, source: string, path: string, before: string
       if (error instanceof CodeError) continue;
       throw error;
     }
-    if (part.isFunction) continue;
+    // only the file's own top-level constants: an indented `x = ...` may be a local in another function, or a
+    // keyword argument in a call, and isn't what this prompt's placeholder holds
+    const at = anchorOf(source, v, languageOf(path)!)!.index;
+    if (part.isFunction || /\s/.test(source[source.lastIndexOf("\n", at - 1) + 1] ?? "")) continue;
     prompt.template = prompt.template.split(`{{${v}}}`).join(part.prompt.template);
-    const at = prompt.vars.indexOf(v);
     const added = part.prompt.vars.filter((x) => !prompt.vars.includes(x));
-    prompt.vars.splice(at, 1, ...added);
+    prompt.vars.splice(prompt.vars.indexOf(v), 1, ...added);
     for (const [k, code] of Object.entries(part.prompt.filled)) prompt.filled[k] ??= code;
     for (const n of [v, ...part.prompt.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
   }

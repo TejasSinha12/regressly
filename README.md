@@ -188,8 +188,11 @@ On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it f
 system prompt the app builds from its parts:
 
 ```
-  lib/ai/prompts.ts:76  systemPrompt  (vars: requestPrompt; built from: regularPrompt)
+  lib/ai/prompts.ts:76  systemPrompt  (vars: requestPrompt; built from: regularPrompt; reads the first of 2 returns; copy another into the test if it matters)
 ```
+
+Only top-level constants are filled in. A function that returns a different prompt in each branch is read up to its
+first `return`, and scan says so.
 
 ### Chats in progress
 

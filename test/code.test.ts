@@ -207,6 +207,26 @@ export const loop2 = \`a \${loop}\`;
     expect(extractPrompt(py, "task", "a.py")).toMatchObject({ template: "Be kind. Reply in {{language}}.\nQ: {{question}}", inlined: ["BASE"] });
     expect(extractPrompt(parts, "loop", "prompts.ts").template).toBe("a {{loop}}");
   });
+
+  it("leaves locals of other functions and keyword arguments alone", () => {
+    const py = `def search(question):
+    task = f"{question} today"
+    return f"Find: {task}"
+
+def report(query, language):
+    run(language="english")
+    prompt = f"Write about {query} in {language}."
+    return prompt
+`;
+    expect(extractPrompt(py, "prompt", "a.py")).toMatchObject({ vars: ["query", "language"], inlined: [] });
+    expect(extractPrompt(py.replace("return f\"Find", "return f\"\"\"Find").replace("{task}\"", "{task}\"\"\""), "search", "a.py").vars).toEqual(["task"]);
+  });
+
+  it("says when a function returns a prompt in more than one place", () => {
+    const p = extractPrompt(parts.replace("return `${persona}", "if (h) return `short`;\n  return `${persona}"), "systemPrompt", "prompts.ts");
+    expect(p).toMatchObject({ template: "short", returns: 2 });
+    expect(extractPrompt(parts, "systemPrompt", "prompts.ts").returns).toBeUndefined();
+  });
 });
 
 describe("test files that point at a prompt in code", () => {
