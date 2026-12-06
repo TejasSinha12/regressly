@@ -80,6 +80,9 @@ cases:
     expect(() => parseSuite("prompt: Hi {{nme}}\ncases:\n  - vars: { name: x }\n    expect: [{ contains: x }]", "a.yaml")).toThrow(
       /uses \{\{nme\}\} but the case has no var called "nme"/,
     );
+    expect(() => parseSuite("prompt: '{{a}} {{b}} {{a}}'\ncases:\n  - expect: [{ contains: x }]", "a.yaml")).toThrow(
+      /uses 2 vars the case doesn't set:\n  a\n  b\nAdd them to the case's vars/,
+    );
   });
 
   it("explains what is wrong", () => {

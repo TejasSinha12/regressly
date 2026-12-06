@@ -63,6 +63,11 @@ export class SuiteError extends Error {}
 
 const EXTENSIONS = new Set([".yaml", ".yml"]);
 
+/** The {{name}} placeholders in a template, in order. */
+export function placeholders(template: string): string[] {
+  return [...template.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map((m) => m[1]);
+}
+
 /** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
 export function render(template: string, vars: Record<string, string>, where: string): string {
   return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key: string) => {
@@ -225,17 +230,15 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const where = `${file}, case "${name}"`;
     const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
     const own = historyOf(entry.history, where);
-    try {
-      render(s.prompt as string, vars, where);
-      if (typeof s.system === "string") render(s.system, vars, where);
-      for (const turn of own ?? history) render(turn.content, vars, where);
-    } catch (error) {
-      // a var that stands for code: say which code, so the person knows what value to give it
-      const missing = /no var called "([^"]+)"/.exec((error as Error).message)?.[1];
-      if (missing && missing in filled) {
-        throw new SuiteError(`${(error as Error).message}. In the app's code it is ${filled[missing]}; give it a fixed value, e.g. vars: { ${missing}: ... }`);
-      }
-      throw error;
+    // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
+    const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
+    const missing = [...new Set(texts.flatMap(placeholders))].filter((key) => !(key in vars));
+    if (missing.length === 1 && !(missing[0] in filled)) {
+      throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
+    }
+    if (missing.length) {
+      const lines = missing.map((key) => `  ${key}${filled[key] ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
+      throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
     return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(entry.expect, where) };
   });

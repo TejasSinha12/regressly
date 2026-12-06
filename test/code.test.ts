@@ -228,7 +228,7 @@ cases:
       expect(() => parseSuite(yaml.replace("query: tides, ", ""), file)).toThrow(/no var called "query"/);
       const dated = yaml.replace("name: quick_summary", "name: dated");
       expect(() => parseSuite(dated, file)).toThrow(
-        /no var called "datetime_now_strftime"\. In the app's code it is \{datetime\.now\(\)\.strftime\('%B %d'\)\}; give it a fixed value/,
+        /uses 2 vars the case doesn't set:\n  datetime_now_strftime  \(the app's code fills it with \{datetime\.now\(\)\.strftime\('%B %d'\)\}; give it a fixed value\)\n  question\n/,
       );
       expect(parseSuite(dated.replace("query: tides,", "question: tides, datetime_now_strftime: March 3,"), file).prompt).toBe(
         "Today is {{datetime_now_strftime}}. {{question}}",
