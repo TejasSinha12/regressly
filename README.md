@@ -188,11 +188,19 @@ On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it f
 system prompt the app builds from its parts:
 
 ```
-  lib/ai/prompts.ts:76  systemPrompt  (vars: requestPrompt; built from: regularPrompt; reads the first of 2 returns; copy another into the test if it matters)
+  lib/ai/prompts.ts:76  systemPrompt  (vars: requestPrompt; built from: regularPrompt; returns a prompt in 2 places; this is the first, add return: 2 (and so on) to test another)
 ```
 
 Only top-level constants are filled in. A function that returns a different prompt in each branch is read up to its
-first `return`, and scan says so.
+first `return`, and scan says so. Add `return: 2` (and so on) to test another branch:
+
+```yaml
+system: { file: ../lib/ai/prompts.ts, name: systemPrompt, return: 2 }   # the branch for models with tools
+vars: { requestPrompt: "User is in Berlin, Germany." }
+```
+
+On ai-chatbot this reads the second branch, `regularPrompt` + the request hints + `artifactsPrompt`, with both
+constant parts filled in.
 
 ### Chats in progress
 
@@ -300,6 +308,7 @@ model: anthropic:claude-haiku-5-5        # for test files that name no model
 judge-model: anthropic:claude-haiku-5-5  # for judge checks in files that name none
 concurrency: 8
 tests: [prompts/tests]                   # where the test files are (default: ./regressly)
+max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
 prices:                                  # US dollars per million tokens
   openai:<model>: { input: 1, output: 4 }    # copy the numbers from your provider's pricing page
 ```
@@ -313,6 +322,8 @@ regressly test [files or folders]   run tests (default ./regressly)
     --out <file>              save the results (always saved to .regressly/last.json)
     --model <p:model>         use one model for every file
     --judge-model <p:model>   grade judge checks with this model
+    --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
+    --filter <text>           run only the cases (or test files) whose name contains the text
     --repeat <n>              run every case n times; a case passes only if every run passes
     --no-cache                call the model even for unchanged cases
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
@@ -330,6 +341,35 @@ as they are on `main` (with `git show`, without touching your working tree), run
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
 run. Reports still show what a run costs without the cache, so cost comparisons stay fair. `.regressly/` gets its own
 `.gitignore` that keeps the cache out of git.
+
+**Cost jumps.** A longer prompt or a chattier model can keep every answer right and still double the bill.
+`--max-cost-increase 20` (or `max-cost-increase: 20` in `.regressly.yaml`) makes the comparison fail when the same
+tests cost more than 20% above the baseline, and says by how much. Only test files in both runs count, so adding a
+new test file is never a cost jump. It needs prices: Claude models, `ollama:` (free) and models priced in
+`.regressly.yaml`.
+
+**One case at a time.** While fixing a case, `--filter refund` reruns only the cases (or test files) whose name
+contains "refund", and compares them with the same cases of the baseline, so the cases you skipped don't count as
+removed:
+
+```
+$ regressly test --filter opening --compare .regressly/baseline.json
+
+  example   ✓ 1/1     quality 100  echo
+
+  Quality  100/100   Cases 1/1 passed
+  Filter   only cases matching "opening"
+
+Compared with .regressly/baseline.json
+  Quality  100 -> 100  ±0
+
+  example  quality 100 -> 100  no change
+
+No regressions.
+```
+
+Run the whole suite before you call the change done. A filtered run can't be saved with `--out`, since a baseline
+should hold every case.
 
 **Flaky answers.** A case that passes once can still fail one time in three. `--repeat 5 --no-cache` runs each case
 five times and lists the ones that passed some runs and failed others.
