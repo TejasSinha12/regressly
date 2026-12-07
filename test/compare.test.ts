@@ -59,6 +59,19 @@ describe("compare", () => {
   });
 });
 
+describe("filtered runs", () => {
+  it("compare only the cases that ran, and don't call the others removed or the quality dropped", () => {
+    const before = result([suite("support", 50, { refund: true, hours: false }), suite("extract", 100, { b: true })]);
+    const after = { ...result([suite("support", 100, { refund: true })]), filter: "refund" };
+    const c = compare(before, after);
+    expect(c.removed).toEqual([]);
+    expect(c.suites[0]).toMatchObject({ qualityBefore: 100, qualityAfter: 100, broke: [] });
+    expect(c.regressed).toBe(false);
+    const broken = { ...result([suite("support", 0, { refund: false })]), filter: "refund" };
+    expect(compare(before, broken).suites[0]).toMatchObject({ qualityBefore: 100, qualityAfter: 0, broke: ["refund"] });
+  });
+});
+
 describe("cost limit", () => {
   const before = result([suite("support", 100, { a: true }, 0.1), suite("extract", 100, { b: true }, 0.1)]);
 

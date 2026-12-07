@@ -12,7 +12,7 @@ import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } fr
 import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
-import { loadSuites, SuiteError, type Suite } from "./suite.js";
+import { filterSuites, loadSuites, SuiteError, type Suite } from "./suite.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -26,6 +26,7 @@ Usage
                                  branch (e.g. main); fail only if something got worse
       --max-cost-increase <pct>  with --compare, also fail if the same tests cost more than pct% above the
                                  baseline (e.g. 20)
+      --filter <text>            run only the cases (or test files) whose name contains the text
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
@@ -60,6 +61,7 @@ Examples
   regressly test --compare main               did this branch make any answer worse?
   regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
   regressly test --repeat 5 --no-cache        find answers that pass only sometimes
+  regressly test --filter refund --compare main   rerun only the refund cases while fixing them
 `;
 
 const EXAMPLE = `# A regressly test file. Each case fills the {{placeholders}} in the prompt, calls the model,
@@ -163,9 +165,14 @@ async function test(args: string[]) {
       "judge-model": { type: "string" },
       markdown: { type: "string" },
       "max-cost-increase": { type: "string" },
+      filter: { type: "string" },
     },
   });
   const config = await loadConfig();
+  const filter = values.filter?.trim();
+  if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
+  // a saved run is a baseline for later runs, so it should hold every case
+  if (filter && values.out) throw new UsageError("--out saves a baseline, which should hold every case. Run without --filter to save one.");
   const maxCostIncrease = costLimit(values["max-cost-increase"], config.maxCostIncrease);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
@@ -184,10 +191,19 @@ async function test(args: string[]) {
     const commit = await resolveRef(values.compare);
     if (!commit) throw new UsageError(`${values.compare} is not a saved run or a git commit. Save a run with: regressly test --out ${values.compare}`);
     baseSuites = await suitesAtRef(values.compare, paths);
+    if (filter) baseSuites = filterSuites(baseSuites, filter);
     if (!baseSuites.length) throw new UsageError(`No test files in ${paths.join(", ")} at ${values.compare}. Commit them there first, or compare with a saved run.`);
     label = `${values.compare} (${commit})`;
   } else if (values.compare) baseline = await load(values.compare);
-  const suites = await loadSuites(paths);
+  let suites = await loadSuites(paths);
+  if (filter) {
+    const all = suites;
+    suites = filterSuites(suites, filter);
+    if (!suites.length) {
+      const names = all.flatMap((s) => s.cases.map((c) => `${s.name}: ${c.name}`));
+      throw new UsageError(`No case or test file name contains "${filter}". Cases: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}`);
+    }
+  }
   const count = (list: Suite[]) => list.reduce((n, s) => n + s.cases.length, 0);
   const cases = count(suites);
   const calls = (cases + (baseSuites ? count(baseSuites) : 0)) * repeat;
@@ -213,7 +229,7 @@ async function test(args: string[]) {
   };
   // unchanged cases come from the cache, so the baseline is usually free after the first time
   if (baseSuites) baseline = await run(baseSuites, options);
-  const result = await run(suites, options);
+  const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}) };
   if (!quiet) process.stderr.write("\r\x1b[K");
   await save(result, values.out);
 

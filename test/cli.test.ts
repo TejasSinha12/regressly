@@ -49,6 +49,17 @@ describe("cli (built)", () => {
     expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
   });
 
+  it("--filter runs only matching cases and compares them with the same cases of the baseline", async () => {
+    const run = await cli("test", "--filter", "OPENING", "--compare", ".regressly/base.json", "--markdown", "out/filtered.md");
+    expect(run.stderr).toContain("Running 1 case from 1 file");
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain('Filter   only cases matching "OPENING"');
+    expect(run.stdout).toContain("No regressions.");
+    expect(await readFile(join(dir, "out/filtered.md"), "utf8")).toContain("only cases matching `OPENING`");
+    expect((await cli("test", "--filter", "nope")).stderr).toContain('No case or test file name contains "nope". Cases: example: refund policy, example: opening hours');
+    expect((await cli("test", "--filter", "opening", "--out", "x.json")).stderr).toContain("should hold every case");
+  });
+
   it("compare --max-cost-increase fails a run whose answers are fine but cost too much more", async () => {
     const saved = (cost: number) =>
       JSON.stringify({

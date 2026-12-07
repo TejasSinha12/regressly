@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
+import { filterSuites, loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
 
 const good = `
 model: echo
@@ -132,5 +132,20 @@ cases:
     expect(s.cases[0].vars.article).toBe("A long article.");
     expect(s.cases[0].vars.meta).toBe('{"file":"a","lang":"en"}');
     expect(() => parseSuite(text.replace("article.txt", "gone.txt"), "t/a.yaml", { read })).toThrow(/var "article" points to fixtures\/gone.txt, which could not be read/);
+  });
+});
+
+describe("filterSuites", () => {
+  const suites = [
+    parseSuite("model: echo\nprompt: hi\nexpect: [{ contains: hi }]\ncases:\n  - name: Refund policy\n  - name: opening hours\n", "regressly/support.yaml"),
+    parseSuite("model: echo\nprompt: hi\nexpect: [{ contains: hi }]\ncases:\n  - name: invoice\n", "regressly/extract.yaml"),
+  ];
+  it("keeps cases whose name contains the text, ignoring case, and drops emptied files", () => {
+    const kept = filterSuites(suites, "refund");
+    expect(kept.map((s) => [s.name, s.cases.map((c) => c.name)])).toEqual([["support", ["Refund policy"]]]);
+  });
+  it("keeps every case of a test file whose name matches", () => {
+    expect(filterSuites(suites, "extract")[0].cases.map((c) => c.name)).toEqual(["invoice"]);
+    expect(filterSuites(suites, "nothing")).toEqual([]);
   });
 });

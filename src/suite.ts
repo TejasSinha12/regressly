@@ -296,3 +296,14 @@ export async function loadSuites(paths: string[]): Promise<Suite[]> {
   }
   return suites;
 }
+
+/**
+ * Keep only the cases whose name, or whose test file's name, contains `text` (any case), e.g. to rerun one case
+ * while fixing it. Test files left with no cases are dropped.
+ */
+export function filterSuites(suites: Suite[], text: string): Suite[] {
+  const needle = text.toLowerCase();
+  return suites
+    .map((s) => (s.name.toLowerCase().includes(needle) ? s : { ...s, cases: s.cases.filter((c) => c.name.toLowerCase().includes(needle)) }))
+    .filter((s) => s.cases.length > 0);
+}

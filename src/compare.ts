@@ -1,4 +1,4 @@
-import type { RunResult } from "./run.js";
+import type { CaseResult, RunResult, SuiteResult } from "./run.js";
 
 export interface SuiteChange {
   name: string;
@@ -39,6 +39,31 @@ export interface CompareOptions {
   maxCostIncrease?: number;
 }
 
+function score(cases: CaseResult[]): number {
+  const checks = cases.flatMap((c) => c.checks);
+  return checks.length ? Math.round((100 * checks.filter((r) => r.pass).length) / checks.length) : 0;
+}
+
+function total(values: (number | undefined)[]): number | undefined {
+  return values.some((v) => v === undefined) ? undefined : values.reduce<number>((a, v) => a + (v as number), 0);
+}
+
+/**
+ * Cut `run` down to the cases `only` has, and score both the same way (from each case's checks), so a filtered
+ * run's quality is compared with the same cases' quality in the baseline.
+ */
+function narrow(run: RunResult, only: RunResult): RunResult {
+  const wanted = new Map(only.suites.map((s) => [s.name, new Set(s.cases.map((c) => c.name))]));
+  const suites = run.suites
+    .filter((s) => wanted.has(s.name))
+    .map((s): SuiteResult => {
+      const cases = s.cases.filter((c) => wanted.get(s.name)!.has(c.name));
+      return { ...s, cases, quality: score(cases), passed: cases.filter((c) => c.pass).length, total: cases.length, cost: total(cases.map((c) => c.cost)) };
+    });
+  const cases = suites.flatMap((s) => s.cases);
+  return { ...run, suites, quality: score(cases), passed: cases.filter((c) => c.pass).length, total: cases.length, cost: suites.length ? total(suites.map((s) => s.cost)) : undefined };
+}
+
 /** What the shared suites cost in each run, or undefined when any of them has no known price. */
 function sharedCost(before: RunResult, after: RunResult): { before: number; after: number } | undefined {
   const old = new Map(before.suites.map((s) => [s.name, s.cost]));
@@ -55,6 +80,8 @@ function sharedCost(before: RunResult, after: RunResult): { before: number; afte
  * failing doesn't count as a regression, so a known problem never blocks an unrelated change.
  */
 export function compare(before: RunResult, after: RunResult, options: CompareOptions = {}): Comparison {
+  // a run of only some cases is compared with the same cases of the baseline, not with all of it
+  if (after.filter !== undefined) [before, after] = [narrow(before, after), narrow(after, after)];
   const old = new Map(before.suites.map((s) => [s.name, s]));
   const suites = after.suites.map((s): SuiteChange => {
     const b = old.get(s.name);
@@ -96,7 +123,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     costBefore: before.cost,
     costAfter: after.cost,
     suites,
-    removed: before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
+    removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
     ...(costRise ? { costRise } : {}),
     regressed: worse || !!costRise,
   };

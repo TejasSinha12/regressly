@@ -51,6 +51,8 @@ export interface RunResult {
   cost?: number;
   /** How many answers came from the cache instead of the model. */
   cached?: number;
+  /** Set when only some cases ran (--filter): the text they matched. */
+  filter?: string;
   suites: SuiteResult[];
 }
 

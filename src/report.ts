@@ -50,6 +50,7 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
   }
   lines.push("");
   lines.push(`  Quality  ${bold(result.quality)}/100   Cases ${result.passed}/${result.total} passed`);
+  if (result.filter !== undefined) lines.push(dim(`  Filter   only cases matching "${result.filter}"`));
   const flaky = result.suites.flatMap((s) => s.cases.filter((c) => c.flaky));
   if (flaky.length) lines.push(yellow(`  Flaky    ${flaky.length} case${flaky.length === 1 ? "" : "s"} passed some runs and failed others: ${flaky.map((c) => c.name).join(", ")}`));
   const costs = result.suites.map((s) => s.cost);
@@ -120,7 +121,7 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
     ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
     : formatCost(result.cost);
   const costPart = cost === "-" || cost === "- → -" ? "" : ` · Cost ${cost} per run`;
-  lines.push(`Quality ${q}/100 · Cases ${result.passed}/${result.total} passed${costPart}${label ? ` · compared with \`${label}\`` : ""}`, "");
+  lines.push(`Quality ${q}/100 · Cases ${result.passed}/${result.total} passed${costPart}${label ? ` · compared with \`${label}\`` : ""}${result.filter !== undefined ? ` · only cases matching \`${cell(result.filter)}\`` : ""}`, "");
 
   const changes = new Map(comparison?.suites.map((s) => [s.name, s]));
   lines.push("| Test file | Cases | Quality | Model | Change |", "|---|---|---|---|---|");
