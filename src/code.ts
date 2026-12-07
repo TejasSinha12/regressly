@@ -272,7 +272,7 @@ export interface CodePrompt {
   filled: Record<string, string>;
   /** Other prompts from the same file that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
   inlined: string[];
-  /** Set when the function returns a string in more than one place (if/else): how many. Only the first is read. */
+  /** Set when the function returns a string in more than one place (if/else): how many. The first is read unless asked otherwise. */
   returns?: number;
 }
 
@@ -411,11 +411,12 @@ function lineOf(source: string, index: number): number {
  * Read the prompt called `name` from source code. Throws a CodeError that says what was found instead when the
  * prompt isn't a plain string, so the person knows to copy it into the test file.
  */
-export function extractPrompt(source: string, name: string, path: string): CodePrompt {
-  return read(source, name, path, new Set()).prompt;
+export function extractPrompt(source: string, name: string, path: string, which = 1): CodePrompt {
+  return read(source, name, path, new Set(), which).prompt;
 }
 
-function read(source: string, name: string, path: string, seen: Set<string>): { prompt: CodePrompt; isFunction: boolean } {
+/** `which` picks the function's nth return of a string (1 = the first), for a function that returns several prompts. */
+function read(source: string, name: string, path: string, seen: Set<string>, which = 1): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
@@ -475,10 +476,17 @@ function read(source: string, name: string, path: string, seen: Set<string>): { 
     const end = bodyEnd(source, tokens, anchor.index, language);
     i = tokens.slice(0, end).findIndex((t) => t.kind === "word" && t.text === "return");
     if (i < 0) throw new CodeError(`${where}: the function has no return`);
-    // other branches may return other prompts; only the first is read, so say how many there are
+    // other branches may return other prompts; say how many there are, and read the one asked for
     const body = tokens.slice(0, end);
-    returns = body.filter((t, k) => t.kind === "word" && t.text === "return" && [body[k + 1], body[k + 2]].some((n, m) => n?.kind === "string" && (m === 0 || (body[k + 1] as Other).text === "("))).length;
+    const stringReturns = body.flatMap((t, k) => (t.kind === "word" && t.text === "return" && [body[k + 1], body[k + 2]].some((n, m) => n?.kind === "string" && (m === 0 || (body[k + 1] as Other).text === "(")) ? [k] : []));
+    returns = stringReturns.length;
+    if (which > 1) {
+      if (which > returns) throw new CodeError(`${where}: asked for return ${which}, but the function returns a string in ${returns} place${returns === 1 ? "" : "s"}`);
+      i = stringReturns[which - 1];
+    }
     i++;
+  } else if (which > 1) {
+    throw new CodeError(`${where} is not a function, so "return" doesn't apply`);
   }
   if (i < 0) throw new CodeError(`${where} is not set to a string on the same line. regressly can read a prompt written as one string; copy this one into the test file.`);
   // skip wrapping parentheses and calls: return ( "..." "..." ), return dedent("""...""")

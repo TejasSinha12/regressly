@@ -227,6 +227,17 @@ def report(query, language):
     expect(p).toMatchObject({ template: "short", returns: 2 });
     expect(extractPrompt(parts, "systemPrompt", "prompts.ts").returns).toBeUndefined();
   });
+
+  it("reads another return when asked, skipping returns that aren't strings", () => {
+    const ts = parts.replace("return `${persona}", "if (h) return `short`;\n  if (!h) return null;\n  return `${persona}");
+    const second = extractPrompt(ts, "systemPrompt", "prompts.ts", 2);
+    expect(second.template).toContain("You are Ada, a support agent.");
+    expect(second.returns).toBe(2);
+    expect(() => extractPrompt(ts, "systemPrompt", "prompts.ts", 3)).toThrow("prompts.ts, systemPrompt: asked for return 3, but the function returns a string in 2 places");
+    expect(() => extractPrompt(ts, "RULES", "prompts.ts", 2)).toThrow(/is not a function, so "return" doesn't apply/);
+    const py = `def answer(q, short):\n    if short:\n        return f"Answer briefly: {q}"\n    return f\"\"\"Answer in detail: {q}\"\"\"\n`;
+    expect(extractPrompt(py, "answer", "a.py", 2).template).toBe("Answer in detail: {{q}}");
+  });
 });
 
 describe("test files that point at a prompt in code", () => {
@@ -253,6 +264,8 @@ cases:
       expect(parseSuite(dated.replace("query: tides,", "question: tides, datetime_now_strftime: March 3,"), file).prompt).toBe(
         "Today is {{datetime_now_strftime}}. {{question}}",
       );
+      expect(() => parseSuite(yaml.replace("name: SYSTEM }", "name: SYSTEM, return: 2 }"), file)).toThrow(/SYSTEM is not a function, so "return" doesn't apply/);
+      expect(() => parseSuite(yaml.replace("name: SYSTEM }", "name: SYSTEM, return: 0 }"), file)).toThrow(/"return" picks which return of the function "name" to read, as a number from 1/);
       expect(() => parseSuite(yaml.replace("{ file: ../app/prompts.py, name: SYSTEM }", "{ file: ../app/prompts.py, nme: SYSTEM }"), file)).toThrow(
         /must be text, \{ file: path\/to\/system\.md \}, or \{ file: app\/prompts\.py, name:/,
       );

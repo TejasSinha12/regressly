@@ -162,14 +162,19 @@ export function resolveFileRef(ref: string, file: string): string {
 /**
  * A field that is either text, `{ file: path }` to read the text from a file next to the test file, or
  * `{ file: path, name: x }` to read the prompt that function or variable `x` holds in Python or JS/TS code.
+ * `return: n` reads the function's nth returned prompt instead of the first.
  */
 function textOf(value: unknown, field: string, file: string, read: ReadText, filled: Record<string, string> = {}): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value;
   if (typeof value === "object" && !Array.isArray(value)) {
     const keys = Object.keys(value);
-    const { file: ref, name } = value as Record<string, unknown>;
-    const named = keys.length === 2 && keys.includes("name") && typeof name === "string" && !!name;
+    const { file: ref, name, return: nth } = value as Record<string, unknown>;
+    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return");
+    if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
+      throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
+    }
+    const named = !extra.length && keys.includes("name") && typeof name === "string" && !!name;
     if ((keys.length === 1 || named) && typeof ref === "string" && ref) {
       const path = resolveFileRef(ref, file);
       let text: string;
@@ -181,7 +186,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       if (!named) return text;
       // a prompt kept in the app's code: read the string that function or variable holds
       try {
-        const found = extractPrompt(text, name as string, ref);
+        const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1);
         Object.assign(filled, found.filled);
         return found.template;
       } catch (error) {

@@ -53,7 +53,7 @@ export function systemPrompt(tools: boolean) {
   return \`\${RULES}\\nYou can call tools when the user asks for files.\`;
 }`;
     const out = formatScan(scanSource(ts, "src/ai.ts"));
-    expect(out).toContain("src/ai.ts:3  systemPrompt  (built from: RULES; reads the first of 2 returns; copy another into the test if it matters)");
+    expect(out).toContain("src/ai.ts:3  systemPrompt  (built from: RULES; returns a prompt in 2 places; this is the first, add return: 2 (and so on) to test another)");
   });
 
   it("tells prompts from other text", () => {

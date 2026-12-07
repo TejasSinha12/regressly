@@ -16,7 +16,7 @@ export interface FoundPrompt {
   filled?: Record<string, string>;
   /** Other prompts from the same file that this one is built from; they are filled in. */
   uses?: string[];
-  /** The function returns a prompt in this many places; scan and tests read the first. */
+  /** The function returns a prompt in this many places; scan reads the first, and a test can pick one with return: n. */
   returns?: number;
   /** The first words of the prompt, on one line. */
   preview: string;
@@ -122,7 +122,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     for (const p of readable) {
       const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${p.filled[v]}` : v));
       const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : []),
-        ...(p.returns ? [`reads the first of ${p.returns} returns; copy another into the test if it matters`] : [])];
+        ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : [])];
       lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
       lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name} }`, "");
