@@ -18,6 +18,13 @@ describe("config", () => {
     expect(parseConfig("", "c.yaml")).toEqual({ file: "c.yaml" });
   });
 
+  it("reads max-cost-increase as a number or a percent", () => {
+    expect(parseConfig("max-cost-increase: 20", "c.yaml").maxCostIncrease).toBe(20);
+    expect(parseConfig('max-cost-increase: "12.5%"', "c.yaml").maxCostIncrease).toBe(12.5);
+    expect(() => parseConfig("max-cost-increase: -5", "c.yaml")).toThrow(/percent of 0 or more/);
+    expect(() => parseConfig("max-cost-increase: lots", "c.yaml")).toThrow(/percent of 0 or more/);
+  });
+
   it("explains mistakes", () => {
     expect(() => parseConfig("modle: echo", "c.yaml")).toThrow('c.yaml: unknown setting "modle"');
     expect(() => parseConfig("concurrency: lots", "c.yaml")).toThrow(/from 1 to 64/);

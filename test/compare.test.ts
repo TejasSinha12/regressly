@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
-import { formatComparison, formatRun } from "../src/report.js";
+import { formatComparison, formatMarkdown, formatRun } from "../src/report.js";
 import type { RunResult, SuiteResult } from "../src/run.js";
 
 const suite = (name: string, quality: number, cases: Record<string, boolean>, cost?: number): SuiteResult => ({
@@ -56,6 +56,47 @@ describe("compare", () => {
   it("counts a quality drop as a regression even when every case still passes or fails the same", () => {
     const c = compare(result([suite("s", 80, { a: false })]), result([suite("s", 60, { a: false })]));
     expect(c.regressed).toBe(true);
+  });
+});
+
+describe("cost limit", () => {
+  const before = result([suite("support", 100, { a: true }, 0.1), suite("extract", 100, { b: true }, 0.1)]);
+
+  it("fails when the same tests cost more than the allowed increase, even with every case passing", () => {
+    const after = result([suite("support", 100, { a: true }, 0.15), suite("extract", 100, { b: true }, 0.1)]);
+    const c = compare(before, after, { maxCostIncrease: 20 });
+    expect(c.costRise).toEqual({ before: 0.2, after: 0.25, percent: 25, limit: 20 });
+    expect(c.regressed).toBe(true);
+    const text = formatComparison(c);
+    expect(text).toContain("Cost rose 25% ($0.20 -> $0.25 for the same tests), more than the 20% allowed");
+    expect(text).toContain("Cost rose too much. Failing.");
+    const md = formatMarkdown(after, c, "main");
+    expect(md).toContain("❌ **regressly: cost rose too much**");
+    expect(md).toContain("**Cost rose 25%** ($0.20 → $0.25 for the same tests), more than the 20% allowed.");
+  });
+
+  it("passes within the limit, and without a limit cost never fails the run", () => {
+    const after = result([suite("support", 100, { a: true }, 0.11), suite("extract", 100, { b: true }, 0.1)]);
+    expect(compare(before, after, { maxCostIncrease: 20 }).regressed).toBe(false);
+    const doubled = result([suite("support", 100, { a: true }, 0.3), suite("extract", 100, { b: true }, 0.3)]);
+    expect(compare(before, doubled).regressed).toBe(false);
+  });
+
+  it("counts only test files both runs have, so a new file is not a cost jump", () => {
+    const after = result([suite("support", 100, { a: true }, 0.1), suite("extract", 100, { b: true }, 0.1), suite("new", 100, { c: true }, 5)]);
+    expect(compare(before, after, { maxCostIncrease: 0 }).costRise).toBeUndefined();
+  });
+
+  it("says nothing when a cost is unknown or the baseline was free", () => {
+    const unknown = result([suite("support", 100, { a: true }), suite("extract", 100, { b: true }, 1)]);
+    expect(compare(before, unknown, { maxCostIncrease: 0 }).costRise).toBeUndefined();
+    const free = result([suite("support", 100, { a: true }, 0), suite("extract", 100, { b: true }, 0)]);
+    expect(compare(free, before, { maxCostIncrease: 0 }).costRise).toBeUndefined();
+  });
+
+  it("names both reasons when answers got worse and cost rose", () => {
+    const after = result([suite("support", 0, { a: false }, 1), suite("extract", 100, { b: true }, 1)]);
+    expect(formatComparison(compare(before, after, { maxCostIncrease: 20 }))).toContain("Quality dropped and cost rose. Failing.");
   });
 });
 

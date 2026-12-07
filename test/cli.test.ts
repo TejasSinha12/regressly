@@ -49,6 +49,26 @@ describe("cli (built)", () => {
     expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
   });
 
+  it("compare --max-cost-increase fails a run whose answers are fine but cost too much more", async () => {
+    const saved = (cost: number) =>
+      JSON.stringify({
+        version: 1,
+        ranAt: "2026-12-07T00:00:00Z",
+        quality: 100,
+        passed: 1,
+        total: 1,
+        cost,
+        suites: [{ name: "bot", file: "bot.yaml", model: "anthropic:claude-haiku-5-5", quality: 100, passed: 1, total: 1, cost, ms: 900, cases: [{ name: "a", pass: true, checks: [], output: "", ms: 900, cost }] }],
+      });
+    await writeFile(join(dir, "cheap.json"), saved(0.01));
+    await writeFile(join(dir, "dear.json"), saved(0.02));
+    expect((await cli("compare", "cheap.json", "dear.json")).code).toBe(0);
+    const limited = await cli("compare", "cheap.json", "dear.json", "--max-cost-increase", "50%");
+    expect(limited.code).toBe(1);
+    expect(limited.stdout).toContain("Cost rose 100% ($0.01 -> $0.02 for the same tests), more than the 50% allowed");
+    expect((await cli("compare", "cheap.json", "dear.json", "--max-cost-increase", "lots")).stderr).toContain("takes a percent");
+  });
+
   it("--compare <git ref> runs the same tests at that commit as the baseline", async () => {
     const repo = await mkdtemp(join(tmpdir(), "regressly-git-"));
     const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });

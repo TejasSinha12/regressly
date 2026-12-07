@@ -25,15 +25,36 @@ export interface Comparison {
   suites: SuiteChange[];
   /** Suites in the first run that are gone from the second. */
   removed: string[];
-  /** true when any case that passed now fails, or a suite's quality dropped. */
+  /**
+   * Set when the tests both runs share cost more than the allowed increase (`--max-cost-increase`). Only suites in
+   * both runs count, so adding a test file never looks like a cost jump.
+   */
+  costRise?: { before: number; after: number; percent: number; limit: number };
+  /** true when any case that passed now fails, a suite's quality dropped, or the cost rose past the limit. */
   regressed: boolean;
+}
+
+export interface CompareOptions {
+  /** Fail when the shared tests cost more than this many percent above the baseline, e.g. 20. */
+  maxCostIncrease?: number;
+}
+
+/** What the shared suites cost in each run, or undefined when any of them has no known price. */
+function sharedCost(before: RunResult, after: RunResult): { before: number; after: number } | undefined {
+  const old = new Map(before.suites.map((s) => [s.name, s.cost]));
+  const shared = after.suites.filter((s) => old.has(s.name));
+  if (!shared.length || shared.some((s) => s.cost === undefined || old.get(s.name) === undefined)) return undefined;
+  return {
+    before: shared.reduce((a, s) => a + (old.get(s.name) as number), 0),
+    after: shared.reduce((a, s) => a + (s.cost as number), 0),
+  };
 }
 
 /**
  * Compare a baseline run with a new one, suite by suite and case by case (matched by name). A case that was already
  * failing doesn't count as a regression, so a known problem never blocks an unrelated change.
  */
-export function compare(before: RunResult, after: RunResult): Comparison {
+export function compare(before: RunResult, after: RunResult, options: CompareOptions = {}): Comparison {
   const old = new Map(before.suites.map((s) => [s.name, s]));
   const suites = after.suites.map((s): SuiteChange => {
     const b = old.get(s.name);
@@ -61,6 +82,14 @@ export function compare(before: RunResult, after: RunResult): Comparison {
     };
   });
   const now = new Set(after.suites.map((s) => s.name));
+  let costRise: Comparison["costRise"];
+  const limit = options.maxCostIncrease;
+  const cost = limit === undefined ? undefined : sharedCost(before, after);
+  // a baseline that cost nothing (echo, local models) can't rise by a percentage
+  if (limit !== undefined && cost && cost.before > 0 && cost.after > cost.before * (1 + limit / 100)) {
+    costRise = { ...cost, percent: Math.round((100 * (cost.after - cost.before)) / cost.before), limit };
+  }
+  const worse = suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   return {
     qualityBefore: before.quality,
     qualityAfter: after.quality,
@@ -68,6 +97,7 @@ export function compare(before: RunResult, after: RunResult): Comparison {
     costAfter: after.cost,
     suites,
     removed: before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
-    regressed: suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore)),
+    ...(costRise ? { costRise } : {}),
+    regressed: worse || !!costRise,
   };
 }

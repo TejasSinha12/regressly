@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
-import { ConfigError, loadConfig } from "./config.js";
+import { ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
@@ -24,6 +24,8 @@ Usage
       --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5
       --compare <run.json|ref>   compare with an earlier run, or with the same tests at a git commit or
                                  branch (e.g. main); fail only if something got worse
+      --max-cost-increase <pct>  with --compare, also fail if the same tests cost more than pct% above the
+                                 baseline (e.g. 20)
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
@@ -46,7 +48,7 @@ Models
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
-  and prices (dollars per million tokens) for models regressly has no price for.
+  max-cost-increase, and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -101,6 +103,9 @@ const CONFIG = `# regressly project settings. Every line is optional; flags on t
 
 # where the test files are (default: regressly)
 # tests: [regressly]
+
+# with --compare, also fail if the same tests cost more than this many percent above the baseline
+# max-cost-increase: 20
 
 # US dollars per million tokens, for models regressly has no price for (Claude prices are built in)
 # prices:
@@ -157,9 +162,11 @@ async function test(args: string[]) {
       repeat: { type: "string" },
       "judge-model": { type: "string" },
       markdown: { type: "string" },
+      "max-cost-increase": { type: "string" },
     },
   });
   const config = await loadConfig();
+  const maxCostIncrease = costLimit(values["max-cost-increase"], config.maxCostIncrease);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
@@ -215,7 +222,7 @@ async function test(args: string[]) {
     throw new ProviderError(`Every model call failed. First error: ${first}`);
   }
 
-  const comparison = baseline ? compare(baseline, result) : undefined;
+  const comparison = baseline ? compare(baseline, result, { maxCostIncrease }) : undefined;
   if (values.markdown) {
     await mkdir(dirname(values.markdown), { recursive: true });
     await writeFile(values.markdown, formatMarkdown(result, comparison, label));
@@ -231,10 +238,19 @@ async function test(args: string[]) {
   if (comparison ? comparison.regressed : result.passed < result.total) process.exitCode = 1;
 }
 
+/** --max-cost-increase wins over the setting in .regressly.yaml. */
+function costLimit(flag: string | undefined, setting: number | undefined): number | undefined {
+  if (flag === undefined) return setting;
+  const p = percentOf(flag);
+  if (p === undefined) throw new UsageError("--max-cost-increase takes a percent of 0 or more, e.g. 20");
+  return p;
+}
+
 async function compareCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, "max-cost-increase": { type: "string" } } });
   if (positionals.length !== 2) throw new UsageError("Give two saved runs: regressly compare before.json after.json");
-  const result = compare(await load(positionals[0]), await load(positionals[1]));
+  const maxCostIncrease = costLimit(values["max-cost-increase"], (await loadConfig()).maxCostIncrease);
+  const result = compare(await load(positionals[0]), await load(positionals[1]), { maxCostIncrease });
   if (values.json) console.log(JSON.stringify(result, null, 2));
   else console.log(formatComparison(result));
   if (result.regressed) process.exitCode = 1;

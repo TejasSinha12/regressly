@@ -9,6 +9,7 @@ import { parse } from "yaml";
  *   judge-model: anthropic:claude-haiku-5-5  # for judge checks in files that don't name one
  *   concurrency: 8
  *   tests: [prompts/tests]                   # where the test files are (default: regressly)
+ *   max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
  *   prices:                                  # US dollars per million tokens, for models regressly
  *     openai:my-model: { input: 1, output: 4 }   # has no price for (or to override one)
  */
@@ -17,6 +18,8 @@ export interface Config {
   judgeModel?: string;
   concurrency?: number;
   tests?: string[];
+  /** With a comparison: fail when the same tests cost more than this many percent above the baseline. */
+  maxCostIncrease?: number;
   /** Dollars per million tokens, by "provider:model". */
   prices?: Prices;
   /** The file it came from, for error messages. */
@@ -28,7 +31,7 @@ export type Prices = Record<string, { input: number; output: number }>;
 export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
-const KEYS = ["model", "judge-model", "concurrency", "tests", "prices"];
+const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;
@@ -57,8 +60,19 @@ export function parseConfig(text: string, file: string): Config {
     if (!tests.length || !tests.every((t) => typeof t === "string" && t)) throw new ConfigError(`${file}: "tests" must be a folder or a list of folders and files`);
     config.tests = tests as string[];
   }
+  if (c["max-cost-increase"] !== undefined) {
+    const p = percentOf(c["max-cost-increase"]);
+    if (p === undefined) throw new ConfigError(`${file}: "max-cost-increase" must be a percent of 0 or more, e.g. 20`);
+    config.maxCostIncrease = p;
+  }
   if (c.prices !== undefined) config.prices = pricesOf(c.prices, file);
   return config;
+}
+
+/** A percent written as 20 or "20%", 0 or more. */
+export function percentOf(value: unknown): number | undefined {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*\d+(\.\d+)?\s*%?\s*$/.test(value) ? parseFloat(value) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 function pricesOf(value: unknown, file: string): Prices {
