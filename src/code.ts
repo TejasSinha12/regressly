@@ -522,7 +522,18 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
   const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: [], ...(returns > 1 ? { returns } : {}) };
-  inline(prompt, source, path, source.slice(anchor.index, literal.start), new Set([...seen, name]));
+  // the code before the prompt, without its strings: a name used inside an earlier return's text is not a local
+  let before = "";
+  let at = anchor.index;
+  for (const t of tokens) {
+    if (t.start >= literal.start) break;
+    if (t.kind === "string") {
+      before += source.slice(at, t.start) + " ";
+      at = t.end;
+    }
+  }
+  before += source.slice(at, literal.start);
+  inline(prompt, source, path, before, new Set([...seen, name]));
   return { prompt, isFunction: isFunction || arrow };
 }
 

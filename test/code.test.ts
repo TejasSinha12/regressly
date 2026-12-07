@@ -229,9 +229,11 @@ def report(query, language):
   });
 
   it("reads another return when asked, skipping returns that aren't strings", () => {
-    const ts = parts.replace("return `${persona}", "if (h) return `short`;\n  if (!h) return null;\n  return `${persona}");
+    const ts = parts.replace("return `${persona}", "if (h) return `${persona} short`;\n  if (!h) return null;\n  return `${persona}");
     const second = extractPrompt(ts, "systemPrompt", "prompts.ts", 2);
+    // persona is used in the first return too; that use doesn't make it a local, so it is still filled in
     expect(second.template).toContain("You are Ada, a support agent.");
+    expect(second.template).not.toContain("short");
     expect(second.returns).toBe(2);
     expect(() => extractPrompt(ts, "systemPrompt", "prompts.ts", 3)).toThrow("prompts.ts, systemPrompt: asked for return 3, but the function returns a string in 2 places");
     expect(() => extractPrompt(ts, "RULES", "prompts.ts", 2)).toThrow(/is not a function, so "return" doesn't apply/);
