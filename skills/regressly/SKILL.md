@@ -29,6 +29,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   literal), point at it by name: `prompt: { file: ../app/prompts.py, name: answer_prompt }`. Its own placeholders
   (`{question}` in Python, `${question}` in JS/TS) become vars, so each case sets `vars: { question: ... }`.
   `dedent(...)`, `.strip()` and strings joined inside parentheses are handled. The name must be unique in the file.
+- **A function that returns a different prompt in each branch** (scan says `returns a prompt in 2 places`) is read
+  up to its first return. Add `return: 2` (and so on) to read another: `{ file: ..., name: systemPrompt, return: 2 }`.
+  Test each branch the app really uses, one test file per branch.
 - **Code inside a placeholder** (`{date.today()}`, `${user.name}`) becomes a var named after the code
   (`date_today`, `user_name`); scan shows each as `date_today = {date.today()}`. Give it a fixed, realistic value
   (in the file-level `vars:` if every case shares it), so the test doesn't change with the date. A placeholder that
@@ -109,7 +112,15 @@ Good cases:
   `npx regressly test --compare main` (or `--compare .regressly/baseline.json`)
 - Exit code 1 means a case that used to pass now fails, or quality dropped. Show the user which cases broke and why,
   then fix the change or undo it. Don't edit a test just to make it pass.
+- While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
+  test files) whose name contains the text, and compares them with the same cases of the baseline. Run the whole
+  suite once more before saying the change is safe. `--filter` can't be combined with `--out`: a baseline holds
+  every case.
 - To compare models or cost: `npx regressly test --model <provider:model> --compare .regressly/baseline.json`
+- When cost matters (the user asked to keep it down, or a prompt grew), add `--max-cost-increase 20` (or
+  `max-cost-increase: 20` in `.regressly.yaml`): the comparison then also fails if the same tests cost more than
+  20% above the baseline, even when every answer is still right. It needs prices, so it works for Claude, `ollama:`
+  and models priced in `.regressly.yaml`.
 - When the user accepts a change as the new normal, save a new baseline with `--out .regressly/baseline.json`
   (with `--compare main`, merging the change is the new baseline).
 - If a case passes on one run and fails on the next, run `npx regressly test --repeat 5 --no-cache` to see which
@@ -129,6 +140,7 @@ model: anthropic:claude-haiku-5-5        # for test files that name no model
 judge-model: anthropic:claude-haiku-5-5
 concurrency: 8
 tests: [regressly]                        # where the test files are
+max-cost-increase: 20                     # with --compare, fail if the same tests cost 20% more
 prices:                                   # dollars per million tokens, for models without a built-in price
   openai:<model>: { input: 1, output: 4 }
 ```

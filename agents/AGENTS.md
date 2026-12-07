@@ -4,7 +4,8 @@ This project tests its LLM prompts with [regressly](https://github.com/TejasSinh
 `regressly/`, one YAML file per prompt. Tests point at the real prompt instead of a copy, relative to the test
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
 variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
-placeholders become vars). `npx regressly scan` lists the prompts in the code with the line to paste. Code in a
+placeholders become vars; add `return: 2` to read a function's second returned prompt instead of its first).
+`npx regressly scan` lists the prompts in the code with the line to paste. Code in a
 placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
 prompts a prompt uses by name are filled in. Only prompts that code assembles (joins, `if`, `%`) are copied
 exactly as the app sends them. Long inputs live in files
@@ -15,8 +16,11 @@ holds the earlier messages; the prompt is the user's next one.
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
   the same tests as they are on `main`). Without git, compare with a saved run instead:
   `npx regressly test --out .regressly/baseline.json` before the change, `--compare .regressly/baseline.json` after.
-- Exit code 1 means a case that passed now fails, or quality dropped: fix or undo the change. Don't edit tests just
-  to make them pass.
+- Exit code 1 means a case that passed now fails, or quality dropped (or, with `--max-cost-increase 20` or
+  `max-cost-increase: 20` in `.regressly.yaml`, the same tests cost more than 20% above the baseline): fix or undo
+  the change. Don't edit tests just to make them pass.
+- While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
+  same cases of the baseline. Run the whole suite before calling the change safe.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`...). `contains-all: [...]` for required
   sections or labels, `contains-any: [...]` for several acceptable phrasings, `not-regex:` for forbidden shapes
   (e.g. `/^\s*[-*] /m` for "no bullet points"). When code parses the answer, use
@@ -28,7 +32,7 @@ holds the earlier messages; the prompt is the user's next one.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
 - Never put API keys in test files. Running against a real model costs money; say how many cases will run first.
-- Shared defaults (model, judge-model, concurrency, test folders, prices for models without a built-in price) go in
+- Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, prices for models without a built-in price) go in
   `.regressly.yaml`. Never guess a price: ask the user or read the provider's pricing page.
 - On GitHub, `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
   posts the results as one PR comment.
