@@ -13,10 +13,12 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    `vars: { doc: { file: fixtures/doc.txt } }`; values all cases share in a file-level `vars:`; for chat apps, earlier
    messages as a case's `history:` (`- user:` / `- assistant:`, ending with the assistant). Use the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
    checks for what the code relies on (`json-schema` with the shape the code parses, `max-words`, `icontains`,
-   `not-contains`, `contains-all: [...]` for required sections, `contains-any`, `regex`, `not-regex` for forbidden
+   `not-contains`, `contains-all: [...]` for required sections, `contains-any`, `one-of: [label, ...]` when the answer is a single label (classifiers),
+   `starts-with` for a required opening, `regex`, `not-regex` for forbidden
    shapes like bullets, `language: <code>` for "answer in the user's language", `similar-to` for drift from a
    known good answer). For tone or
    "doesn't invent facts", add `judge: <one yes/no rule>` with a cheap `judge-model:` (each is an extra paid call).
+   Check them with `npx regressly test --list` (loads every file, no model calls) before a paid run.
 2. Commit the test files. Without git, save a baseline: `npx regressly test --out .regressly/baseline.json`.
 3. After each change: `npx regressly test --compare main` (or `--compare .regressly/baseline.json`). Exit code 1
    means something that passed now fails: fix or undo the change instead of editing the test. While fixing one
@@ -25,3 +27,4 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
 4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache`.
 5. Shared defaults and prices for models without a built-in price go in `.regressly.yaml` (never guess a price). On
    GitHub, `uses: TejasSinha12/regressly@main` runs the tests on each pull request and comments the results.
+   Other CI tools: `--junit regressly.xml` writes a report they can show.

@@ -62,12 +62,16 @@ cases:
       - icontains: 30 days
 ```
 
-Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-any` (lists), `equals`, `regex` and
+Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-words`, `min-words`, `json` (`true`, or a list of keys the object must have),
 `json-schema`, `language`, `similar-to`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`).
+- `one-of: [positive, negative, neutral]` when the prompt asks for a single label (classifiers, routers, yes/no
+  graders): the whole answer must be one of them. Case, quotes and a final period are ignored, so `"Positive."`
+  passes, but `The sentiment is positive` fails, as it would in code that compares the label.
+- `starts-with: [Yes, No]` (or one text) when the answer must open with a verdict or a fixed heading.
 - `not-regex:` for what the prompt forbids in a shape, not a word: `not-regex: /^\s*[-*] /m` for "no bullet points".
   The failure shows the line that matched.
 
@@ -116,6 +120,9 @@ Good cases:
   test files) whose name contains the text, and compares them with the same cases of the baseline. Run the whole
   suite once more before saying the change is safe. `--filter` can't be combined with `--out`: a baseline holds
   every case.
+- `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), and
+  checks every file loads and every case has its vars, without calling a model. Run it after writing or editing
+  tests, before the first paid run, and use the case count when telling the user what the run will cost.
 - To compare models or cost: `npx regressly test --model <provider:model> --compare .regressly/baseline.json`
 - When cost matters (the user asked to keep it down, or a prompt grew), add `--max-cost-increase 20` (or
   `max-cost-increase: 20` in `.regressly.yaml`): the comparison then also fails if the same tests cost more than
@@ -123,6 +130,8 @@ Good cases:
   and models priced in `.regressly.yaml`.
 - When the user accepts a change as the new normal, save a new baseline with `--out .regressly/baseline.json`
   (with `--compare main`, merging the change is the new baseline).
+- In CI that isn't GitHub (GitLab, Jenkins, CircleCI, Azure), add `--junit regressly.xml` and point the CI's test
+  report setting at that file; failures the baseline also had are marked as known.
 - If a case passes on one run and fails on the next, run `npx regressly test --repeat 5 --no-cache` to see which
   cases are flaky, then make the prompt more reliable or the check less brittle.
 - Answers are cached: a case whose model, prompt and settings didn't change costs nothing the second time. Use

@@ -21,9 +21,13 @@ holds the earlier messages; the prompt is the user's next one.
   the change. Don't edit tests just to make them pass.
 - While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
   same cases of the baseline. Run the whole suite before calling the change safe.
+- `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
+  calling a model. Run it after editing tests and before a paid run.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`...). `contains-all: [...]` for required
   sections or labels, `contains-any: [...]` for several acceptable phrasings, `not-regex:` for forbidden shapes
-  (e.g. `/^\s*[-*] /m` for "no bullet points"). When code parses the answer, use
+  (e.g. `/^\s*[-*] /m` for "no bullet points"). For prompts that answer with one label (classifiers, routers), use
+  `one-of: [positive, negative, neutral]` (ignores case, quotes and a final period); `starts-with: [Yes, No]` when
+  the answer must open with a verdict. When code parses the answer, use
   `json-schema:` with the shape the code reads. Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
@@ -35,4 +39,4 @@ holds the earlier messages; the prompt is the user's next one.
 - Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, prices for models without a built-in price) go in
   `.regressly.yaml`. Never guess a price: ask the user or read the provider's pricing page.
 - On GitHub, `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
-  posts the results as one PR comment.
+  posts the results as one PR comment. Other CI tools: add `--junit regressly.xml` and point the test report at it.
