@@ -28,6 +28,8 @@ Usage
       --max-cost-increase <pct>  with --compare, also fail if the same tests cost more than pct% above the
                                  baseline (e.g. 20)
       --filter <text>            run only the cases (or test files) whose name contains the text
+      --list                     list the files and cases that would run, without calling any model
+                                 (also checks every file loads and every case has its vars)
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --concurrency <n>          model calls at once (default 4)
@@ -169,11 +171,24 @@ async function test(args: string[]) {
       junit: { type: "string" },
       "max-cost-increase": { type: "string" },
       filter: { type: "string" },
+      list: { type: "boolean" },
     },
   });
   const config = await loadConfig();
   const filter = values.filter?.trim();
   if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
+  if (values.list) {
+    const paths = positionals.length ? positionals : (config.tests ?? [DEFAULT_DIR]);
+    if (!positionals.length && !config.tests && !(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
+    const suites = await loadSuites(paths);
+    const shown = filter ? filterSuites(suites, filter) : suites;
+    const model = (s: Suite) => values.model ?? s.model ?? config.model ?? "(no model set)";
+    if (values.json) {
+      const list = shown.map((s) => ({ file: s.file, name: s.name, model: model(s), cases: s.cases.map((c) => ({ name: c.name, checks: s.expect.length + c.expect.length })) }));
+      return console.log(JSON.stringify(list, null, 2));
+    }
+    return console.log(formatList(shown, model, filter));
+  }
   // a saved run is a baseline for later runs, so it should hold every case
   if (filter && values.out) throw new UsageError("--out saves a baseline, which should hold every case. Run without --filter to save one.");
   const maxCostIncrease = costLimit(values["max-cost-increase"], config.maxCostIncrease);
@@ -259,6 +274,23 @@ async function test(args: string[]) {
   }
   // with a baseline, only getting worse fails the build; known failures don't block unrelated changes
   if (comparison ? comparison.regressed : result.passed < result.total) process.exitCode = 1;
+}
+
+/** What `test --list` prints: each file with its model, then its cases and how many checks each has. */
+function formatList(suites: Suite[], model: (s: Suite) => string, filter?: string): string {
+  const lines: string[] = [];
+  for (const s of suites) {
+    lines.push(`${bold(s.file)}  ${s.name}  ${dim(model(s))}`);
+    const width = Math.max(...s.cases.map((c) => c.name.length), 4) + 2;
+    for (const c of s.cases) {
+      const n = s.expect.length + c.expect.length;
+      lines.push(`  ${c.name.padEnd(width)}${dim(`${n} check${n === 1 ? "" : "s"}`)}`);
+    }
+  }
+  const cases = suites.reduce((n, s) => n + s.cases.length, 0);
+  const matched = filter ? ` matching "${filter}"` : "";
+  lines.push("", `${cases} case${cases === 1 ? "" : "s"}${matched} in ${suites.length} file${suites.length === 1 ? "" : "s"}. Nothing was run.`);
+  return lines.join("\n");
 }
 
 /** --max-cost-increase wins over the setting in .regressly.yaml. */

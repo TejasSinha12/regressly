@@ -53,6 +53,20 @@ describe("cli (built)", () => {
     expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
   });
 
+  it("--list shows the cases without calling a model, and still catches a broken file", async () => {
+    const list = await cli("test", "--list");
+    expect(list.code).toBe(0);
+    expect(list.stdout).toBe("regressly/example.yaml  example  echo\n  refund policy  3 checks\n  opening hours  3 checks\n\n2 cases in 1 file. Nothing was run.\n");
+    expect((await cli("test", "--list", "--filter", "refund")).stdout).toContain('1 case matching "refund" in 1 file.');
+    const json = JSON.parse((await cli("test", "--list", "--json", "--model", "anthropic:claude-haiku-5-5")).stdout);
+    expect(json).toEqual([{ file: "regressly/example.yaml", name: "example", model: "anthropic:claude-haiku-5-5", cases: [{ name: "refund policy", checks: 3 }, { name: "opening hours", checks: 3 }] }]);
+    await mkdir(join(dir, "broken"), { recursive: true });
+    await writeFile(join(dir, "broken/t.yaml"), "model: echo\nprompt: '{{a}} {{b}}'\ncases:\n  - name: x\n    vars: { a: 1 }\n");
+    const bad = await cli("test", "broken", "--list");
+    expect(bad.code).toBe(2);
+    expect(bad.stderr).toContain('has no var called "b"');
+  });
+
   it("--filter runs only matching cases and compares them with the same cases of the baseline", async () => {
     const run = await cli("test", "--filter", "OPENING", "--compare", ".regressly/base.json", "--markdown", "out/filtered.md");
     expect(run.stderr).toContain("Running 1 case from 1 file");
