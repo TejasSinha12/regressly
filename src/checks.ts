@@ -13,6 +13,8 @@ export type Check =
   /** At least one of these must appear, e.g. the ways a model may phrase a refusal. */
   | { type: "contains-any"; values: string[] }
   | { type: "equals"; value: string }
+  /** The whole answer is one of these labels, e.g. a classifier's categories. Ignores case, quotes and a final period. */
+  | { type: "one-of"; values: string[] }
   | { type: "regex"; value: string; flags: string }
   /** Fails when the pattern matches anywhere, e.g. no bullet points: `not-regex: /^\s*[-*] /m`. */
   | { type: "not-regex"; value: string; flags: string }
@@ -37,7 +39,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "one-of", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -69,6 +71,11 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "equals":
       if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "equals" needs text`);
       return { type, value: String(value) };
+    case "one-of":
+      if (!Array.isArray(value) || !value.length || !value.every((v) => (typeof v === "string" && v.trim()) || typeof v === "number")) {
+        throw new CheckError(`${where}: "one-of" needs a list of allowed answers, e.g. "one-of: [positive, negative, neutral]"`);
+      }
+      return { type, values: value.map(String) };
     case "regex":
     case "not-regex": {
       if (typeof value !== "string") throw new CheckError(`${where}: "${type}" needs a pattern`);
@@ -132,6 +139,8 @@ export function describe(check: Check): string {
       return `${check.type} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
     case "equals":
       return `equals "${check.value}"`;
+    case "one-of":
+      return `one-of ${check.values.map((v) => `"${shorten(v, 20)}"`).join(", ")}`;
     case "regex":
     case "not-regex":
       return `${check.type} /${check.value}/${check.flags}`;
@@ -182,6 +191,16 @@ export function extractJson(text: string): unknown {
   return JSON.parse(fenced ? fenced[1] : text);
 }
 
+/** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
+export function label(text: string): string {
+  return text
+    .trim()
+    .replace(/^(["'`*]+)(.*)\1$/s, "$2")
+    .replace(/\.$/, "")
+    .trim()
+    .toLowerCase();
+}
+
 function shorten(text: string, max = 60) {
   const one = text.replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
@@ -207,6 +226,11 @@ export function runCheck(check: Check, output: string): CheckResult {
       return check.values.some((v) => output.includes(v)) ? { check: name, pass: true } : fail(`answer contains none of ${check.values.map((v) => `"${v}"`).join(", ")}`);
     case "equals":
       return output.trim() === check.value.trim() ? { check: name, pass: true } : fail(`answer was "${shorten(output)}"`);
+    case "one-of": {
+      const answer = label(output);
+      if (check.values.some((v) => label(v) === answer)) return { check: name, pass: true };
+      return fail(`answer "${shorten(output, 40)}" is not one of ${check.values.map((v) => `"${v}"`).join(", ")}`);
+    }
     case "regex":
       return new RegExp(check.value, check.flags).test(output) ? { check: name, pass: true } : fail(`answer does not match /${check.value}/${check.flags}`);
     case "not-regex": {

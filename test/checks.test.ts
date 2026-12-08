@@ -20,6 +20,18 @@ group("checks", () => {
     expect(run({ equals: "positive" }, "negative").reason).toBe('answer was "negative"');
   });
 
+  it("one-of accepts a label however the model dresses it, and nothing else", () => {
+    const labels = { "one-of": ["positive", "negative", "neutral"] };
+    for (const answer of ["positive", " Positive.\n", '"NEGATIVE"', "`neutral`", "**neutral**"]) expect(run(labels, answer).pass).toBe(true);
+    expect(run(labels, "Positive, mostly").reason).toBe('answer "Positive, mostly" is not one of "positive", "negative", "neutral"');
+    expect(run(labels, "The sentiment is positive.").pass).toBe(false);
+    expect(run(labels, "").pass).toBe(false);
+    expect(run({ "one-of": [1, 2, 3] }, "2").pass).toBe(true);
+    expect(run(labels, "x").check).toBe('one-of "positive", "negative", "neutral"');
+    expect(() => parseCheck({ "one-of": [] }, "t")).toThrow(/needs a list of allowed answers/);
+    expect(() => parseCheck({ "one-of": "positive" }, "t")).toThrow(/needs a list of allowed answers/);
+  });
+
   it("contains-all names every missing text; contains-any needs one", () => {
     const all = { "contains-all": ["SUMMARY:", "MAIN POINTS:", "TAKEAWAYS:"] };
     expect(run(all, "SUMMARY: x\nMAIN POINTS: y\nTAKEAWAYS: z").pass).toBe(true);
