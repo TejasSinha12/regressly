@@ -9,6 +9,7 @@ import { ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
+import { formatJUnit } from "./junit.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
@@ -33,6 +34,7 @@ Usage
       --judge-model <p:model>    model that grades "judge" checks (default: each file's judge-model, then its model)
       --repeat <n>               run every case n times; it passes only if every run passes
       --markdown <file>          also write a Markdown summary, for a PR comment or $GITHUB_STEP_SUMMARY
+      --junit <file>             also write a JUnit XML report, for GitLab, Jenkins, CircleCI and other CI tools
       --json                     print JSON instead of the summary
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
@@ -164,6 +166,7 @@ async function test(args: string[]) {
       repeat: { type: "string" },
       "judge-model": { type: "string" },
       markdown: { type: "string" },
+      junit: { type: "string" },
       "max-cost-increase": { type: "string" },
       filter: { type: "string" },
     },
@@ -242,6 +245,10 @@ async function test(args: string[]) {
   if (values.markdown) {
     await mkdir(dirname(values.markdown), { recursive: true });
     await writeFile(values.markdown, formatMarkdown(result, comparison, label));
+  }
+  if (values.junit) {
+    await mkdir(dirname(values.junit), { recursive: true });
+    await writeFile(values.junit, formatJUnit(result, comparison));
   }
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {
