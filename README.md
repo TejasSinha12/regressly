@@ -53,6 +53,9 @@ npx github:TejasSinha12/regressly init      # creates regressly/example.yaml and
 npx github:TejasSinha12/regressly test      # runs it (free: the example uses the echo model)
 ```
 
+To watch it work first, `scripts/demo.sh` in a clone runs a one-minute demo on the echo model (no API key): it saves
+a baseline, rewords a question, and shows regressly catching the case that broke.
+
 Node 20 or newer. (An npm release is coming; until then the GitHub address works with `npx`.)
 
 ## A test file
@@ -86,6 +89,8 @@ cases:
 | `contains-all: [a, b]` | includes every one of them (the failure names the missing ones) |
 | `contains-any: [a, b]` | includes at least one of them |
 | `equals: text` | is exactly the text (surrounding spaces ignored) |
+| `one-of: [a, b, c]` | is exactly one of these labels (ignores case, quotes and a final period) |
+| `starts-with: text` / `starts-with: [a, b]` | begins with the text (or one of them) |
 | `regex: /pattern/flags` | matches the pattern |
 | `not-regex: /pattern/flags` | doesn't match it anywhere (the failure shows the line that did) |
 | `max-words: n` / `min-words: n` | has at most / at least n words |
@@ -255,6 +260,34 @@ cases:
       - answer looks like English (en), not Spanish (es)
 ```
 
+Prompts that answer with a single label (a classifier, a router, a yes/no grader) get `one-of`, which accepts the
+label however the model dresses it (`"Positive."`, `**positive**`) but not a sentence around it, just like code
+that compares the label would. `starts-with` is for answers that must open with a verdict:
+
+```yaml
+# regressly/sentiment.yaml
+model: echo
+prompt: "{{answer}}"
+cases:
+  - name: happy customer
+    vars: { answer: "Positive." }
+    expect: [{ one-of: [positive, negative, neutral] }]
+  - name: mixed review
+    vars: { answer: "Mostly positive, but shipping was slow." }
+    expect: [{ one-of: [positive, negative, neutral] }]
+  - name: late order
+    vars: { answer: "Unfortunately, no. It left the warehouse on Monday." }
+    expect: [{ starts-with: [Yes, No] }]
+```
+
+```
+  sentiment   ✗ 1/3     quality  33  echo
+    ✗ mixed review
+      - answer "Mostly positive, but shipping was slow." is not one of "positive", "negative", "neutral"
+    ✗ late order
+      - answer starts with "Unfortunately, no. It left th…", not "Yes" or "No"
+```
+
 `json-schema` supports `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
 `minLength`/`maxLength`, `minimum`/`maximum` (and the exclusive ones), `minItems`/`maxItems` and `pattern`. Any other
 keyword is an error rather than silently skipped. `language` knows en, es, fr, de, pt, it, nl, hi, ru, ar, he, el,
@@ -324,9 +357,11 @@ regressly test [files or folders]   run tests (default ./regressly)
     --judge-model <p:model>   grade judge checks with this model
     --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
     --filter <text>           run only the cases (or test files) whose name contains the text
+    --list                    show the files and cases that would run, without calling a model
     --repeat <n>              run every case n times; a case passes only if every run passes
     --no-cache                call the model even for unchanged cases
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
+    --junit <file>            also write a JUnit XML report (GitLab, Jenkins, CircleCI, Azure...)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>
@@ -370,6 +405,24 @@ No regressions.
 
 Run the whole suite before you call the change done. A filtered run can't be saved with `--out`, since a baseline
 should hold every case.
+
+**See before you spend.** `--list` loads every test file, checks every case has the vars its prompt needs, and
+shows what a run would cover, without a single model call:
+
+```
+$ regressly test --list
+regressly/example.yaml  example  echo
+  refund policy  3 checks
+  opening hours  3 checks
+regressly/sentiment.yaml  sentiment  echo
+  happy customer  1 check
+  mixed review    1 check
+  late order      1 check
+
+5 cases in 2 files. Nothing was run.
+```
+
+It works with `--filter` and `--model`, and `--json` prints the same for scripts and agents.
 
 **Flaky answers.** A case that passes once can still fail one time in three. `--repeat 5 --no-cache` runs each case
 five times and lists the ones that passed some runs and failed others.
@@ -429,10 +482,21 @@ jobs:
 Outputs: `quality`, `passed` and `total`. The results also go to the job's summary page, which is where they end up
 for pull requests from forks (their token can't comment).
 
-Other CI systems run the CLI directly:
+Other CI systems run the CLI directly. `--junit` writes the JUnit XML report most of them can show as test
+results: each test file is a suite, each case a test, with the failing checks and the answer. Failures the baseline
+had too are marked as known, since they don't fail the run. On GitLab:
 
-```bash
-npx github:TejasSinha12/regressly test --compare origin/main --markdown summary.md
+```yaml
+# .gitlab-ci.yml
+prompts:
+  image: node:22
+  script:
+    - git fetch origin main
+    - npx github:TejasSinha12/regressly test --compare origin/main --junit regressly.xml
+  artifacts:
+    when: always
+    reports:
+      junit: regressly.xml
 ```
 
 Every run against a real model costs money, so run it on pull requests that touch prompts rather than on every
