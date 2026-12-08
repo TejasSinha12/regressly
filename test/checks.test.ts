@@ -20,6 +20,17 @@ group("checks", () => {
     expect(run({ equals: "positive" }, "negative").reason).toBe('answer was "negative"');
   });
 
+  it("starts-with takes one text or a list, after leading spaces", () => {
+    expect(run({ "starts-with": "Yes" }, "\n  Yes, we ship to Canada.").pass).toBe(true);
+    expect(run({ "starts-with": ["Yes", "No"] }, "No. We only ship in the EU.").pass).toBe(true);
+    const r = run({ "starts-with": ["Yes", "No"] }, "Great question! Yes, we do.");
+    expect(r.reason).toBe('answer starts with "Great question! Yes, we do.", not "Yes" or "No"');
+    expect(r.check).toBe('starts-with "Yes" or "No"');
+    expect(run({ "starts-with": "{" }, '```json\n{"a":1}\n```').pass).toBe(false);
+    expect(() => parseCheck({ "starts-with": [] }, "t")).toThrow(/needs text or a list/);
+    expect(() => parseCheck({ "starts-with": "  " }, "t")).toThrow(/needs text or a list/);
+  });
+
   it("one-of accepts a label however the model dresses it, and nothing else", () => {
     const labels = { "one-of": ["positive", "negative", "neutral"] };
     for (const answer of ["positive", " Positive.\n", '"NEGATIVE"', "`neutral`", "**neutral**"]) expect(run(labels, answer).pass).toBe(true);

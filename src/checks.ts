@@ -13,6 +13,8 @@ export type Check =
   /** At least one of these must appear, e.g. the ways a model may phrase a refusal. */
   | { type: "contains-any"; values: string[] }
   | { type: "equals"; value: string }
+  /** The answer (after leading spaces) begins with one of these, e.g. "Yes" or "No" before the explanation. */
+  | { type: "starts-with"; values: string[] }
   /** The whole answer is one of these labels, e.g. a classifier's categories. Ignores case, quotes and a final period. */
   | { type: "one-of"; values: string[] }
   | { type: "regex"; value: string; flags: string }
@@ -39,7 +41,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "one-of", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -76,6 +78,13 @@ export function parseCheck(entry: unknown, where: string): Check {
         throw new CheckError(`${where}: "one-of" needs a list of allowed answers, e.g. "one-of: [positive, negative, neutral]"`);
       }
       return { type, values: value.map(String) };
+    case "starts-with": {
+      const list = Array.isArray(value) ? value : [value];
+      if (!list.length || !list.every((v) => (typeof v === "string" && v.trim()) || typeof v === "number")) {
+        throw new CheckError(`${where}: "starts-with" needs text or a list of texts, e.g. "starts-with: [Yes, No]"`);
+      }
+      return { type, values: list.map(String) };
+    }
     case "regex":
     case "not-regex": {
       if (typeof value !== "string") throw new CheckError(`${where}: "${type}" needs a pattern`);
@@ -139,6 +148,8 @@ export function describe(check: Check): string {
       return `${check.type} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
     case "equals":
       return `equals "${check.value}"`;
+    case "starts-with":
+      return `starts-with ${check.values.map((v) => `"${shorten(v, 30)}"`).join(" or ")}`;
     case "one-of":
       return `one-of ${check.values.map((v) => `"${shorten(v, 20)}"`).join(", ")}`;
     case "regex":
@@ -226,6 +237,11 @@ export function runCheck(check: Check, output: string): CheckResult {
       return check.values.some((v) => output.includes(v)) ? { check: name, pass: true } : fail(`answer contains none of ${check.values.map((v) => `"${v}"`).join(", ")}`);
     case "equals":
       return output.trim() === check.value.trim() ? { check: name, pass: true } : fail(`answer was "${shorten(output)}"`);
+    case "starts-with": {
+      const start = output.trimStart();
+      if (check.values.some((v) => start.startsWith(v.trimStart()))) return { check: name, pass: true };
+      return fail(`answer starts with "${shorten(start, 30)}", not ${check.values.map((v) => `"${v}"`).join(" or ")}`);
+    }
     case "one-of": {
       const answer = label(output);
       if (check.values.some((v) => label(v) === answer)) return { check: name, pass: true };
