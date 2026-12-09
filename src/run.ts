@@ -1,6 +1,6 @@
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
-import { describe, runCheck, type Check, type CheckResult } from "./checks.js";
+import { describe, dollars, runCheck, type Check, type CheckResult } from "./checks.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { providerFor, ProviderError, type Completion, type Provider, type Request } from "./providers.js";
 import { render, type Suite } from "./suite.js";
@@ -141,6 +141,13 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     // a saved answer keeps the time of the call that made it
     const saved = answer.cached ? ", time of the saved answer; --no-cache to time it again" : "";
     return { result: { check: name, pass: false, reason: `answer took ${answer.ms} ms (max ${check.value}${saved})` } };
+  }
+  if (check.type === "max-cost") {
+    // the echo model is free; any other model needs a known price, or the limit means nothing
+    const cost = job.provider.id === "echo" ? 0 : answer.cost;
+    if (cost === undefined) return { result: { check: name, pass: false, reason: `cost unknown for ${job.provider.id}: add its price under "prices:" in .regressly.yaml` } };
+    if (cost <= check.value) return { result: { check: name, pass: true } };
+    return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
   }
   if (check.type !== "judge") return { result: runCheck(check, answer.text) };
   // no point paying a judge to grade an answer that never came

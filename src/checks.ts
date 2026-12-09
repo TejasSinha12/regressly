@@ -40,6 +40,8 @@ export type Check =
   | { type: "language"; value: string[] }
   /** The model answered within this many milliseconds. Checked in run.ts, which has the timing. */
   | { type: "max-ms"; value: number }
+  /** The model's answer cost at most this many US dollars (the judge's calls not included). Checked in run.ts. */
+  | { type: "max-cost"; value: number }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -52,7 +54,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -124,6 +126,11 @@ export function parseCheck(entry: unknown, where: string): Check {
       const ms = wholeNumber(value, where, type);
       if (!ms) throw new CheckError(`${where}: "max-ms" needs a time above 0 in milliseconds, e.g. "max-ms: 3000"`);
       return { type, value: ms };
+    }
+    case "max-cost": {
+      const amount = typeof value === "string" ? Number(value.replace(/^\$/, "")) : Number(value);
+      if (!(amount > 0) || !Number.isFinite(amount)) throw new CheckError(`${where}: "max-cost" needs US dollars above 0, e.g. "max-cost: 0.002"`);
+      return { type, value: amount };
     }
     case "json":
       if (value === true) return { type, keys: [] };
@@ -207,6 +214,8 @@ export function describe(check: Check): string {
     case "min-chars":
     case "max-ms":
       return `${check.type} ${check.value}`;
+    case "max-cost":
+      return `max-cost ${dollars(check.value)}`;
     case "json":
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
     case "json-schema":
@@ -296,6 +305,11 @@ export function label(text: string): string {
     .replace(/\.$/, "")
     .trim()
     .toLowerCase();
+}
+
+/** $0.0042, $1.5: two significant digits, enough to see how far over a limit an answer went. */
+export function dollars(amount: number): string {
+  return `$${Number(amount.toPrecision(2))}`;
 }
 
 function shorten(text: string, max = 60) {
@@ -427,6 +441,8 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "max-ms":
       // timed in run.ts; the answer text alone has no time
       return fail("max-ms needs the model's answer time");
+    case "max-cost":
+      return fail("max-cost needs the model's answer cost");
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one
       return fail("a judge check needs a model to grade it");

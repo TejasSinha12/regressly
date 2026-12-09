@@ -163,4 +163,31 @@ cases:
     const again = await run([timed], { providerFor: fake, cache });
     expect(again.suites[0].cases[1].checks[0].reason).toBe("answer took 2500 ms (max 1000, time of the saved answer; --no-cache to time it again)");
   });
+
+  it("max-cost fails an answer that cost too much, and an answer with no known price", async () => {
+    const priced = parseSuite(
+      `model: fake
+prompt: "{{text}}"
+expect: [{ max-cost: 0.002 }]
+cases:
+  - { name: cheap, vars: { text: "100" } }
+  - { name: costly, vars: { text: "900" } }`,
+      "cost.yaml",
+    );
+    // 1 token in at $1 per million, the prompt's number of tokens out at $4 per million
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        return { text: "ok", ms: 1, inputTokens: 1, outputTokens: Number(r.prompt) };
+      },
+    });
+    const prices = { fake: { input: 1, output: 4 } };
+    const result = await run([priced], { providerFor: fake, prices });
+    expect(result.suites[0].cases.map((c) => c.pass)).toEqual([true, false]);
+    expect(result.suites[0].cases[1].checks[0]).toEqual({ check: "max-cost $0.002", pass: false, reason: "answer cost $0.0036 (max $0.002)" });
+    const unpriced = await run([priced], { providerFor: fake });
+    expect(unpriced.suites[0].cases[0].checks[0].reason).toBe('cost unknown for fake: add its price under "prices:" in .regressly.yaml');
+    const echo = await run([priced], { model: "echo" });
+    expect(echo.suites[0].cases.every((c) => c.pass)).toBe(true);
+  });
 });

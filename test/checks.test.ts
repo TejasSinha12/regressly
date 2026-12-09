@@ -125,6 +125,13 @@ group("checks", () => {
     expect(() => parseCheck({ "max-ms": "3s" }, "t")).toThrow(/whole number/);
   });
 
+  it("max-cost takes dollars, with or without a $", () => {
+    expect(parseCheck({ "max-cost": 0.002 }, "t")).toEqual({ type: "max-cost", value: 0.002 });
+    expect(parseCheck({ "max-cost": "$0.01" }, "t")).toEqual({ type: "max-cost", value: 0.01 });
+    expect(() => parseCheck({ "max-cost": 0 }, "t")).toThrow(/above 0/);
+    expect(() => parseCheck({ "max-cost": "cheap" }, "t")).toThrow(/above 0/);
+  });
+
   it("word limits", () => {
     expect(countWords("  one two\nthree ")).toBe(3);
     expect(countWords("")).toBe(0);
