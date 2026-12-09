@@ -95,6 +95,30 @@ group("checks", () => {
     expect(() => parseCheck({ "max-chars": "ten" }, "t")).toThrow(/needs a whole number/);
   });
 
+  it("json-field checks one field of a JSON answer", () => {
+    const answer = '```json\n{"ticket": {"priority": "high", "tags": ["billing", "refund"], "count": 2, "note": "Wants a refund"}}\n```';
+    expect(run({ "json-field": { path: "ticket.priority", equals: "high" } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "$.ticket.tags[1]", equals: "refund" } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "ticket.tags", equals: ["billing", "refund"] } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "ticket.count", equals: 2 } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "ticket.count", equals: "2" } }, answer).reason).toBe('$.ticket.count is 2, not "2"');
+    expect(run({ "json-field": { path: "ticket.priority", equals: "low" } }, answer).reason).toBe('$.ticket.priority is "high", not "low"');
+    expect(run({ "json-field": { path: "ticket.priority", "one-of": ["low", "medium"] } }, answer).reason).toBe('$.ticket.priority is "high", not one of "low", "medium"');
+    expect(run({ "json-field": { path: "ticket.note", contains: "refund" } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "ticket.count", contains: "2" } }, answer).reason).toBe("$.ticket.count is 2, not text");
+    expect(run({ "json-field": { path: "ticket.owner.name" } }, answer).reason).toBe("$.ticket.owner is missing");
+    expect(run({ "json-field": { path: "ticket.tags[5]" } }, answer).reason).toBe("$.ticket.tags[5] is missing");
+    expect(run({ "json-field": { path: 'ticket["priority"]' } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "a" } }, "not json").reason).toMatch(/not valid JSON/);
+    expect(run({ "json-field": { path: "x.y", equals: null } }, '{"x": {"y": null}}').pass).toBe(true);
+    expect(run({ "json-field": { path: "items[0].sku", "one-of": ["A1", "B2"] } }, '{"items": [{"sku": "B2"}]}').check).toBe('json-field items[0].sku one-of "A1", "B2"');
+    expect(() => parseCheck({ "json-field": { equals: 1 } }, "t")).toThrow(/needs a path/);
+    expect(() => parseCheck({ "json-field": { path: "a", equals: 1, contains: "x" } }, "t")).toThrow(/takes one of/);
+    expect(() => parseCheck({ "json-field": { path: "a", equal: 1 } }, "t")).toThrow(/not equal/);
+    expect(() => parseCheck({ "json-field": { path: "a..b" } }, "t")).toThrow(/is not valid/);
+    expect(() => parseCheck({ "json-field": { path: "" } }, "t")).toThrow(/needs a path to a field/);
+  });
+
   it("word limits", () => {
     expect(countWords("  one two\nthree ")).toBe(3);
     expect(countWords("")).toBe(0);

@@ -29,6 +29,11 @@ export type Check =
   | { type: "json"; keys: string[] }
   /** The answer is JSON that fits a JSON Schema; see schema.ts. */
   | { type: "json-schema"; schema: Schema }
+  /**
+   * One field of a JSON answer, e.g. `{ path: ticket.priority, equals: high }`. With no `equals`, `one-of` or
+   * `contains`, the field only has to be there.
+   */
+  | { type: "json-field"; path: string; segments: (string | number)[]; equals?: unknown; oneOf?: unknown[]; contains?: string }
   /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
   | { type: "similar-to"; value: string; threshold: number }
   /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
@@ -45,7 +50,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -125,6 +130,27 @@ export function parseCheck(entry: unknown, where: string): Check {
         throw error;
       }
       return { type, schema: value };
+    case "json-field": {
+      const spec = value as Record<string, unknown>;
+      const example = `e.g. "json-field: { path: ticket.priority, equals: high }"`;
+      if (!spec || typeof spec !== "object" || Array.isArray(spec) || typeof spec.path !== "string") {
+        throw new CheckError(`${where}: "json-field" needs a path, ${example}`);
+      }
+      const extra = Object.keys(spec).filter((k) => !["path", "equals", "one-of", "contains"].includes(k));
+      if (extra.length) throw new CheckError(`${where}: "json-field" takes path with equals, one-of or contains, not ${extra.join(", ")}`);
+      const tests = ["equals", "one-of", "contains"].filter((k) => k in spec);
+      if (tests.length > 1) throw new CheckError(`${where}: "json-field" takes one of equals, one-of or contains (found ${tests.join(", ")})`);
+      if ("one-of" in spec && (!Array.isArray(spec["one-of"]) || !spec["one-of"].length)) throw new CheckError(`${where}: "json-field" one-of needs a list of values`);
+      if ("contains" in spec && typeof spec.contains !== "string" && typeof spec.contains !== "number") throw new CheckError(`${where}: "json-field" contains needs text`);
+      return {
+        type,
+        path: spec.path,
+        segments: parsePath(spec.path, where),
+        ...("equals" in spec ? { equals: spec.equals } : {}),
+        ...("one-of" in spec ? { oneOf: spec["one-of"] as unknown[] } : {}),
+        ...("contains" in spec ? { contains: String(spec.contains) } : {}),
+      };
+    }
     case "similar-to": {
       const spec = typeof value === "string" ? { text: value } : (value as Record<string, unknown>);
       if (!spec || typeof spec !== "object" || typeof spec.text !== "string" || !spec.text.trim()) {
@@ -177,6 +203,13 @@ export function describe(check: Check): string {
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
     case "json-schema":
       return "json-schema";
+    case "json-field": {
+      const at = `json-field ${check.path}`;
+      if ("equals" in check) return `${at} = ${shorten(JSON.stringify(check.equals), 30)}`;
+      if (check.oneOf) return `${at} one-of ${check.oneOf.map((v) => shorten(JSON.stringify(v), 20)).join(", ")}`;
+      if (check.contains !== undefined) return `${at} contains "${shorten(check.contains, 30)}"`;
+      return `${at} exists`;
+    }
     case "language":
       return `language ${check.value.join(" or ")}`;
     case "similar-to":
@@ -220,6 +253,31 @@ export function countWords(text: string): number {
 export function extractJson(text: string): unknown {
   const fenced = /^\s*```(?:json)?\s*\n([\s\S]*?)\n?```\s*$/.exec(text);
   return JSON.parse(fenced ? fenced[1] : text);
+}
+
+/** "ticket.tags[0]" or "$.ticket.tags[0]" -> ["ticket", "tags", 0]. Keys with dots or spaces: ["my key"]. */
+export function parsePath(path: string, where: string): (string | number)[] {
+  const segments: (string | number)[] = [];
+  const rest = path.trim().replace(/^\$\.?/, "");
+  const part = /\.?([^.[\]]+)|\[(\d+)\]|\["([^"]*)"\]/y;
+  let at = 0;
+  while (at < rest.length) {
+    part.lastIndex = at;
+    const m = part.exec(rest);
+    if (!m || (at === 0 && rest[0] === ".")) throw new CheckError(`${where}: "json-field" path "${path}" is not valid; write it like ticket.tags[0]`);
+    segments.push(m[1] ?? (m[2] !== undefined ? Number(m[2]) : m[3]));
+    at = part.lastIndex;
+  }
+  if (!segments.length) throw new CheckError(`${where}: "json-field" needs a path to a field, e.g. ticket.priority`);
+  return segments;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => k in b && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
@@ -320,6 +378,29 @@ export function runCheck(check: Check, output: string): CheckResult {
       if (!errors.length) return { check: name, pass: true };
       const more = errors.length > 3 ? ` (and ${errors.length - 3} more)` : "";
       return fail(errors.slice(0, 3).join("; ") + more);
+    }
+    case "json-field": {
+      let node: unknown;
+      try {
+        node = extractJson(output);
+      } catch {
+        return fail(`answer is not valid JSON: "${shorten(output)}"`);
+      }
+      let at = "$";
+      for (const segment of check.segments) {
+        const holds = typeof segment === "number" ? Array.isArray(node) && segment < node.length : !!node && typeof node === "object" && !Array.isArray(node) && Object.hasOwn(node, segment);
+        at += typeof segment === "number" ? `[${segment}]` : /^[\p{L}_][\p{L}\p{N}_]*$/u.test(segment) ? `.${segment}` : `["${segment}"]`;
+        if (!holds) return fail(`${at} is missing`);
+        node = (node as Record<string | number, unknown>)[segment];
+      }
+      const shown = shorten(JSON.stringify(node) ?? "undefined", 40);
+      if ("equals" in check && !sameJson(node, check.equals)) return fail(`${at} is ${shown}, not ${JSON.stringify(check.equals)}`);
+      if (check.oneOf && !check.oneOf.some((v) => sameJson(node, v))) return fail(`${at} is ${shown}, not one of ${check.oneOf.map((v) => JSON.stringify(v)).join(", ")}`);
+      if (check.contains !== undefined) {
+        if (typeof node !== "string") return fail(`${at} is ${shown}, not text`);
+        if (!node.includes(check.contains)) return fail(`${at} does not contain "${check.contains}"`);
+      }
+      return { check: name, pass: true };
     }
     case "similar-to": {
       const score = Math.round(similarity(output, check.value) * 100) / 100;
