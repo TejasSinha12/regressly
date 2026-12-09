@@ -85,7 +85,7 @@ cases:
 | Check | Passes when the answer |
 |---|---|
 | `contains: text` / `icontains: text` | includes the text (`icontains` ignores case) |
-| `not-contains: text` | doesn't include the text |
+| `not-contains: text` / `not-contains: [a, b]` | includes none of them (`not-icontains` ignores case; the failure names each one found) |
 | `contains-all: [a, b]` | includes every one of them (the failure names the missing ones) |
 | `contains-any: [a, b]` | includes at least one of them |
 | `equals: text` | is exactly the text (surrounding spaces ignored) |
@@ -94,10 +94,14 @@ cases:
 | `regex: /pattern/flags` | matches the pattern |
 | `not-regex: /pattern/flags` | doesn't match it anywhere (the failure shows the line that did) |
 | `max-words: n` / `min-words: n` | has at most / at least n words |
+| `max-chars: n` / `min-chars: n` | has at most / at least n characters (an emoji counts as one) |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
+| `json-field: { path, equals \| one-of \| contains }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value, or just exists |
 | `language: es` / `language: [hi, en]` | is written in that language (16 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
+| `max-ms: n` | came back within n milliseconds |
+| `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
 ### Prompts and inputs in files
@@ -287,6 +291,49 @@ cases:
     ✗ late order
       - answer starts with "Unfortunately, no. It left th…", not "Yes" or "No"
 ```
+
+Banned phrases, one field of a JSON answer, length in characters, speed and cost per answer:
+
+```yaml
+# regressly/ticket.yaml
+model: echo
+prompt: "{{answer}}"
+expect:
+  - not-icontains: [as an ai, i cannot]   # phrases the app must never say
+  - max-ms: 3000                          # how fast the model must answer
+  - max-cost: 0.002                       # US dollars per answer
+cases:
+  - name: refund ticket
+    vars: { answer: '{"ticket": {"category": "billing", "priority": "high", "tags": ["refund"]}}' }
+    expect:
+      - json-field: { path: ticket.category, equals: billing }
+      - json-field: { path: "ticket.tags[0]", one-of: [refund, return] }
+  - name: login ticket
+    vars: { answer: '{"ticket": {"category": "bug", "tags": []}}' }
+    expect:
+      - json-field: { path: ticket.priority, one-of: [low, medium, high] }
+      - json-field: { path: ticket.category, equals: billing }
+  - name: sms reply
+    vars: { answer: "As an AI, I cannot see your order, but refunds usually take 5 to 7 business days after we receive the item back at our warehouse." }
+    expect:
+      - max-chars: 120
+```
+
+```
+  ticket   ✗ 1/3     quality  71  echo
+    ✗ login ticket
+      - $.ticket.priority is missing
+      - $.ticket.category is "bug", not "billing"
+    ✗ sms reply
+      - answer contains "as an ai", "i cannot"
+      - answer has 129 characters (max 120)
+```
+
+`json-field` is the short way to check what one input should produce (this ticket is `billing`); `json-schema` checks
+the shape every answer must have. `equals` compares JSON values, so `2` and `"2"` differ, as they would in code. Put
+quotes around a path with `[0]` inside `{ ... }`, or YAML reads the bracket as a list. `max-ms` uses the time of the
+model call; a cached answer keeps the time of the call that made it, so add `--no-cache` to time it again. `max-cost`
+counts the answer, not the judge's calls, and fails when the model has no known price (add one under `prices:`).
 
 `json-schema` supports `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
 `minLength`/`maxLength`, `minimum`/`maximum` (and the exclusive ones), `minItems`/`maxItems` and `pattern`. Any other
