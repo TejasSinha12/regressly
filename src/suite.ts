@@ -205,7 +205,10 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   try {
     raw = parse(text);
   } catch (error) {
-    throw new SuiteError(`${file} is not valid YAML: ${(error as Error).message.split("\n")[0]}`);
+    const first = (error as Error).message.split("\n")[0];
+    // the most common slip: text with [ or { inside a { ... } map, e.g. { path: items[0].sku }
+    const hint = /Unexpected flow-(seq|map)-start/.test(first) ? ' (a "[" or "{" inside { ... } or [ ... ] starts a new list or map; put quotes around that text, e.g. path: "items[0].sku")' : "";
+    throw new SuiteError(`${file} is not valid YAML: ${first}${hint}`);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
   const s = raw as Record<string, unknown>;

@@ -93,6 +93,9 @@ cases:
       /two cases are called "x"/,
     );
     expect(() => parseSuite("prompt: [", "a.yaml")).toThrow(SuiteError);
+    expect(() => parseSuite('prompt: x\nexpect: [{ json-field: { path: items[0].sku } }]', "a.yaml")).toThrow(/put quotes around that text, e.g. path: "items\[0\].sku"/);
+    expect(() => parseSuite("prompt: x\nvars: { greeting: Hello {name} }", "a.yaml")).toThrow(/starts a new list or map/);
+    expect(() => parseSuite("prompt: [", "a.yaml")).not.toThrow(/starts a new list or map/);
     expect(() => parseSuite("prompt: hi\neffort: huge\ncases:\n  - expect: [{equals: a}]", "a.yaml")).toThrow(/"effort" must be one of/);
   });
 
