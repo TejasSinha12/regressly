@@ -27,8 +27,11 @@ holds the earlier messages; the prompt is the user's next one.
   sections or labels, `contains-any: [...]` for several acceptable phrasings, `not-regex:` for forbidden shapes
   (e.g. `/^\s*[-*] /m` for "no bullet points"). For prompts that answer with one label (classifiers, routers), use
   `one-of: [positive, negative, neutral]` (ignores case, quotes and a final period); `starts-with: [Yes, No]` when
-  the answer must open with a verdict. When code parses the answer, use
-  `json-schema:` with the shape the code reads. Use `language: <code>` when the app must answer in the user's
+  the answer must open with a verdict. `not-icontains: [as an ai, ...]` for banned phrases, `max-chars: n` for
+  character limits (SMS, titles). When code parses the answer, use
+  `json-schema:` with the shape the code reads, and `json-field: { path: ticket.category, equals: billing }` for
+  what one case should produce in one field (quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
+  `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged

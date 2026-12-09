@@ -62,9 +62,9 @@ cases:
       - icontains: 30 days
 ```
 
-Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
-`not-regex` (`/pattern/flags`), `max-words`, `min-words`, `json` (`true`, or a list of keys the object must have),
-`json-schema`, `language`, `similar-to`, and `judge`.
+Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
+`not-regex` (`/pattern/flags`), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
+`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`).
@@ -72,6 +72,8 @@ Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-an
   graders): the whole answer must be one of them. Case, quotes and a final period are ignored, so `"Positive."`
   passes, but `The sentiment is positive` fails, as it would in code that compares the label.
 - `starts-with: [Yes, No]` (or one text) when the answer must open with a verdict or a fixed heading.
+- `not-icontains: [as an ai, i cannot]` for phrases the app must never say; the failure names each one found.
+- `max-chars: 160` when the answer goes somewhere with a character limit (SMS, a title field, a push notification).
 - `not-regex:` for what the prompt forbids in a shape, not a word: `not-regex: /^\s*[-*] /m` for "no bullet points".
   The failure shows the line that matched.
 
@@ -79,11 +81,19 @@ Checks: `contains`, `icontains`, `not-contains`, `contains-all` and `contains-an
   or a TypeScript type next to the call): `type`, `properties`, `required`, `enum`, `items`, `additionalProperties`,
   `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`. A keyword regressly doesn't support is an error, not
   skipped, so simplify `oneOf`/`$ref` into what the code checks.
+- `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
+  (also `one-of: [...]`, `contains: text`, or no test to just require the field). Quote paths with brackets inside
+  `{ }`: `path: "items[0].sku"`. Use `json-schema` in the file-level `expect` for the shape, `json-field` per case.
 - `language: es` (or a list, `[hi, en]`) when the app must answer in the user's language. Codes: en es fr de pt it
   nl hi ru ar he el th zh ja ko. Very short answers pass if at least the script is right.
 - `similar-to: <a known good answer>` (or `{ text: ..., threshold: 0.6 }`) catches an answer drifting away from one
   that was right. It compares words, not meaning, so take the reference from a real good answer and keep the
   threshold modest; use `judge` when the meaning matters and the wording can vary.
+
+`max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
+cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the
+price under `prices:` in `.regressly.yaml` first (never guess one). A cached answer keeps its first call's time; use
+`--no-cache` when timing matters.
 
 `judge: <rule in plain words>` asks a model to grade the answer, for what exact checks can't see: tone, staying on
 topic, not inventing facts. Each judge check is an extra paid call, so use exact checks wherever they work, and write
