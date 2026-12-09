@@ -13,6 +13,19 @@ group("checks", () => {
   it("not-contains", () => {
     expect(run({ "not-contains": "sorry" }, "Happy to help").pass).toBe(true);
     expect(run({ "not-contains": "sorry" }, "I'm sorry").pass).toBe(false);
+    expect(run({ "not-contains": "sorry" }, "x").check).toBe('not-contains "sorry"');
+  });
+
+  it("not-contains takes a list of banned phrases and names each one found; not-icontains ignores case", () => {
+    const banned = { "not-contains": ["As an AI", "I cannot", "delve"] };
+    expect(run(banned, "Your refund is on its way.").pass).toBe(true);
+    expect(run(banned, "As an AI, I cannot delve into that.").reason).toBe('answer contains "As an AI", "I cannot", "delve"');
+    expect(run(banned, "as an ai, sure").pass).toBe(true);
+    const anyCase = { "not-icontains": ["as an ai", "DELVE"] };
+    expect(run(anyCase, "As an AI model...").reason).toBe('answer contains "as an ai"');
+    expect(run(anyCase, "Let's Delve in").check).toBe('not-icontains "as an ai", "DELVE"');
+    expect(() => parseCheck({ "not-contains": [] }, "t")).toThrow(/needs text or a list/);
+    expect(() => parseCheck({ "not-icontains": [""] }, "t")).toThrow(/needs text or a list/);
   });
 
   it("equals ignores surrounding whitespace", () => {
