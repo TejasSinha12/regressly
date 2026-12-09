@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countWords, parseCheck, runCheck, similarity } from "../src/checks.js";
+import { CheckError, countChars, countWords, parseCheck, runCheck, similarity } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -70,6 +70,16 @@ group("checks", () => {
     expect(run({ regex: "^\\d{3}$" }, "123").pass).toBe(true);
     expect(run({ regex: "/hello/i" }, "HELLO there").pass).toBe(true);
     expect(() => parseCheck({ regex: "(" }, "t")).toThrow(CheckError);
+  });
+
+  it("character limits count what a person sees, not bytes", () => {
+    expect(countChars("  hello\n")).toBe(5);
+    expect(countChars("café 👍🏽")).toBe(6);
+    expect(run({ "max-chars": 10 }, "Your order shipped today.").reason).toBe("answer has 25 characters (max 10)");
+    expect(run({ "max-chars": 160 }, "Your order shipped today.").pass).toBe(true);
+    expect(run({ "min-chars": 30 }, "Yes.").reason).toBe("answer has 4 characters (min 30)");
+    expect(run({ "max-chars": 5 }, "x").check).toBe("max-chars 5");
+    expect(() => parseCheck({ "max-chars": "ten" }, "t")).toThrow(/needs a whole number/);
   });
 
   it("word limits", () => {

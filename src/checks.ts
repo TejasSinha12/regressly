@@ -22,6 +22,9 @@ export type Check =
   | { type: "not-regex"; value: string; flags: string }
   | { type: "max-words"; value: number }
   | { type: "min-words"; value: number }
+  /** Length limits in characters, e.g. an SMS, a tweet or a title field. Counts letters, not bytes; ends trimmed. */
+  | { type: "max-chars"; value: number }
+  | { type: "min-chars"; value: number }
   | { type: "json"; keys: string[] }
   /** The answer is JSON that fits a JSON Schema; see schema.ts. */
   | { type: "json-schema"; schema: Schema }
@@ -41,7 +44,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "json", "json-schema", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "similar-to", "language", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -99,6 +102,8 @@ export function parseCheck(entry: unknown, where: string): Check {
     }
     case "max-words":
     case "min-words":
+    case "max-chars":
+    case "min-chars":
       return { type, value: wholeNumber(value, where, type) };
     case "json":
       if (value === true) return { type, keys: [] };
@@ -157,6 +162,8 @@ export function describe(check: Check): string {
       return `${check.type} /${check.value}/${check.flags}`;
     case "max-words":
     case "min-words":
+    case "max-chars":
+    case "min-chars":
       return `${check.type} ${check.value}`;
     case "json":
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
@@ -190,6 +197,11 @@ export function similarity(a: string, b: string): number {
   const norm = (m: Map<string, number>) => Math.sqrt([...m.values()].reduce((t, n) => t + n * n, 0));
   const denominator = norm(x) * norm(y);
   return denominator ? dot / denominator : 0;
+}
+
+/** Characters as a person counts them: an emoji or an accented letter is one, whatever its size in bytes. */
+export function countChars(text: string): number {
+  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text.trim())].length;
 }
 
 export function countWords(text: string): number {
@@ -265,6 +277,14 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "min-words": {
       const n = countWords(output);
       return n >= check.value ? { check: name, pass: true } : fail(`answer has ${n} words (min ${check.value})`);
+    }
+    case "max-chars": {
+      const n = countChars(output);
+      return n <= check.value ? { check: name, pass: true } : fail(`answer has ${n} characters (max ${check.value})`);
+    }
+    case "min-chars": {
+      const n = countChars(output);
+      return n >= check.value ? { check: name, pass: true } : fail(`answer has ${n} characters (min ${check.value})`);
     }
     case "json": {
       let parsed: unknown;
