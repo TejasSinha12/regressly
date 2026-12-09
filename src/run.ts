@@ -134,9 +134,15 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, request: Request, answer: Completion, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
-  if (check.type !== "judge") return { result: runCheck(check, answer.text) };
+async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
   const name = describe(check);
+  if (check.type === "max-ms") {
+    if (answer.ms <= check.value) return { result: { check: name, pass: true } };
+    // a saved answer keeps the time of the call that made it
+    const saved = answer.cached ? ", time of the saved answer; --no-cache to time it again" : "";
+    return { result: { check: name, pass: false, reason: `answer took ${answer.ms} ms (max ${check.value}${saved})` } };
+  }
+  if (check.type !== "judge") return { result: runCheck(check, answer.text) };
   // no point paying a judge to grade an answer that never came
   if (answer.refused) return { result: { check: name, pass: false, reason: "not judged: the model refused" } };
   if (!job.judge || job.judge.id === "echo") {

@@ -119,6 +119,12 @@ group("checks", () => {
     expect(() => parseCheck({ "json-field": { path: "" } }, "t")).toThrow(/needs a path to a field/);
   });
 
+  it("max-ms needs a time above 0", () => {
+    expect(parseCheck({ "max-ms": 3000 }, "t")).toEqual({ type: "max-ms", value: 3000 });
+    expect(() => parseCheck({ "max-ms": 0 }, "t")).toThrow(/above 0/);
+    expect(() => parseCheck({ "max-ms": "3s" }, "t")).toThrow(/whole number/);
+  });
+
   it("word limits", () => {
     expect(countWords("  one two\nthree ")).toBe(3);
     expect(countWords("")).toBe(0);

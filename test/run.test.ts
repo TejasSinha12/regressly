@@ -138,4 +138,29 @@ cases:
     expect(median([5, 1, 3])).toBe(3);
     expect(median([4, 1, 3, 2])).toBe(3);
   });
+
+  it("max-ms fails a slow answer, and says when the time came from a saved answer", async () => {
+    const timed = parseSuite(
+      `model: fake
+prompt: "{{text}}"
+expect: [{ max-ms: 1000 }]
+cases:
+  - { name: fast, vars: { text: "300" } }
+  - { name: slow, vars: { text: "2500" } }`,
+      "speed.yaml",
+    );
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        return { text: "ok", ms: Number(r.prompt) };
+      },
+    });
+    const { memoryCache } = await import("../src/cache.js");
+    const cache = memoryCache();
+    const first = await run([timed], { providerFor: fake, cache });
+    expect(first.suites[0].cases.map((c) => c.pass)).toEqual([true, false]);
+    expect(first.suites[0].cases[1].checks[0]).toEqual({ check: "max-ms 1000", pass: false, reason: "answer took 2500 ms (max 1000)" });
+    const again = await run([timed], { providerFor: fake, cache });
+    expect(again.suites[0].cases[1].checks[0].reason).toBe("answer took 2500 ms (max 1000, time of the saved answer; --no-cache to time it again)");
+  });
 });

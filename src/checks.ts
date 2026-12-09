@@ -38,6 +38,8 @@ export type Check =
   | { type: "similar-to"; value: string; threshold: number }
   /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
   | { type: "language"; value: string[] }
+  /** The model answered within this many milliseconds. Checked in run.ts, which has the timing. */
+  | { type: "max-ms"; value: number }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -50,7 +52,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -118,6 +120,11 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "max-chars":
     case "min-chars":
       return { type, value: wholeNumber(value, where, type) };
+    case "max-ms": {
+      const ms = wholeNumber(value, where, type);
+      if (!ms) throw new CheckError(`${where}: "max-ms" needs a time above 0 in milliseconds, e.g. "max-ms: 3000"`);
+      return { type, value: ms };
+    }
     case "json":
       if (value === true) return { type, keys: [] };
       if (Array.isArray(value) && value.every((k) => typeof k === "string")) return { type, keys: value };
@@ -198,6 +205,7 @@ export function describe(check: Check): string {
     case "min-words":
     case "max-chars":
     case "min-chars":
+    case "max-ms":
       return `${check.type} ${check.value}`;
     case "json":
       return check.keys.length ? `json with ${check.keys.join(", ")}` : "valid json";
@@ -416,6 +424,9 @@ export function runCheck(check: Check, output: string): CheckResult {
       const found = guess.language ? `${LANGUAGES[guess.language]} (${guess.language})` : "another language";
       return fail(`answer looks like ${found}, not ${names}`);
     }
+    case "max-ms":
+      // timed in run.ts; the answer text alone has no time
+      return fail("max-ms needs the model's answer time");
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one
       return fail("a judge check needs a model to grade it");
