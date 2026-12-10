@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -96,6 +96,34 @@ describe("cli (built)", () => {
     expect(limited.code).toBe(1);
     expect(limited.stdout).toContain("Cost rose 100% ($0.01 -> $0.02 for the same tests), more than the 50% allowed");
     expect((await cli("compare", "cheap.json", "dear.json", "--max-cost-increase", "lots")).stderr).toContain("takes a percent");
+  });
+
+  it("compare --max-slower fails a run whose answers are fine but much slower, also from .regressly.yaml", async () => {
+    const saved = (ms: number) =>
+      JSON.stringify({
+        version: 1,
+        ranAt: "2026-12-10T00:00:00Z",
+        quality: 100,
+        passed: 1,
+        total: 1,
+        suites: [{ name: "bot", file: "bot.yaml", model: "ollama:llama3", quality: 100, passed: 1, total: 1, ms, cases: [{ name: "a", pass: true, checks: [], output: "", ms }] }],
+      });
+    await writeFile(join(dir, "fast.json"), saved(800));
+    await writeFile(join(dir, "slow.json"), saved(2000));
+    expect((await cli("compare", "fast.json", "slow.json")).code).toBe(0);
+    const limited = await cli("compare", "fast.json", "slow.json", "--max-slower", "50");
+    expect(limited.code).toBe(1);
+    expect(limited.stdout).toContain("Answers got 150% slower (median 800 ms -> 2.0 s for the same cases), more than the 50% allowed");
+    expect((await cli("compare", "fast.json", "slow.json", "--max-slower", "200%")).code).toBe(0);
+    expect((await cli("compare", "fast.json", "slow.json", "--max-slower", "fast")).stderr).toContain("--max-slower takes a percent");
+    const config = await readFile(join(dir, ".regressly.yaml"), "utf8").catch(() => undefined);
+    await writeFile(join(dir, ".regressly.yaml"), "max-slower: 100\n");
+    try {
+      expect((await cli("compare", "fast.json", "slow.json")).code).toBe(1);
+    } finally {
+      if (config === undefined) await rm(join(dir, ".regressly.yaml"));
+      else await writeFile(join(dir, ".regressly.yaml"), config);
+    }
   });
 
   it("--compare <git ref> runs the same tests at that commit as the baseline", async () => {

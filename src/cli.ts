@@ -27,6 +27,8 @@ Usage
                                  branch (e.g. main); fail only if something got worse
       --max-cost-increase <pct>  with --compare, also fail if the same tests cost more than pct% above the
                                  baseline (e.g. 20)
+      --max-slower <pct>         with --compare, also fail if the median answer time of the same cases rose
+                                 more than pct% (e.g. 50; use --no-cache so answers are timed again)
       --filter <text>            run only the cases (or test files) whose name contains the text
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars)
@@ -53,7 +55,7 @@ Models
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
-  max-cost-increase, and prices (dollars per million tokens) for models regressly has no price for.
+  max-cost-increase, max-slower, and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -113,6 +115,9 @@ const CONFIG = `# regressly project settings. Every line is optional; flags on t
 # with --compare, also fail if the same tests cost more than this many percent above the baseline
 # max-cost-increase: 20
 
+# with --compare, also fail if answers got this many percent slower (median time of the same cases)
+# max-slower: 50
+
 # US dollars per million tokens, for models regressly has no price for (Claude prices are built in)
 # prices:
 #   openai:my-model: { input: 1, output: 4 }
@@ -170,6 +175,7 @@ async function test(args: string[]) {
       markdown: { type: "string" },
       junit: { type: "string" },
       "max-cost-increase": { type: "string" },
+      "max-slower": { type: "string" },
       filter: { type: "string" },
       list: { type: "boolean" },
     },
@@ -191,7 +197,8 @@ async function test(args: string[]) {
   }
   // a saved run is a baseline for later runs, so it should hold every case
   if (filter && values.out) throw new UsageError("--out saves a baseline, which should hold every case. Run without --filter to save one.");
-  const maxCostIncrease = costLimit(values["max-cost-increase"], config.maxCostIncrease);
+  const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
+  const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
@@ -256,7 +263,7 @@ async function test(args: string[]) {
     throw new ProviderError(`Every model call failed. First error: ${first}`);
   }
 
-  const comparison = baseline ? compare(baseline, result, { maxCostIncrease }) : undefined;
+  const comparison = baseline ? compare(baseline, result, { maxCostIncrease, maxSlower }) : undefined;
   if (values.markdown) {
     await mkdir(dirname(values.markdown), { recursive: true });
     await writeFile(values.markdown, formatMarkdown(result, comparison, label));
@@ -293,19 +300,21 @@ function formatList(suites: Suite[], model: (s: Suite) => string, filter?: strin
   return lines.join("\n");
 }
 
-/** --max-cost-increase wins over the setting in .regressly.yaml. */
-function costLimit(flag: string | undefined, setting: number | undefined): number | undefined {
+/** A percent limit flag (--max-cost-increase, --max-slower) wins over its setting in .regressly.yaml. */
+function limitOf(name: string, flag: string | undefined, setting: number | undefined): number | undefined {
   if (flag === undefined) return setting;
   const p = percentOf(flag);
-  if (p === undefined) throw new UsageError("--max-cost-increase takes a percent of 0 or more, e.g. 20");
+  if (p === undefined) throw new UsageError(`${name} takes a percent of 0 or more, e.g. 20`);
   return p;
 }
 
 async function compareCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, "max-cost-increase": { type: "string" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, "max-cost-increase": { type: "string" }, "max-slower": { type: "string" } } });
   if (positionals.length !== 2) throw new UsageError("Give two saved runs: regressly compare before.json after.json");
-  const maxCostIncrease = costLimit(values["max-cost-increase"], (await loadConfig()).maxCostIncrease);
-  const result = compare(await load(positionals[0]), await load(positionals[1]), { maxCostIncrease });
+  const config = await loadConfig();
+  const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
+  const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
+  const result = compare(await load(positionals[0]), await load(positionals[1]), { maxCostIncrease, maxSlower });
   if (values.json) console.log(JSON.stringify(result, null, 2));
   else console.log(formatComparison(result));
   if (result.regressed) process.exitCode = 1;

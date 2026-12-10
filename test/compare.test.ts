@@ -113,6 +113,50 @@ describe("cost limit", () => {
   });
 });
 
+describe("speed limit", () => {
+  const timed = (name: string, times: Record<string, number>, errors: string[] = []): SuiteResult => ({
+    ...suite(name, 100, Object.fromEntries(Object.keys(times).map((k) => [k, true]))),
+    cases: Object.entries(times).map(([n, ms]) => ({ name: n, pass: true, output: "a", ms, checks: [], ...(errors.includes(n) ? { error: "timeout" } : {}) })),
+  });
+  const before = result([timed("support", { a: 1000, b: 1200, c: 1400 })]);
+
+  it("fails when the shared cases' median answer time rose past the limit, even with every case passing", () => {
+    const after = result([timed("support", { a: 1500, b: 1800, c: 2100 })]);
+    const c = compare(before, after, { maxSlower: 30 });
+    expect(c.slower).toEqual({ before: 1200, after: 1800, percent: 50, limit: 30 });
+    expect(c.regressed).toBe(true);
+    const text = formatComparison(c);
+    expect(text).toContain("Answers got 50% slower (median 1.2 s -> 1.8 s for the same cases), more than the 30% allowed");
+    expect(text).toContain("Answers got too slow. Failing.");
+    const md = formatMarkdown(after, c, "main");
+    expect(md).toContain("❌ **regressly: answers got too slow**");
+    expect(md).toContain("**Answers got 50% slower** (median 1.2 s → 1.8 s for the same cases), more than the 30% allowed.");
+  });
+
+  it("passes within the limit, and without a limit speed never fails the run", () => {
+    const after = result([timed("support", { a: 1100, b: 1300, c: 1500 })]);
+    expect(compare(before, after, { maxSlower: 30 }).regressed).toBe(false);
+    const doubled = result([timed("support", { a: 2000, b: 2400, c: 2800 })]);
+    expect(compare(before, doubled).regressed).toBe(false);
+  });
+
+  it("counts only cases both runs have and that reached the model, and ignores a 0 ms baseline", () => {
+    const added = result([timed("support", { a: 1000, b: 1200, c: 1400, slow: 9000 }), timed("new", { x: 9000 })]);
+    expect(compare(before, added, { maxSlower: 0 }).slower).toBeUndefined();
+    const failed = result([timed("support", { a: 1000, b: 1200, c: 60000 }, ["c"])]);
+    expect(compare(before, failed, { maxSlower: 0 }).slower).toBeUndefined();
+    const echo = result([timed("support", { a: 0, b: 0, c: 0 })]);
+    expect(compare(echo, before, { maxSlower: 0 }).slower).toBeUndefined();
+  });
+
+  it("names every reason when answers got worse, cost rose and answers got slower", () => {
+    const b = result([{ ...timed("support", { a: 1000 }), cost: 0.1 }]);
+    const a = result([{ ...timed("support", { a: 3000 }), cost: 1, quality: 0, cases: [{ name: "a", pass: false, output: "", ms: 3000, checks: [] }] }]);
+    const c = compare(b, a, { maxSlower: 50, maxCostIncrease: 20 });
+    expect(formatComparison(c)).toContain("Quality dropped, cost rose and answers got slower. Failing.");
+  });
+});
+
 describe("run report", () => {
   it("lists failing cases with reasons, and hides passing ones unless verbose", () => {
     const r = result([suite("support", 50, { refund: true, hours: false }, 0.0042)]);

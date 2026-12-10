@@ -67,11 +67,17 @@ function costRiseText(r: NonNullable<Comparison["costRise"]>): string {
   return `  Cost rose ${r.percent}% (${formatCost(r.before)} -> ${formatCost(r.after)} for the same tests), more than the ${r.limit}% allowed`;
 }
 
-/** Why a comparison fails: worse answers, a cost jump, or both. */
+function slowerText(r: NonNullable<Comparison["slower"]>): string {
+  return `  Answers got ${r.percent}% slower (median ${formatMs(r.before)} -> ${formatMs(r.after)} for the same cases), more than the ${r.limit}% allowed`;
+}
+
+/** Why a comparison fails: worse answers, a cost jump, slower answers, or several of these. */
 function verdict(c: Comparison): string {
   const worse = c.suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
-  if (worse && c.costRise) return "Quality dropped and cost rose. Failing.";
-  return c.costRise ? "Cost rose too much. Failing." : "Quality dropped. Failing.";
+  const reasons = [worse && "quality dropped", c.costRise && "cost rose", c.slower && "answers got slower"].filter(Boolean) as string[];
+  if (reasons.length === 1 && !worse) return `${reasons[0] === "cost rose" ? "Cost rose too much" : "Answers got too slow"}. Failing.`;
+  const text = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}` : "quality dropped";
+  return `${text[0].toUpperCase()}${text.slice(1)}. Failing.`;
 }
 
 /** The terminal summary of a comparison: what broke, what got fixed, and how quality and cost moved. */
@@ -94,6 +100,7 @@ export function formatComparison(c: Comparison): string {
   }
   for (const name of c.removed) lines.push(dim(`  ${name}  removed`));
   if (c.costRise) lines.push("", red(costRiseText(c.costRise)));
+  if (c.slower) lines.push(...(c.costRise ? [] : [""]), red(slowerText(c.slower)));
   lines.push("", c.regressed ? red(verdict(c)) : green("No regressions."), "");
   return lines.join("\n");
 }
@@ -136,6 +143,10 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   if (comparison?.costRise) {
     const r = comparison.costRise;
     lines.push("", `**Cost rose ${r.percent}%** (${formatCost(r.before)} → ${formatCost(r.after)} for the same tests), more than the ${r.limit}% allowed.`);
+  }
+  if (comparison?.slower) {
+    const r = comparison.slower;
+    lines.push("", `**Answers got ${r.percent}% slower** (median ${formatMs(r.before)} → ${formatMs(r.after)} for the same cases), more than the ${r.limit}% allowed.`);
   }
   const broke = comparison?.suites.flatMap((s) => s.broke.map((name) => `${s.name}: ${name}`)) ?? [];
   if (broke.length) lines.push("", "**Passed before, fail now:**", ...broke.map((b) => `- ${cell(b)}`));

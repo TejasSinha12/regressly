@@ -1,4 +1,4 @@
-import type { CaseResult, RunResult, SuiteResult } from "./run.js";
+import { median, type CaseResult, type RunResult, type SuiteResult } from "./run.js";
 
 export interface SuiteChange {
   name: string;
@@ -30,13 +30,20 @@ export interface Comparison {
    * both runs count, so adding a test file never looks like a cost jump.
    */
   costRise?: { before: number; after: number; percent: number; limit: number };
-  /** true when any case that passed now fails, a suite's quality dropped, or the cost rose past the limit. */
+  /**
+   * Set when the median answer time of the cases both runs share rose more than the allowed percent
+   * (`--max-slower`). Cases that could not call the model don't count.
+   */
+  slower?: { before: number; after: number; percent: number; limit: number };
+  /** true when any case that passed now fails, a suite's quality dropped, or cost or speed got worse than allowed. */
   regressed: boolean;
 }
 
 export interface CompareOptions {
   /** Fail when the shared tests cost more than this many percent above the baseline, e.g. 20. */
   maxCostIncrease?: number;
+  /** Fail when the shared cases' median answer time is more than this many percent above the baseline, e.g. 50. */
+  maxSlower?: number;
 }
 
 function score(cases: CaseResult[]): number {
@@ -73,6 +80,14 @@ function sharedCost(before: RunResult, after: RunResult): { before: number; afte
     before: shared.reduce((a, s) => a + (old.get(s.name) as number), 0),
     after: shared.reduce((a, s) => a + (s.cost as number), 0),
   };
+}
+
+/** The median answer time of the cases both runs have (same file, same case name), in each run. */
+function sharedSpeed(before: RunResult, after: RunResult): { before: number; after: number } | undefined {
+  const old = new Map(before.suites.flatMap((s) => s.cases.filter((c) => !c.error).map((c) => [`${s.name}\u0000${c.name}`, c.ms] as const)));
+  const pairs = after.suites.flatMap((s) => s.cases.filter((c) => !c.error && old.has(`${s.name}\u0000${c.name}`)).map((c) => [old.get(`${s.name}\u0000${c.name}`)!, c.ms]));
+  if (!pairs.length) return undefined;
+  return { before: median(pairs.map((p) => p[0])), after: median(pairs.map((p) => p[1])) };
 }
 
 /**
@@ -116,6 +131,13 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   if (limit !== undefined && cost && cost.before > 0 && cost.after > cost.before * (1 + limit / 100)) {
     costRise = { ...cost, percent: Math.round((100 * (cost.after - cost.before)) / cost.before), limit };
   }
+  let slower: Comparison["slower"];
+  const slowLimit = options.maxSlower;
+  const speed = slowLimit === undefined ? undefined : sharedSpeed(before, after);
+  // the echo model answers in 0 ms, and nothing is a percent slower than 0
+  if (slowLimit !== undefined && speed && speed.before > 0 && speed.after > speed.before * (1 + slowLimit / 100)) {
+    slower = { ...speed, percent: Math.round((100 * (speed.after - speed.before)) / speed.before), limit: slowLimit };
+  }
   const worse = suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   return {
     qualityBefore: before.quality,
@@ -125,6 +147,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     suites,
     removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
     ...(costRise ? { costRise } : {}),
-    regressed: worse || !!costRise,
+    ...(slower ? { slower } : {}),
+    regressed: worse || !!costRise || !!slower,
   };
 }

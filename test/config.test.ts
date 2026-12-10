@@ -18,6 +18,12 @@ describe("config", () => {
     expect(parseConfig("", "c.yaml")).toEqual({ file: "c.yaml" });
   });
 
+  it("reads max-slower as a number or a percent", () => {
+    expect(parseConfig("max-slower: 50", "c.yaml").maxSlower).toBe(50);
+    expect(parseConfig('max-slower: "75%"', "c.yaml").maxSlower).toBe(75);
+    expect(() => parseConfig("max-slower: fast", "c.yaml")).toThrow(/"max-slower" must be a percent/);
+  });
+
   it("reads max-cost-increase as a number or a percent", () => {
     expect(parseConfig("max-cost-increase: 20", "c.yaml").maxCostIncrease).toBe(20);
     expect(parseConfig('max-cost-increase: "12.5%"', "c.yaml").maxCostIncrease).toBe(12.5);
