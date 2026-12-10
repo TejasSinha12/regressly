@@ -138,6 +138,13 @@ Good cases:
   `max-cost-increase: 20` in `.regressly.yaml`): the comparison then also fails if the same tests cost more than
   20% above the baseline, even when every answer is still right. It needs prices, so it works for Claude, `ollama:`
   and models priced in `.regressly.yaml`.
+- When speed matters (the user complained about slow answers, or a change adds tools, retrieval or a longer prompt),
+  add `--max-slower 50 --no-cache` (or `max-slower: 50` in `.regressly.yaml`): the comparison then also fails if
+  the median answer time of the same cases rose more than 50%. Times from real APIs vary from run to run, so keep
+  the limit loose (30% or more) and use `--no-cache`, since a saved answer keeps the time of its first call. Every
+  comparison shows the median time before and after, even without a limit.
+- When the user wants to read the answers, add `--html report.html`: one page with every case, its checks and the
+  full answer, failing cases first. Send them the path; don't paste long answers into chat.
 - When the user accepts a change as the new normal, save a new baseline with `--out .regressly/baseline.json`
   (with `--compare main`, merging the change is the new baseline).
 - In CI that isn't GitHub (GitLab, Jenkins, CircleCI, Azure), add `--junit regressly.xml` and point the CI's test
@@ -148,7 +155,9 @@ Good cases:
   `--no-cache` only when you need fresh answers.
 - In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`. On
   GitHub, the action does all of it: `uses: TejasSinha12/regressly@main` in a pull request job compares with the
-  target branch and posts one comment that it updates on each push.
+  target branch and posts one comment that it updates on each push. Its `report` output is the HTML report's
+  path, for `actions/upload-artifact`. `regressly compare a.json b.json` writes the same `--markdown`, `--junit`
+  and `--html` files when CI saves runs instead.
 
 ## Project settings
 Put shared defaults in `.regressly.yaml` at the project root, so you, CI and the user run the same thing
@@ -160,6 +169,7 @@ judge-model: anthropic:claude-haiku-5-5
 concurrency: 8
 tests: [regressly]                        # where the test files are
 max-cost-increase: 20                     # with --compare, fail if the same tests cost 20% more
+max-slower: 50                            # with --compare, fail if the median answer got 50% slower
 prices:                                   # dollars per million tokens, for models without a built-in price
   openai:<model>: { input: 1, output: 4 }
 ```

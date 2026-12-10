@@ -17,7 +17,8 @@ holds the earlier messages; the prompt is the user's next one.
   the same tests as they are on `main`). Without git, compare with a saved run instead:
   `npx regressly test --out .regressly/baseline.json` before the change, `--compare .regressly/baseline.json` after.
 - Exit code 1 means a case that passed now fails, or quality dropped (or, with `--max-cost-increase 20` or
-  `max-cost-increase: 20` in `.regressly.yaml`, the same tests cost more than 20% above the baseline): fix or undo
+  `max-cost-increase: 20` in `.regressly.yaml`, the same tests cost more than 20% above the baseline; with
+  `--max-slower 50`, the median answer time of the same cases rose more than 50%): fix or undo
   the change. Don't edit tests just to make them pass.
 - While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
   same cases of the baseline. Run the whole suite before calling the change safe.
@@ -39,7 +40,11 @@ holds the earlier messages; the prompt is the user's next one.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
 - Never put API keys in test files. Running against a real model costs money; say how many cases will run first.
-- Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, prices for models without a built-in price) go in
+- Use `--max-slower 50 --no-cache` when speed matters (a saved answer keeps its first call's time; real API times
+  vary, so keep the limit at 30% or more). `--html report.html` writes one page with every case and full answer
+  for the user to read.
+- Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, max-slower, prices for models without a built-in price) go in
   `.regressly.yaml`. Never guess a price: ask the user or read the provider's pricing page.
 - On GitHub, `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
-  posts the results as one PR comment. Other CI tools: add `--junit regressly.xml` and point the test report at it.
+  posts the results as one PR comment (its `report` output is the HTML report, for `actions/upload-artifact`). Other
+  CI tools: add `--junit regressly.xml` and point the test report at it.
