@@ -43,6 +43,11 @@ outputs:
   total:
     description: Cases that ran.
     value: ${{ steps.run.outputs.total }}
+  report:
+    description: >-
+      Path of the HTML report (every case with its checks and full answer). Upload it with actions/upload-artifact
+      to read it after the run.
+    value: ${{ steps.run.outputs.report }}
 
 runs:
   using: composite
@@ -70,8 +75,9 @@ runs:
           compare="origin/$BASE_REF"
         fi
         summary="$RUNNER_TEMP/regressly-summary.md"
-        rm -f "$summary"
-        set -- test --markdown "$summary"
+        report="$RUNNER_TEMP/regressly-report.html"
+        rm -f "$summary" "$report"
+        set -- test --markdown "$summary" --html "$report"
         if [ -n "$compare" ] && [ "$compare" != "none" ]; then set -- "$@" --compare "$compare"; fi
         # word splitting on purpose: both inputs are space-separated lists
         # shellcheck disable=SC2086
@@ -83,6 +89,7 @@ runs:
           node -e 'const r = require("./.regressly/last.json"); console.log(`quality=${r.quality}\npassed=${r.passed}\ntotal=${r.total}`)' >> "$GITHUB_OUTPUT"
         fi
         echo "summary=$summary" >> "$GITHUB_OUTPUT"
+        if [ -f "$report" ]; then echo "report=$report" >> "$GITHUB_OUTPUT"; fi
         echo "code=$code" >> "$GITHUB_OUTPUT"
 
     - name: Comment on the pull request

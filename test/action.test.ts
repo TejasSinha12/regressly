@@ -69,6 +69,8 @@ describe("GitHub Action", () => {
     expect(output).toContain("code=1");
     expect(output).toContain("passed=1\ntotal=2");
     expect(await readFile(env.GITHUB_STEP_SUMMARY, "utf8")).toContain("**Passed before, fail now:**\n- example: refund policy");
+    expect(output).toContain(`report=${join(temp, "regressly-report.html")}`);
+    expect(await readFile(join(temp, "regressly-report.html"), "utf8")).toContain("regressly: Got worse");
 
     const last = (await steps()).at(-1)!;
     expect((await runStep(last, repo, { CODE: "1" })).code).toBe(1);
