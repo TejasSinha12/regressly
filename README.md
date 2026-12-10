@@ -389,6 +389,7 @@ judge-model: anthropic:claude-haiku-5-5  # for judge checks in files that name n
 concurrency: 8
 tests: [prompts/tests]                   # where the test files are (default: ./regressly)
 max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
+max-slower: 50                           # with --compare, fail if the median answer got 50% slower
 prices:                                  # US dollars per million tokens
   openai:<model>: { input: 1, output: 4 }    # copy the numbers from your provider's pricing page
 ```
@@ -403,15 +404,17 @@ regressly test [files or folders]   run tests (default ./regressly)
     --model <p:model>         use one model for every file
     --judge-model <p:model>   grade judge checks with this model
     --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
+    --max-slower <pct>        with --compare, also fail if the median answer time of the same cases rose over pct%
     --filter <text>           run only the cases (or test files) whose name contains the text
     --list                    show the files and cases that would run, without calling a model
     --repeat <n>              run every case n times; a case passes only if every run passes
     --no-cache                call the model even for unchanged cases
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
     --junit <file>            also write a JUnit XML report (GitLab, Jenkins, CircleCI, Azure...)
+    --html <file>             also write a one-page HTML report with every case and its full answer
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
-regressly compare <before.json> <after.json>
+regressly compare <before.json> <after.json>   the same limits and report files as test
 regressly scan [folders]            list the prompts in Python and JS/TS code, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
 ```
@@ -429,6 +432,17 @@ run. Reports still show what a run costs without the cache, so cost comparisons 
 tests cost more than 20% above the baseline, and says by how much. Only test files in both runs count, so adding a
 new test file is never a cost jump. It needs prices: Claude models, `ollama:` (free) and models priced in
 `.regressly.yaml`.
+
+**Slower answers.** A new tool call, more retrieved context or a bigger model can make every answer right and slow.
+Every comparison shows the median answer time of the cases both runs share, before and after. `--max-slower 50`
+(or `max-slower: 50` in `.regressly.yaml`) also makes it fail when that median rose more than 50%. API response
+times vary from run to run, so keep the limit loose, and add `--no-cache`: a saved answer keeps the time of the call
+that made it. Cases that couldn't reach the model don't count, and the echo model (0 ms) never fails it.
+
+**Reading the answers.** `--html report.html` writes one page you can open anywhere or keep as a CI artifact: the
+totals, why a comparison failed, a row per test file, then every case with its checks and the model's full answer.
+Failing cases come first and start unfolded; cases that broke since the baseline are marked. The page has no
+scripts and loads nothing from the web, and everything from answers and test files is escaped.
 
 **One case at a time.** While fixing a case, `--filter refund` reruns only the cases (or test files) whose name
 contains "refund", and compares them with the same cases of the baseline, so the cases you skipped don't count as
@@ -514,6 +528,7 @@ jobs:
           key: regressly-${{ github.head_ref }}-${{ github.sha }}
           restore-keys: regressly-
       - uses: TejasSinha12/regressly@main
+        id: regressly
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
@@ -526,7 +541,18 @@ jobs:
 | `comment` | `true` | post the results on the pull request |
 | `working-directory` | `.` | for a project in a subfolder |
 
-Outputs: `quality`, `passed` and `total`. The results also go to the job's summary page, which is where they end up
+Outputs: `quality`, `passed`, `total`, and `report`, the path of the HTML report. To keep it, add a step after the
+action:
+
+```yaml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regressly-report
+          path: ${{ steps.regressly.outputs.report }}
+```
+
+The results also go to the job's summary page, which is where they end up
 for pull requests from forks (their token can't comment).
 
 Other CI systems run the CLI directly. `--junit` writes the JUnit XML report most of them can show as test
