@@ -89,6 +89,8 @@ export function formatComparison(c: Comparison): string {
   if (c.costBefore !== undefined || c.costAfter !== undefined) {
     lines.push(`  Cost     ${formatCost(c.costBefore)} -> ${formatCost(c.costAfter)}  ${percentChange(c.costBefore, c.costAfter)}`);
   }
+  // the echo model answers in 0 ms: a speed line would say nothing
+  if (c.msBefore && c.msAfter) lines.push(`  Speed    ${formatMs(c.msBefore)} -> ${formatMs(c.msAfter)} median answer  ${percentChange(c.msBefore, c.msAfter)}`);
   lines.push("");
   for (const s of c.suites) {
     const q = s.qualityBefore === undefined ? dim("new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
@@ -128,7 +130,8 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
     ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
     : formatCost(result.cost);
   const costPart = cost === "-" || cost === "- → -" ? "" : ` · Cost ${cost} per run`;
-  lines.push(`Quality ${q}/100 · Cases ${result.passed}/${result.total} passed${costPart}${label ? ` · compared with \`${label}\`` : ""}${result.filter !== undefined ? ` · only cases matching \`${cell(result.filter)}\`` : ""}`, "");
+  const speedPart = comparison?.msBefore && comparison.msAfter ? ` · Median answer ${formatMs(comparison.msBefore)} → ${formatMs(comparison.msAfter)}` : "";
+  lines.push(`Quality ${q}/100 · Cases ${result.passed}/${result.total} passed${costPart}${speedPart}${label ? ` · compared with \`${label}\`` : ""}${result.filter !== undefined ? ` · only cases matching \`${cell(result.filter)}\`` : ""}`, "");
 
   const changes = new Map(comparison?.suites.map((s) => [s.name, s]));
   lines.push("| Test file | Cases | Quality | Model | Change |", "|---|---|---|---|---|");

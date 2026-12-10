@@ -133,6 +133,16 @@ describe("speed limit", () => {
     expect(md).toContain("**Answers got 50% slower** (median 1.2 s → 1.8 s for the same cases), more than the 30% allowed.");
   });
 
+  it("shows the median answer time before and after in every comparison, without failing it", () => {
+    const after = result([timed("support", { a: 1500, b: 1800, c: 2100 })]);
+    const c = compare(before, after);
+    expect(c).toMatchObject({ msBefore: 1200, msAfter: 1800, regressed: false });
+    expect(formatComparison(c)).toMatch(/Speed {4}1\.2 s -> 1\.8 s median answer .*\+50%/);
+    expect(formatMarkdown(after, c)).toContain("· Median answer 1.2 s → 1.8 s");
+    const echo = result([timed("support", { a: 0, b: 0, c: 0 })]);
+    expect(formatComparison(compare(echo, echo))).not.toContain("Speed");
+  });
+
   it("passes within the limit, and without a limit speed never fails the run", () => {
     const after = result([timed("support", { a: 1100, b: 1300, c: 1500 })]);
     expect(compare(before, after, { maxSlower: 30 }).regressed).toBe(false);

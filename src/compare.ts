@@ -22,6 +22,9 @@ export interface Comparison {
   qualityAfter: number;
   costBefore?: number;
   costAfter?: number;
+  /** Median answer time of the cases both runs share, in ms; undefined when they share none. */
+  msBefore?: number;
+  msAfter?: number;
   suites: SuiteChange[];
   /** Suites in the first run that are gone from the second. */
   removed: string[];
@@ -133,7 +136,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   }
   let slower: Comparison["slower"];
   const slowLimit = options.maxSlower;
-  const speed = slowLimit === undefined ? undefined : sharedSpeed(before, after);
+  const speed = sharedSpeed(before, after);
   // the echo model answers in 0 ms, and nothing is a percent slower than 0
   if (slowLimit !== undefined && speed && speed.before > 0 && speed.after > speed.before * (1 + slowLimit / 100)) {
     slower = { ...speed, percent: Math.round((100 * (speed.after - speed.before)) / speed.before), limit: slowLimit };
@@ -144,6 +147,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     qualityAfter: after.quality,
     costBefore: before.cost,
     costAfter: after.cost,
+    ...(speed ? { msBefore: speed.before, msAfter: speed.after } : {}),
     suites,
     removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
     ...(costRise ? { costRise } : {}),

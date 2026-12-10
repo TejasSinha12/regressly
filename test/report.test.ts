@@ -42,7 +42,7 @@ describe("markdown report", () => {
     const md = formatMarkdown(after, compare(before, after), "main (abc1234)");
     expect(md).toContain("❌ **regressly: quality dropped**");
     expect(md).toContain("Quality 50 → **50**/100");
-    expect(md).toContain("Cost $0.01 → $0.0050 per run · compared with `main (abc1234)`");
+    expect(md).toContain("Cost $0.01 → $0.0050 per run · Median answer 10 ms → 10 ms · compared with `main (abc1234)`");
     expect(md).toContain("| 1 broke |");
     expect(md).toContain("**Passed before, fail now:**\n- support\\|bot: refund");
     expect(md).toContain("**Fixed:**\n- support\\|bot: hours");
