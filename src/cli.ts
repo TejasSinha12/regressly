@@ -10,6 +10,7 @@ import { compare } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
 import { formatJUnit } from "./junit.js";
+import { formatHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
@@ -39,6 +40,7 @@ Usage
       --repeat <n>               run every case n times; it passes only if every run passes
       --markdown <file>          also write a Markdown summary, for a PR comment or $GITHUB_STEP_SUMMARY
       --junit <file>             also write a JUnit XML report, for GitLab, Jenkins, CircleCI and other CI tools
+      --html <file>              also write a one-file HTML report with every case, its checks and full answer
       --json                     print JSON instead of the summary
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
@@ -174,6 +176,7 @@ async function test(args: string[]) {
       "judge-model": { type: "string" },
       markdown: { type: "string" },
       junit: { type: "string" },
+      html: { type: "string" },
       "max-cost-increase": { type: "string" },
       "max-slower": { type: "string" },
       filter: { type: "string" },
@@ -271,6 +274,10 @@ async function test(args: string[]) {
   if (values.junit) {
     await mkdir(dirname(values.junit), { recursive: true });
     await writeFile(values.junit, formatJUnit(result, comparison));
+  }
+  if (values.html) {
+    await mkdir(dirname(values.html), { recursive: true });
+    await writeFile(values.html, formatHtml(result, comparison, label));
   }
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {

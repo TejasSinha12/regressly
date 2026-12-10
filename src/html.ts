@@ -1,0 +1,140 @@
+import type { Comparison } from "./compare.js";
+import { formatCost, formatMs } from "./report.js";
+import type { CaseResult, RunResult } from "./run.js";
+
+/** Everything from a model answer or a test file goes through here: the page must never run what it shows. */
+function esc(text: string | number): string {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+const STYLE = `
+:root { color-scheme: light dark; --bg: #fafaf9; --fg: #1c1917; --muted: #78716c; --line: #e7e5e4; --card: #fff;
+  --pass: #15803d; --fail: #b91c1c; --warn: #a16207; --code: #f5f5f4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --line: #44403c;
+  --card: #292524; --pass: #4ade80; --fail: #f87171; --warn: #facc15; --code: #1c1917; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 28px 0 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.pass { color: var(--pass); } .fail { color: var(--fail); } .warn { color: var(--warn); }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 0; }
+.stats div { min-width: 110px; } .stats b { display: block; font-size: 20px; }
+.reasons { border-left: 3px solid var(--fail); padding: 4px 12px; margin: 12px 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 13px; }
+details { background: var(--card); border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+summary { cursor: pointer; padding: 8px 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+.case { padding: 0 12px 12px; }
+.case ul { margin: 4px 0 8px; padding-left: 20px; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 8px; margin: 4px 0 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, Menlo, monospace; max-height: 420px; overflow: auto; }
+.tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
+`;
+
+function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known"): string {
+  const mark = c.pass ? `<span class="pass">✓</span>` : `<span class="fail">✗</span>`;
+  const tags = [
+    change === "broke" && `<span class="tag fail">passed before, fails now</span>`,
+    change === "fixed" && `<span class="tag pass">fixed</span>`,
+    change === "known" && `<span class="tag">failed before too</span>`,
+    c.flaky && `<span class="tag warn">flaky: passed ${c.passes} of ${c.runs} runs</span>`,
+    c.cached && `<span class="tag">saved answer</span>`,
+  ].filter(Boolean);
+  const facts = [formatMs(c.ms), c.cost === undefined ? undefined : formatCost(c.cost)].filter(Boolean).join(" · ");
+  const checks = c.checks
+    .filter((r) => r.reason !== "not run")
+    .map((r) => `<li class="${r.pass ? "pass" : "fail"}">${r.pass ? "✓" : "✗"} ${esc(r.check)}${r.pass ? "" : `: ${esc(r.reason ?? "failed")}`}</li>`)
+    .join("");
+  const error = c.error ? `<p class="fail">${esc(c.error)}</p>` : "";
+  const answer = c.output ? `<div class="muted">Answer</div><pre>${esc(c.output)}</pre>` : "";
+  // failing cases start open, so the page opens on what needs fixing
+  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}</div></details>`;
+}
+
+/**
+ * The run as one self-contained HTML page: no scripts, no outside files, so it can be saved as a CI artifact or
+ * sent to someone and opened anywhere. Every case is listed with its checks and the model's full answer.
+ */
+export function formatHtml(result: RunResult, comparison?: Comparison, label?: string): string {
+  const ok = comparison ? !comparison.regressed : result.passed === result.total;
+  const headline = comparison
+    ? comparison.regressed
+      ? "Got worse"
+      : "No regressions"
+    : ok
+      ? "All cases passed"
+      : `${result.total - result.passed} of ${result.total} cases failed`;
+  const quality = comparison && comparison.qualityBefore !== comparison.qualityAfter ? `${comparison.qualityBefore} → ${comparison.qualityAfter}` : String(result.quality);
+  const cost = comparison && (comparison.costBefore !== undefined || comparison.costAfter !== undefined)
+    ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
+    : formatCost(result.cost);
+  const stats = [
+    ["Quality", `${esc(quality)}<span class="muted">/100</span>`],
+    ["Cases passed", `${result.passed}/${result.total}`],
+    // no price known (echo, models without a price): say nothing rather than show a dash
+    ...(cost === "-" || cost === "- → -" ? [] : [["Cost per run", esc(cost)]]),
+    ...(result.cached ? [["Saved answers", `${result.cached} of ${result.total}`]] : []),
+  ];
+
+  const reasons: string[] = [];
+  const broke = comparison?.suites.flatMap((s) => s.broke.map((n) => `${s.name}: ${n}`)) ?? [];
+  if (broke.length) reasons.push(`${broke.length} case${broke.length === 1 ? "" : "s"} passed before and fail${broke.length === 1 ? "s" : ""} now: ${esc(broke.join(", "))}`);
+  for (const s of comparison?.suites ?? []) {
+    if (!s.broke.length && s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore) reasons.push(`${esc(s.name)}: quality ${s.qualityBefore} → ${s.qualityAfter}`);
+  }
+  const r = comparison?.costRise;
+  if (r) reasons.push(`Cost rose ${r.percent}% (${formatCost(r.before)} → ${formatCost(r.after)} for the same tests), more than the ${r.limit}% allowed`);
+  const sl = comparison?.slower;
+  if (sl) reasons.push(`Answers got ${sl.percent}% slower (median ${formatMs(sl.before)} → ${formatMs(sl.after)} for the same cases), more than the ${sl.limit}% allowed`);
+
+  const changes = new Map(comparison?.suites.map((s) => [s.name, s]));
+  const rows = result.suites
+    .map((s) => {
+      const c = changes.get(s.name);
+      const q = c?.qualityBefore !== undefined && c.qualityBefore !== s.quality ? `${c.qualityBefore} → ${s.quality}` : String(s.quality);
+      const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `<span class="fail">${c.broke.length} broke</span>` : c.fixed.length ? `<span class="pass">${c.fixed.length} fixed</span>` : "no change";
+      return `<tr><td>${esc(s.name)}</td><td class="${s.passed === s.total ? "pass" : "fail"}">${s.passed}/${s.total}</td><td>${esc(q)}</td><td>${esc(formatCost(s.cost))}</td><td>${esc(formatMs(s.ms))}</td><td><code>${esc(s.model)}</code></td>${comparison ? `<td>${change}</td>` : ""}</tr>`;
+    })
+    .concat((comparison?.removed ?? []).map((n) => `<tr><td>${esc(n)}</td><td colspan="5"></td><td>removed</td></tr>`))
+    .join("");
+
+  const sections = result.suites
+    .map((s) => {
+      const c = changes.get(s.name);
+      const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : undefined);
+      // failing cases first: they are what the reader came for
+      const cases = [...s.cases.filter((x) => !x.pass), ...s.cases.filter((x) => x.pass)].map((x) => caseBlock(x, kind(x.name))).join("");
+      return `<h2>${esc(s.name)} <span class="muted">${esc(s.file)}</span></h2>${cases}`;
+    })
+    .join("");
+
+  const sub = [
+    `Ran ${esc(result.ranAt.replace("T", " ").replace(/\.\d+Z$/, " UTC"))}`,
+    label && `compared with <code>${esc(label)}</code>`,
+    result.filter !== undefined && `only cases matching <code>${esc(result.filter)}</code>`,
+  ].filter(Boolean);
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>regressly: ${esc(headline)}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main>
+<h1 class="${ok ? "pass" : "fail"}">${ok ? "✓" : "✗"} regressly: ${esc(headline)}</h1>
+<div class="muted">${sub.join(" · ")}</div>
+<div class="stats">${stats.map(([k, v]) => `<div><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>
+${reasons.length ? `<div class="reasons">${reasons.map((x) => `<div class="fail">${x}</div>`).join("")}</div>` : ""}
+<table><thead><tr><th>Test file</th><th>Cases</th><th>Quality</th><th>Cost</th><th>Median time</th><th>Model</th>${comparison ? "<th>Change</th>" : ""}</tr></thead><tbody>${rows}</tbody></table>
+${sections}
+</main>
+</body>
+</html>
+`;
+}
