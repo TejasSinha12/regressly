@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
 import { ConfigError, loadConfig, percentOf } from "./config.js";
-import { compare } from "./compare.js";
+import { compare, type Comparison } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
 import { formatJUnit } from "./junit.js";
@@ -45,6 +45,7 @@ Usage
       --verbose                  show passing cases and each answer
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
+      --max-cost-increase, --max-slower, --markdown, --junit, --html, --json   as for test
   regressly scan [folders]              List the prompts in the app's Python and JS/TS code (default: .),
                                         each with the line that points a test at it
       --json                     print JSON, for scripts and agents
@@ -267,18 +268,7 @@ async function test(args: string[]) {
   }
 
   const comparison = baseline ? compare(baseline, result, { maxCostIncrease, maxSlower }) : undefined;
-  if (values.markdown) {
-    await mkdir(dirname(values.markdown), { recursive: true });
-    await writeFile(values.markdown, formatMarkdown(result, comparison, label));
-  }
-  if (values.junit) {
-    await mkdir(dirname(values.junit), { recursive: true });
-    await writeFile(values.junit, formatJUnit(result, comparison));
-  }
-  if (values.html) {
-    await mkdir(dirname(values.html), { recursive: true });
-    await writeFile(values.html, formatHtml(result, comparison, label));
-  }
+  await writeReports(values, result, comparison, label);
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {
     console.log(formatRun(result, { verbose: values.verbose }));
@@ -316,15 +306,40 @@ function limitOf(name: string, flag: string | undefined, setting: number | undef
 }
 
 async function compareCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, "max-cost-increase": { type: "string" }, "max-slower": { type: "string" } } });
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      json: { type: "boolean" },
+      "max-cost-increase": { type: "string" },
+      "max-slower": { type: "string" },
+      markdown: { type: "string" },
+      junit: { type: "string" },
+      html: { type: "string" },
+    },
+  });
   if (positionals.length !== 2) throw new UsageError("Give two saved runs: regressly compare before.json after.json");
   const config = await loadConfig();
   const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
   const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
-  const result = compare(await load(positionals[0]), await load(positionals[1]), { maxCostIncrease, maxSlower });
+  const after = await load(positionals[1]);
+  const result = compare(await load(positionals[0]), after, { maxCostIncrease, maxSlower });
+  await writeReports(values, after, result, positionals[0]);
   if (values.json) console.log(JSON.stringify(result, null, 2));
   else console.log(formatComparison(result));
   if (result.regressed) process.exitCode = 1;
+}
+
+/** --markdown, --junit and --html: the same run and comparison written as files for CI. */
+async function writeReports(files: { markdown?: string; junit?: string; html?: string }, result: RunResult, comparison?: Comparison, label?: string) {
+  const write = async (file: string | undefined, text: () => string) => {
+    if (!file) return;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text());
+  };
+  await write(files.markdown, () => formatMarkdown(result, comparison, label));
+  await write(files.junit, () => formatJUnit(result, comparison));
+  await write(files.html, () => formatHtml(result, comparison, label));
 }
 
 async function scanCommand(args: string[]) {

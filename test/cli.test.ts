@@ -99,6 +99,12 @@ describe("cli (built)", () => {
     expect(limited.code).toBe(1);
     expect(limited.stdout).toContain("Cost rose 100% ($0.01 -> $0.02 for the same tests), more than the 50% allowed");
     expect((await cli("compare", "cheap.json", "dear.json", "--max-cost-increase", "lots")).stderr).toContain("takes a percent");
+    // the same report files as regressly test, for CI jobs that save their runs
+    await cli("compare", "cheap.json", "dear.json", "--max-cost-increase", "50", "--markdown", "cmp/summary.md", "--junit", "cmp/junit.xml", "--html", "cmp/report.html");
+    expect(await readFile(join(dir, "cmp/summary.md"), "utf8")).toContain("❌ **regressly: cost rose too much**");
+    expect(await readFile(join(dir, "cmp/summary.md"), "utf8")).toContain("compared with `cheap.json`");
+    expect(await readFile(join(dir, "cmp/junit.xml"), "utf8")).toContain('<testcase classname="bot" name="a"');
+    expect(await readFile(join(dir, "cmp/report.html"), "utf8")).toContain("Cost rose 100% ($0.01 → $0.02 for the same tests)");
   });
 
   it("compare --max-slower fails a run whose answers are fine but much slower, also from .regressly.yaml", async () => {
