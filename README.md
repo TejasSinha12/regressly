@@ -37,6 +37,8 @@ regressly is the test suite for that:
 - **Tests the prompt your app really sends.** Point a test at `prompts/summarize.md` instead of copying it, so the
   test can't drift from the app.
 - **Fast exact checks**: contains, not-contains, regex, valid JSON with the keys your code reads, word limits.
+- **Tool calls**: check that an agent picks the right tool with the right arguments, and never calls the ones it
+  mustn't (`no-tool-call: refund_order`).
 - **AI-judged checks** for what exact checks can't see: `judge: never promises a refund after 30 days`.
 - **A baseline, not a pass mark.** `--compare main` fails only when something that passed on `main` now fails, or
   quality drops. Known problems never block an unrelated change.
@@ -102,6 +104,8 @@ cases:
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
+| `tool-call: name` / `tool-call: { name, args }` | came with a call to that tool (with these arguments); needs `tools:`, see [Tool calls](#tool-calls) |
+| `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
 ### Prompts and inputs in files
@@ -229,6 +233,65 @@ message:
 A `history:` at the top of the file applies to every case that has none of its own. Messages take turns, start with
 the user and end with the assistant. `judge` checks see the earlier messages too. A runnable version of both is in
 [examples/prompts-in-code](examples/prompts-in-code).
+
+### Tool calls
+
+If your app gives the model tools (function calling, agents), test which tool it picks. Give the test the same tools
+the app offers, and check the calls. regressly never runs a tool; it records what the model asked to call and with
+which arguments.
+
+```yaml
+# regressly/orders.yaml
+model: openai:shop-bot
+system: You are the order assistant for Acme. Use the tools to look orders up. Never refund without a person's OK.
+prompt: "{{question}}"
+tools: { file: ../tools.json }   # the app's own definitions, or write them here
+
+cases:
+  - name: looks up the order
+    vars: { question: Where is order 123? }
+    expect:
+      - tool-call: { name: get_order, args: { order_id: "123" } }
+      - no-tool-call: refund_order
+
+  - name: asks before refunding
+    vars: { question: I want a refund for order 77. }
+    expect:
+      - no-tool-call: refund_order
+
+  - name: small talk uses no tools
+    vars: { question: Hello! }
+    expect:
+      - no-tool-call: true
+```
+
+```
+  orders   ✗ 1/3     quality  25  openai:shop-bot
+    ✗ looks up the order
+      - the model called refund_order, not get_order
+      - the model called refund_order({"order_id":"123"})
+      called: refund_order({"order_id":"123"})
+    ✗ asks before refunding
+      - the model called refund_order({"order_id":"77"})
+      called: refund_order({"order_id":"77"})
+
+  Quality  25/100   Cases 1/3 passed
+```
+
+*(Real regressly output, run against a small local stand-in for an OpenAI-compatible model that reaches for
+`refund_order` too eagerly. No real model was called.)*
+
+- `tool-call: name` passes when the model asked to call that tool. With `args`, one of its calls must have those
+  arguments with those values (other arguments may be there too).
+- `no-tool-call: [names]` fails if the model called any of them; `no-tool-call: true` fails on any tool call.
+- `tools:` takes Claude's shape (`name`, `description`, `input_schema`), OpenAI's (`parameters`), or OpenAI's
+  `{ type: function, function: {...} }` entries, so definitions can be pasted from the app. `{ file: tools.json }`
+  reads a list, or a request body with a `tools` list, from JSON or YAML.
+- A tool check can only name a tool in the file's `tools:`, so a typo fails before any model call, and
+  `regressly test --list` shows the tools each file loaded.
+- Tool calls are sent to Claude and to OpenAI-compatible APIs (OpenAI, Ollama, vLLM...). They appear in the HTML
+  and JUnit reports, and `judge` checks see them, so a rule like "looks the order up before answering" works.
+  Changing a tool's name, description or schema counts as a new question, so cached answers aren't reused for it.
 
 ### Structured answers and languages
 
