@@ -60,6 +60,14 @@ a baseline, rewords a question, and shows regressly catching the case that broke
 
 Node 20 or newer. (An npm release is coming; until then the GitHub address works with `npx`.)
 
+To keep it in your project, so everyone on the team and CI runs the same version, add it as a dev dependency
+straight from GitHub. npm builds it on install:
+
+```bash
+npm install -D github:TejasSinha12/regressly        # or pin a commit: github:TejasSinha12/regressly#<commit>
+npx regressly test                                 # now runs the installed copy
+```
+
 ## A test file
 
 ```yaml
