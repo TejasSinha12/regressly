@@ -191,3 +191,40 @@ cases:
     expect(echo.suites[0].cases.every((c) => c.pass)).toBe(true);
   });
 });
+
+describe("tool calls", () => {
+  it("records the calls and grades tool checks with them", async () => {
+    const tooled = parseSuite(
+      `
+model: fake
+prompt: "{{q}}"
+tools:
+  - name: get_order
+    input_schema: { type: object, properties: { order_id: { type: string } } }
+cases:
+  - name: lookup
+    vars: { q: Where is order 123? }
+    expect: [{ tool-call: { name: get_order, args: { order_id: "123" } } }]
+  - name: chat
+    vars: { q: Hello }
+    expect: [{ no-tool-call: true }]
+`,
+      "orders.yaml",
+    );
+    const seen: unknown[] = [];
+    const fake: Provider = {
+      id: "fake",
+      async complete(request) {
+        seen.push(request.tools);
+        return request.prompt.includes("123") ? { text: "", ms: 1, toolCalls: [{ name: "get_order", input: { order_id: "123" } }] } : { text: "Hi!", ms: 1 };
+      },
+    };
+    const result = await run([tooled], { providerFor: () => fake });
+    const [lookup, chat] = result.suites[0].cases;
+    expect(lookup.pass).toBe(true);
+    expect(lookup.toolCalls).toEqual([{ name: "get_order", input: { order_id: "123" } }]);
+    expect(chat.pass).toBe(true);
+    expect(chat).not.toHaveProperty("toolCalls");
+    expect(seen[0]).toEqual(tooled.tools);
+  });
+});

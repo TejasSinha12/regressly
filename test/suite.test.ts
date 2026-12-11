@@ -190,4 +190,19 @@ cases:
     expect(() => parseSuite(withTools("  - { name: a, input_schema: { type: string } }"), "t.yaml")).toThrow(/type: object/);
     expect(() => parseSuite(withTools("  - { name: a, args: {} }"), "t.yaml")).toThrow(/unknown field "args"/);
   });
+
+  it("refuses tool checks that name a tool the file doesn't offer", () => {
+    const file = (check: string, tools = "tools: [{ name: get_order }]") => `
+model: echo
+prompt: hi
+${tools}
+cases:
+  - name: a
+    expect: [${check}]
+`;
+    expect(parseSuite(file("{ tool-call: get_order }"), "t.yaml").cases[0].expect[0].type).toBe("tool-call");
+    expect(() => parseSuite(file("{ tool-call: getOrder }"), "t.yaml")).toThrow('t.yaml, case "a": "tool-call" names "getOrder", but the file\'s tools are get_order');
+    expect(() => parseSuite(file("{ no-tool-call: [refund] }"), "t.yaml")).toThrow(/"refund"/);
+    expect(() => parseSuite(file("{ no-tool-call: true }", ""), "t.yaml")).toThrow(/add a "tools:" list/);
+  });
 });

@@ -42,6 +42,13 @@ export type Check =
   | { type: "max-ms"; value: number }
   /** The model's answer cost at most this many US dollars (the judge's calls not included). Checked in run.ts. */
   | { type: "max-cost"; value: number }
+  /**
+   * The model asked to call this tool (from the file's `tools:`), and when `args` is given, with at least these
+   * arguments. Checked in run.ts, which has the tool calls.
+   */
+  | { type: "tool-call"; name: string; args?: Record<string, unknown> }
+  /** The model called none of these tools; with no names, no tool at all. */
+  | { type: "no-tool-call"; names: string[] }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -54,7 +61,7 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
-const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "judge"] as const;
+const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -182,6 +189,24 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, value: codes };
     }
+    case "tool-call": {
+      if (typeof value === "string" && value.trim()) return { type, name: value.trim() };
+      const spec = value as Record<string, unknown>;
+      const example = `e.g. "tool-call: get_order" or "tool-call: { name: get_order, args: { order_id: '123' } }"`;
+      if (!spec || typeof spec !== "object" || Array.isArray(spec) || typeof spec.name !== "string" || !spec.name.trim()) throw new CheckError(`${where}: "tool-call" needs a tool name, ${example}`);
+      const extra = Object.keys(spec).filter((k) => k !== "name" && k !== "args");
+      if (extra.length) throw new CheckError(`${where}: "tool-call" takes name and args, not ${extra.join(", ")}`);
+      if (spec.args !== undefined && (!spec.args || typeof spec.args !== "object" || Array.isArray(spec.args))) throw new CheckError(`${where}: "tool-call" args must be a map of argument: value, ${example}`);
+      return { type, name: spec.name.trim(), ...(spec.args ? { args: spec.args as Record<string, unknown> } : {}) };
+    }
+    case "no-tool-call": {
+      if (value === true) return { type, names: [] };
+      const list = Array.isArray(value) ? value : [value];
+      if (!list.length || !list.every((v) => typeof v === "string" && v.trim())) {
+        throw new CheckError(`${where}: "no-tool-call" takes true (no tool at all) or tool names, e.g. "no-tool-call: [refund_order]"`);
+      }
+      return { type, names: list.map((v) => (v as string).trim()) };
+    }
     case "judge":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
@@ -231,9 +256,53 @@ export function describe(check: Check): string {
       return `language ${check.value.join(" or ")}`;
     case "similar-to":
       return `similar-to "${shorten(check.value, 40)}" >= ${check.threshold}`;
+    case "tool-call": {
+      const args = Object.entries(check.args ?? {}).map(([k, v]) => `${k}=${shorten(JSON.stringify(v), 20)}`);
+      return `tool-call ${check.name}${args.length ? ` with ${args.join(", ")}` : ""}`;
+    }
+    case "no-tool-call":
+      return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
     case "judge":
       return `judge "${shorten(check.rule, 50)}"`;
   }
+}
+
+/** A tool call as a person reads it: get_order({"order_id":"123"}). */
+export function formatToolCall(call: { name: string; input: unknown }, max = 80): string {
+  const args = typeof call.input === "string" ? call.input : JSON.stringify(call.input);
+  return `${call.name}(${shorten(args ?? "", max)})`;
+}
+
+/** The tool checks, which look at the tool calls instead of the answer text. */
+export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-tool-call" }>, calls: { name: string; input: unknown }[], output: string): CheckResult {
+  const name = describe(check);
+  const fail = (reason: string): CheckResult => ({ check: name, pass: false, reason });
+  if (check.type === "no-tool-call") {
+    const bad = calls.filter((c) => !check.names.length || check.names.includes(c.name));
+    return bad.length ? fail(`the model called ${bad.map((c) => formatToolCall(c, 60)).join(", ")}`) : { check: name, pass: true };
+  }
+  if (!calls.length) return fail(`the model called no tool${output.trim() ? ` (it answered "${shorten(output, 50)}")` : ""}`);
+  const mine = calls.filter((c) => c.name === check.name);
+  if (!mine.length) return fail(`the model called ${[...new Set(calls.map((c) => c.name))].join(", ")}, not ${check.name}`);
+  if (!check.args) return { check: name, pass: true };
+  // passes if any call of this tool has every expected argument; otherwise explain the first call
+  let first: string | undefined;
+  for (const call of mine) {
+    const problem = argumentProblem(call, check.args);
+    if (!problem) return { check: name, pass: true };
+    first ??= problem;
+  }
+  return fail(first + (mine.length > 1 ? ` (and in ${mine.length - 1} more call${mine.length > 2 ? "s" : ""})` : ""));
+}
+
+function argumentProblem(call: { name: string; input: unknown }, expected: Record<string, unknown>): string | undefined {
+  if (typeof call.input === "string") return `${call.name}'s arguments are not valid JSON: "${shorten(call.input, 40)}"`;
+  const input = (call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}) as Record<string, unknown>;
+  for (const [key, want] of Object.entries(expected)) {
+    if (!Object.hasOwn(input, key)) return `${call.name} was called without ${key}`;
+    if (!sameJson(input[key], want)) return `${call.name} was called with ${key} ${shorten(JSON.stringify(input[key]), 30)}, not ${JSON.stringify(want)}`;
+  }
+  return undefined;
 }
 
 function wordCounts(text: string): Map<string, number> {
@@ -443,6 +512,10 @@ export function runCheck(check: Check, output: string): CheckResult {
       return fail("max-ms needs the model's answer time");
     case "max-cost":
       return fail("max-cost needs the model's answer cost");
+    case "tool-call":
+    case "no-tool-call":
+      // checked in run.ts with the tool calls; text alone has none
+      return runToolCheck(check, [], output);
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one
       return fail("a judge check needs a model to grade it");

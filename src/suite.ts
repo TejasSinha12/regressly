@@ -293,6 +293,18 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   for (const c of cases) {
     if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
   }
+  // a tool check must name a tool the model is offered, or it could never pass (or never fail)
+  const toolNames = tools.map((t) => t.name);
+  for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, c.expect] as const)] as const) {
+    for (const check of checks) {
+      const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" ? check.names : [];
+      if ((check.type === "tool-call" || check.type === "no-tool-call") && !tools.length) {
+        throw new SuiteError(`${where}: "${check.type}" needs the tools the model may call; add a "tools:" list to the file`);
+      }
+      const unknown = named.find((n) => !toolNames.includes(n));
+      if (unknown) throw new SuiteError(`${where}: "${check.type}" names "${unknown}", but the file's tools are ${toolNames.join(", ")}`);
+    }
+  }
   return {
     name: typeof s.name === "string" && s.name.trim() ? s.name.trim() : basename(file, extname(file)),
     file,

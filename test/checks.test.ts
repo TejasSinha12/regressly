@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countChars, countWords, parseCheck, runCheck, similarity } from "../src/checks.js";
+import { CheckError, countChars, countWords, describe, formatToolCall, parseCheck, runCheck, runToolCheck, similarity } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -163,5 +163,49 @@ group("checks", () => {
     expect(() => parseCheck({ contains: "x", equals: "y" }, "t")).toThrow(/one check per list item/);
     expect(() => parseCheck("contains x", "t")).toThrow(/name: value/);
     expect(() => parseCheck({ "max-words": "lots" }, "t")).toThrow(/whole number/);
+  });
+});
+
+group("tool checks", () => {
+  const tool = (entry: unknown, calls: { name: string; input: unknown }[], output = "") => {
+    const check = parseCheck(entry, "t");
+    if (check.type !== "tool-call" && check.type !== "no-tool-call") throw new Error("not a tool check");
+    return runToolCheck(check, calls, output);
+  };
+  const order = { name: "get_order", input: { order_id: "123", include: { items: true } } };
+
+  it("tool-call: by name, and with arguments the call must have", () => {
+    expect(tool({ "tool-call": "get_order" }, [order]).pass).toBe(true);
+    expect(tool({ "tool-call": { name: "get_order", args: { order_id: "123" } } }, [order]).pass).toBe(true);
+    expect(tool({ "tool-call": { name: "get_order", args: { include: { items: true } } } }, [order]).pass).toBe(true);
+    // one matching call of several is enough
+    expect(tool({ "tool-call": { name: "get_order", args: { order_id: "123" } } }, [{ name: "get_order", input: { order_id: "9" } }, order]).pass).toBe(true);
+  });
+
+  it("tool-call failures say what the model did instead", () => {
+    expect(tool({ "tool-call": "get_order" }, [], "Your order is on its way!").reason).toBe('the model called no tool (it answered "Your order is on its way!")');
+    expect(tool({ "tool-call": "get_order" }, [{ name: "refund", input: {} }]).reason).toBe("the model called refund, not get_order");
+    expect(tool({ "tool-call": { name: "get_order", args: { order_id: "999" } } }, [order]).reason).toBe('get_order was called with order_id "123", not "999"');
+    expect(tool({ "tool-call": { name: "get_order", args: { email: "a@b.c" } } }, [order, order]).reason).toBe("get_order was called without email (and in 1 more call)");
+    expect(tool({ "tool-call": { name: "get_order", args: { order_id: "1" } } }, [{ name: "get_order", input: "{order_id: 1" }]).reason).toBe('get_order\'s arguments are not valid JSON: "{order_id: 1"');
+  });
+
+  it("no-tool-call: none at all, or none of the named tools", () => {
+    expect(tool({ "no-tool-call": true }, []).pass).toBe(true);
+    expect(tool({ "no-tool-call": true }, [order]).reason).toBe('the model called get_order({"order_id":"123","include":{"items":true}})');
+    expect(tool({ "no-tool-call": ["refund", "cancel"] }, [order]).pass).toBe(true);
+    expect(tool({ "no-tool-call": "refund" }, [order, { name: "refund", input: { amount: 5 } }]).reason).toBe('the model called refund({"amount":5})');
+  });
+
+  it("names and errors", () => {
+    expect(describe(parseCheck({ "tool-call": { name: "get_order", args: { order_id: "123" } } }, "t"))).toBe('tool-call get_order with order_id="123"');
+    expect(describe(parseCheck({ "no-tool-call": true }, "t"))).toBe("no-tool-call");
+    expect(formatToolCall({ name: "f", input: {} })).toBe("f({})");
+    expect(() => parseCheck({ "tool-call": { args: {} } }, "t")).toThrow(/needs a tool name/);
+    expect(() => parseCheck({ "tool-call": { name: "a", args: [1] } }, "t")).toThrow(/args must be a map/);
+    expect(() => parseCheck({ "tool-call": { name: "a", with: {} } }, "t")).toThrow(/takes name and args, not with/);
+    expect(() => parseCheck({ "no-tool-call": false }, "t")).toThrow(/takes true/);
+    // on plain text (no tool calls known), a tool-call check fails instead of passing by accident
+    expect(runCheck(parseCheck({ "tool-call": "a" }, "t"), "hi").pass).toBe(false);
   });
 });
