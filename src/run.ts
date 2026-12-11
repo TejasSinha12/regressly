@@ -159,7 +159,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     return { result: { check: name, pass: false, reason: 'the echo model can\'t judge. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
   }
   try {
-    const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history), job.round, options);
+    const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history, answer.toolCalls), job.round, options);
     return { result: judgeResult(name, reply), cost: reply.cost };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;

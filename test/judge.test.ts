@@ -36,6 +36,12 @@ describe("judge verdicts", () => {
     ]);
     expect(r.prompt).toContain("<earlier_messages>\nuser: My order is 123.\n\nassistant: Noted.\n</earlier_messages>\n\n<question>\nAny news?");
   });
+
+  it("shows the judge the tools the assistant called, so rules about them can be graded", () => {
+    const r = judgeRequest("looks the order up before answering", "Where is order 123?", "One moment.", [], [{ name: "get_order", input: { order_id: "123" } }]);
+    expect(r.prompt).toContain('<answer>\nOne moment.\n</answer>\n\n<tool_calls>\nget_order({"order_id":"123"})\n</tool_calls>');
+    expect(judgeRequest("x", "q", "a").prompt).not.toContain("tool_calls");
+  });
 });
 
 describe("judge checks in a run", () => {

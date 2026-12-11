@@ -53,6 +53,11 @@ describe("junit report", () => {
     expect(xml).toContain('name="refund" file="regressly/support.yaml" time="1.500">\n      <failure message="answer does not contain &quot;30 days&quot;" type="regression">');
   });
 
+  it("puts the tool calls after the answer, so CI logs show what the model tried to do", () => {
+    const xml = formatJUnit(runOf([kase("lookup", false, { output: "", toolCalls: [{ name: "refund", input: { order: "1" } }] })]));
+    expect(xml).toContain('<system-out>[called refund({&quot;order&quot;:&quot;1&quot;})]</system-out>');
+  });
+
   it("drops characters XML can't hold", () => {
     const xml = formatJUnit(runOf([kase("bell", true, { output: "ding\u0007 done\ttab" })]));
     expect(xml).toContain("<system-out>ding done\ttab</system-out>");

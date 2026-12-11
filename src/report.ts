@@ -1,3 +1,4 @@
+import { formatToolCall } from "./checks.js";
 import type { Comparison } from "./compare.js";
 import type { RunResult } from "./run.js";
 
@@ -46,6 +47,7 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
       if (c.error) lines.push(red(`      ${c.error}`));
       for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${check.reason}`));
       if (options.verbose && c.output) lines.push(dim(`      answer: ${shorten(c.output)}`));
+      if (options.verbose || !c.pass) for (const call of c.toolCalls ?? []) lines.push(dim(`      called: ${formatToolCall(call)}`));
     }
   }
   lines.push("");

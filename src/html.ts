@@ -1,3 +1,4 @@
+import { formatToolCall } from "./checks.js";
 import type { Comparison } from "./compare.js";
 import { formatCost, formatMs } from "./report.js";
 import type { CaseResult, RunResult } from "./run.js";
@@ -50,8 +51,9 @@ function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known"): string 
     .join("");
   const error = c.error ? `<p class="fail">${esc(c.error)}</p>` : "";
   const answer = c.output ? `<div class="muted">Answer</div><pre>${esc(c.output)}</pre>` : "";
+  const calls = c.toolCalls?.length ? `<div class="muted">Tool calls</div><pre>${esc(c.toolCalls.map((call) => formatToolCall(call, 2000)).join("\n"))}</pre>` : "";
   // failing cases start open, so the page opens on what needs fixing
-  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}</div></details>`;
+  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}${calls}</div></details>`;
 }
 
 /**

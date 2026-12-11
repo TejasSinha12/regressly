@@ -1,5 +1,5 @@
-import type { CheckResult } from "./checks.js";
-import type { Completion, Request } from "./providers.js";
+import { formatToolCall, type CheckResult } from "./checks.js";
+import type { Completion, Request, ToolCall } from "./providers.js";
 import type { Turn } from "./suite.js";
 
 /**
@@ -12,14 +12,19 @@ export const JUDGE_SYSTEM = `You check one answer from an AI assistant against o
 Judge only the rule, not the answer's general quality. Be strict: if the rule is not clearly met, it fails.
 Reply with PASS or FAIL on the first line, then one short sentence that says why.`;
 
-/** `history` is the chat before the question, so the judge can grade a reply that depends on earlier turns. */
-export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = []): Request {
+/**
+ * `history` is the chat before the question, so the judge can grade a reply that depends on earlier turns.
+ * `toolCalls` are the tools the assistant asked to call, so a rule like "looks the order up before answering" can
+ * be graded.
+ */
+export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = [], toolCalls: ToolCall[] = []): Request {
   const earlier = history.length
     ? `<earlier_messages>\n${history.map((t) => `${t.role}: ${t.content}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";
+  const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => formatToolCall(c, 2000)).join("\n")}\n</tool_calls>` : "";
   return {
     system: JUDGE_SYSTEM,
-    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${prompt}\n</question>\n\n<answer>\n${answer}\n</answer>\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
+    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${prompt}\n</question>\n\n<answer>\n${answer}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
     temperature: 0,
     // room for thinking models to reason before the verdict
     maxTokens: 8000,

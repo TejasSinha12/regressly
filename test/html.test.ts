@@ -41,6 +41,12 @@ describe("html report", () => {
     expect(html).toContain("support &lt;bot&gt;");
   });
 
+  it("lists the tool calls of a case, escaped", () => {
+    const result = run([{ name: "lookup", pass: false, output: "Checking." }]);
+    result.suites[0].cases[0].toolCalls = [{ name: "get_order", input: { note: "<b>" } }];
+    expect(formatHtml(result)).toContain('<div class="muted">Tool calls</div><pre>get_order({&quot;note&quot;:&quot;&lt;b&gt;&quot;})</pre>');
+  });
+
   it("shows the totals, opens failing cases first with their reasons, and keeps passing ones folded", () => {
     const html = formatHtml(run([{ name: "hours", pass: true, output: "9 to 5" }, { name: "refund", pass: false, output: "No refunds." }]));
     expect(html).toContain("regressly: 1 of 2 cases failed");

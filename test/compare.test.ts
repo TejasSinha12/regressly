@@ -177,4 +177,10 @@ describe("run report", () => {
     expect(text).toContain("$0.0042 per run");
     expect(formatRun(r, { verbose: true })).toContain("✓ refund");
   });
+
+  it("shows the tool calls of a failing case", () => {
+    const r = result([suite("support", 50, { refund: true, hours: false })]);
+    r.suites[0].cases[1].toolCalls = [{ name: "get_hours", input: { day: "monday" } }];
+    expect(formatRun(r)).toContain('called: get_hours({"day":"monday"})');
+  });
 });

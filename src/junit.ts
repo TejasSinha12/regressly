@@ -1,3 +1,4 @@
+import { answerWithCalls } from "./checks.js";
 import type { Comparison } from "./compare.js";
 import type { CaseResult, RunResult } from "./run.js";
 
@@ -15,7 +16,8 @@ const seconds = (ms: number) => (ms / 1000).toFixed(3);
 
 function testcase(suite: string, file: string, c: CaseResult, known: boolean): string {
   const open = `    <testcase classname="${xml(suite)}" name="${xml(c.name)}" file="${xml(file)}" time="${seconds(c.ms)}">`;
-  const out = c.output ? `\n      <system-out>${xml(c.output)}</system-out>` : "";
+  const answer = answerWithCalls(c.output, c.toolCalls);
+  const out = answer ? `\n      <system-out>${xml(answer)}</system-out>` : "";
   if (c.error) return `${open}\n      <error message="${xml(c.error)}" type="model-error">${xml(c.error)}</error>${out}\n    </testcase>`;
   if (c.pass) return `${open}${out}${out ? "\n    " : ""}</testcase>`;
   const failed = c.checks.filter((r) => !r.pass);

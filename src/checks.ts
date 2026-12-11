@@ -273,6 +273,11 @@ export function formatToolCall(call: { name: string; input: unknown }, max = 80)
   return `${call.name}(${shorten(args ?? "", max)})`;
 }
 
+/** The answer text followed by one line per tool call, for reports: "[called get_order({"order_id":"123"})]". */
+export function answerWithCalls(output: string, calls: { name: string; input: unknown }[] = [], max = 2000): string {
+  return [output, ...calls.map((c) => `[called ${formatToolCall(c, max)}]`)].filter((part) => part.trim()).join("\n");
+}
+
 /** The tool checks, which look at the tool calls instead of the answer text. */
 export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-tool-call" }>, calls: { name: string; input: unknown }[], output: string): CheckResult {
   const name = describe(check);
