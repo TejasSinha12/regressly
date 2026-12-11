@@ -13,6 +13,22 @@ export interface Completion {
   refused?: boolean;
   /** The answer hit the token limit and was cut off. */
   truncated?: boolean;
+  /** The tools the model asked to call, in order, with the arguments it chose. */
+  toolCalls?: ToolCall[];
+}
+
+/** A tool (function) the app offers the model, from the test file's `tools:` list. */
+export interface Tool {
+  name: string;
+  description?: string;
+  /** JSON Schema of the tool's arguments (Claude's input_schema, OpenAI's parameters). */
+  schema: Record<string, unknown>;
+}
+
+/** One tool call in an answer: which tool, and the arguments as JSON (or the raw text when it was not valid JSON). */
+export interface ToolCall {
+  name: string;
+  input: unknown;
 }
 
 export interface Request {
@@ -23,6 +39,8 @@ export interface Request {
   temperature: number;
   maxTokens: number;
   effort?: Effort;
+  /** Tools the model may call. The calls are returned, not run: regressly tests the model's choice. */
+  tools?: Tool[];
 }
 
 export interface Provider {
@@ -79,9 +97,13 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           max_tokens: request.maxTokens,
           ...(request.system ? { system: request.system } : {}),
           ...(request.effort ? { output_config: { effort: request.effort } } : {}),
+          ...(request.tools?.length
+            ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
+            : {}),
           messages: [...(request.history ?? []), { role: "user", content: request.prompt }],
         });
         const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+        const toolCalls = response.content.flatMap((block) => (block.type === "tool_use" ? [{ name: block.name, input: block.input }] : []));
         const { input_tokens: inputTokens, output_tokens: outputTokens } = response.usage;
         return {
           text,
@@ -91,6 +113,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           ms: Math.round(performance.now() - start),
           refused: response.stop_reason === "refusal" || undefined,
           truncated: response.stop_reason === "max_tokens" || undefined,
+          ...(toolCalls.length ? { toolCalls } : {}),
         };
       } catch (error) {
         if (error instanceof Anthropic.AuthenticationError) throw new ProviderError("Claude rejected the API key. Set ANTHROPIC_API_KEY to a valid key.");
@@ -121,7 +144,10 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         ...(request.history ?? []),
         { role: "user", content: request.prompt },
       ];
-      const body = JSON.stringify({ model, messages, temperature: request.temperature, max_tokens: request.maxTokens });
+      const tools = request.tools?.length
+        ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
+        : {};
+      const body = JSON.stringify({ model, messages, temperature: request.temperature, max_tokens: request.maxTokens, ...tools });
       for (let attempt = 0; ; attempt++) {
         let response: Response;
         try {
@@ -148,20 +174,32 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
         }
         const data = (await response.json()) as {
-          choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+          choices?: { message?: { content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         const choice = data.choices?.[0];
+        const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) => (call.function?.name ? [{ name: call.function.name, input: parseArguments(call.function.arguments) }] : []));
         return {
           text: choice?.message?.content ?? "",
           inputTokens: data.usage?.prompt_tokens,
           outputTokens: data.usage?.completion_tokens,
           ms: Math.round(performance.now() - start),
           truncated: choice?.finish_reason === "length" || undefined,
+          ...(toolCalls.length ? { toolCalls } : {}),
         };
       }
     },
   };
+}
+
+/** OpenAI sends tool arguments as a JSON string. Keep the raw text if a model wrote broken JSON, so checks can say so. */
+function parseArguments(text: string | undefined): unknown {
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 function sleep(ms: number) {

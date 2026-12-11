@@ -20,6 +20,11 @@ describe("cache keys", () => {
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, maxTokens: 50 })).not.toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", request, 1)).not.toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, history: [] })).toBe(base);
+    // tools, like history, only change the key when there are some
+    const tool = { name: "get_order", schema: { type: "object" } };
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [] })).toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [tool] })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [{ ...tool, description: "Find an order" }] })).not.toBe(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [tool] }));
     const history = [
       { role: "user" as const, content: "a" },
       { role: "assistant" as const, content: "b" },

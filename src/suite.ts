@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt } from "./code.js";
+import type { Tool } from "./providers.js";
 
 /**
  * One test file. A suite is a prompt plus the cases it must keep passing, e.g.
@@ -37,6 +38,8 @@ export interface Suite {
   effort?: Effort;
   /** Earlier turns of a chat, sent before the prompt. A case's own history replaces it. */
   history: Turn[];
+  /** Tools (functions) the model may call. Calls are recorded and checked, never run. */
+  tools: Tool[];
   /** Checks applied to every case, on top of the case's own. */
   expect: Check[];
   cases: Case[];
@@ -110,6 +113,40 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
     throw new SuiteError(`${where}: history must end with an assistant message, since the prompt is the user's next message`);
   }
   return turns;
+}
+
+const TOOL_SHAPE = `each tool needs a name, and may have a description and input_schema (or parameters), e.g.
+  tools:
+    - name: get_order
+      description: Look up an order by its number
+      input_schema: { type: object, properties: { order_id: { type: string } }, required: [order_id] }`;
+
+/**
+ * The tools a test offers the model, as the app defines them. Claude's shape (input_schema), OpenAI's shape
+ * (parameters) and OpenAI's full `{ type: function, function: {...} }` entries all work, so a definition can be
+ * pasted from the app as it is.
+ */
+function toolsOf(value: unknown, where: string): Tool[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: "tools" must be a list; ${TOOL_SHAPE}`);
+  const names = new Set<string>();
+  return value.map((entry, i): Tool => {
+    let t = entry as Record<string, unknown>;
+    if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
+    const at = `${where}: tool ${i + 1}`;
+    if (!t || typeof t !== "object" || Array.isArray(t) || typeof t.name !== "string") throw new SuiteError(`${at}: ${TOOL_SHAPE}`);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new SuiteError(`${at}: tool name "${t.name}" may only use letters, digits, _ and -, up to 64 characters`);
+    if (names.has(t.name)) throw new SuiteError(`${where}: two tools are called "${t.name}"`);
+    names.add(t.name);
+    const extra = Object.keys(t).filter((k) => !["name", "description", "input_schema", "parameters", "strict"].includes(k));
+    if (extra.length) throw new SuiteError(`${at} ("${t.name}"): unknown field ${extra.map((k) => `"${k}"`).join(", ")}; ${TOOL_SHAPE}`);
+    if (t.description !== undefined && typeof t.description !== "string") throw new SuiteError(`${at} ("${t.name}"): "description" must be text`);
+    const schema = t.input_schema ?? t.parameters ?? { type: "object", properties: {} };
+    if (!schema || typeof schema !== "object" || Array.isArray(schema) || (schema as Record<string, unknown>).type !== "object") {
+      throw new SuiteError(`${at} ("${t.name}"): its input_schema must be a JSON Schema with type: object`);
+    }
+    return { name: t.name, ...(typeof t.description === "string" ? { description: t.description } : {}), schema: schema as Record<string, unknown> };
+  });
 }
 
 /** A var value `{ file: path }` reads the value from a file, e.g. a long article to summarize. */
@@ -228,6 +265,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   // vars every case gets, e.g. the company name; a case's own vars win
   const sharedVars = varsOf(s.vars, file, file, read);
   const history = historyOf(s.history, file) ?? [];
+  const tools = toolsOf(s.tools, file);
   const names = new Set<string>();
   const cases = s.cases.map((c, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
@@ -266,6 +304,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     maxTokens,
     effort: s.effort as Effort | undefined,
     history,
+    tools,
     expect: shared,
     cases,
   };

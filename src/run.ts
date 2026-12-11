@@ -2,7 +2,7 @@ import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, type Check, type CheckResult } from "./checks.js";
 import { judgeRequest, judgeResult } from "./judge.js";
-import { providerFor, ProviderError, type Completion, type Provider, type Request } from "./providers.js";
+import { providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
 import { render, type Suite } from "./suite.js";
 
 export interface CaseResult {
@@ -10,6 +10,8 @@ export interface CaseResult {
   pass: boolean;
   checks: CheckResult[];
   output: string;
+  /** The tools the model asked to call, with their arguments. */
+  toolCalls?: ToolCall[];
   ms: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -176,6 +178,7 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     temperature: suite.temperature,
     maxTokens: suite.maxTokens,
     effort: suite.effort,
+    ...(suite.tools?.length ? { tools: suite.tools } : {}),
   };
   const checks = [...suite.expect, ...c.expect];
   try {
@@ -191,6 +194,7 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
       pass: results.every((r) => r.pass),
       checks: results,
       output: answer.text,
+      ...(answer.toolCalls?.length ? { toolCalls: answer.toolCalls } : {}),
       ms: answer.ms,
       inputTokens: answer.inputTokens,
       outputTokens: answer.outputTokens,

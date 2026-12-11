@@ -152,3 +152,42 @@ describe("filterSuites", () => {
     expect(filterSuites(suites, "nothing")).toEqual([]);
   });
 });
+
+describe("tools", () => {
+  const withTools = (tools: string) => `
+model: echo
+prompt: "Where is order {{id}}?"
+tools:
+${tools}
+cases:
+  - vars: { id: "1" }
+    expect: [{ contains: x }]
+`;
+
+  it("reads Claude's shape, OpenAI's shape and OpenAI's full function entries", () => {
+    const s = parseSuite(
+      withTools(`  - name: get_order
+    description: Look up an order
+    input_schema: { type: object, properties: { order_id: { type: string } }, required: [order_id] }
+  - name: cancel_order
+    parameters: { type: object, properties: { order_id: { type: string } } }
+  - type: function
+    function: { name: escalate, description: Hand over to a person }`),
+      "t.yaml",
+    );
+    expect(s.tools.map((t) => t.name)).toEqual(["get_order", "cancel_order", "escalate"]);
+    expect(s.tools[0]).toEqual({ name: "get_order", description: "Look up an order", schema: { type: "object", properties: { order_id: { type: "string" } }, required: ["order_id"] } });
+    expect(s.tools[1].schema.properties).toEqual({ order_id: { type: "string" } });
+    // a tool with no arguments gets an empty object schema, which both APIs need
+    expect(s.tools[2].schema).toEqual({ type: "object", properties: {} });
+    expect(parseSuite(good, "t.yaml").tools).toEqual([]);
+  });
+
+  it("explains broken tool lists", () => {
+    expect(() => parseSuite(withTools("  - description: no name"), "t.yaml")).toThrow(/tool 1: each tool needs a name/);
+    expect(() => parseSuite(withTools("  - name: get order"), "t.yaml")).toThrow(/letters, digits/);
+    expect(() => parseSuite(withTools("  - name: a\n  - name: a"), "t.yaml")).toThrow(/two tools are called "a"/);
+    expect(() => parseSuite(withTools("  - { name: a, input_schema: { type: string } }"), "t.yaml")).toThrow(/type: object/);
+    expect(() => parseSuite(withTools("  - { name: a, args: {} }"), "t.yaml")).toThrow(/unknown field "args"/);
+  });
+});

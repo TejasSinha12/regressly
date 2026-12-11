@@ -64,6 +64,29 @@ describe("anthropic provider", () => {
     expect((await anthropicProvider("claude-opus-5-5", client).complete(request)).truncated).toBe(true);
   });
 
+  it("offers tools and returns the calls the model made, with their arguments", async () => {
+    const tools = [{ name: "get_order", description: "Look up an order", schema: { type: "object", properties: { order_id: { type: "string" } } } }];
+    reply = {
+      status: 200,
+      body: {
+        ...message("Let me look that up."),
+        content: [
+          { type: "text", text: "Let me look that up." },
+          { type: "tool_use", id: "toolu_1", name: "get_order", input: { order_id: "123" } },
+        ],
+        stop_reason: "tool_use",
+      },
+    };
+    const out = await anthropicProvider("claude-opus-5-5", client).complete({ ...request, tools });
+    expect(lastBody.tools).toEqual([{ name: "get_order", description: "Look up an order", input_schema: tools[0].schema }]);
+    expect(out.text).toBe("Let me look that up.");
+    expect(out.toolCalls).toEqual([{ name: "get_order", input: { order_id: "123" } }]);
+    reply = { status: 200, body: message("Hi") };
+    const plain = await anthropicProvider("claude-opus-5-5", client).complete(request);
+    expect(lastBody).not.toHaveProperty("tools");
+    expect(plain).not.toHaveProperty("toolCalls");
+  });
+
   it("explains API errors in plain words", async () => {
     reply = { status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } };
     await expect(anthropicProvider("claude-opus-5-5", client).complete(request)).rejects.toThrow(/ANTHROPIC_API_KEY/);
@@ -101,6 +124,35 @@ describe("openai-compatible provider", () => {
     ];
     await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, history });
     expect(body.messages).toEqual([{ role: "system", content: "Be brief." }, ...history, { role: "user", content: "Hi" }]);
+  });
+
+  it("offers tools as functions and reads tool_calls, keeping broken arguments as text", async () => {
+    let body: Record<string, unknown> = {};
+    const fake = (async (_: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                { id: "c1", type: "function", function: { name: "get_order", arguments: '{"order_id":"123"}' } },
+                { id: "c2", type: "function", function: { name: "refund", arguments: "{order: 1" } },
+              ],
+            },
+            finish_reason: "tool_calls",
+          },
+        ],
+      });
+    }) as unknown as typeof fetch;
+    const schema = { type: "object", properties: {} };
+    const out = await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, tools: [{ name: "get_order", schema }] });
+    expect(body.tools).toEqual([{ type: "function", function: { name: "get_order", parameters: schema } }]);
+    expect(out.text).toBe("");
+    expect(out.toolCalls).toEqual([
+      { name: "get_order", input: { order_id: "123" } },
+      { name: "refund", input: "{order: 1" },
+    ]);
   });
 
   it("does not retry a bad key", async () => {
