@@ -191,6 +191,24 @@ cases:
     expect(() => parseSuite(withTools("  - { name: a, args: {} }"), "t.yaml")).toThrow(/unknown field "args"/);
   });
 
+  it("reads the app's own tool definitions from a JSON or YAML file", () => {
+    const files: Record<string, string> = {
+      [join("app", "tools.json")]: JSON.stringify([{ type: "function", function: { name: "get_order", parameters: { type: "object", properties: {} } } }]),
+      [join("app", "request.json")]: JSON.stringify({ model: "x", tools: [{ name: "escalate", input_schema: { type: "object" } }] }),
+      [join("app", "bad.json")]: JSON.stringify({ name: "x" }),
+    };
+    const read = (p: string) => {
+      if (!(p in files)) throw new Error("missing");
+      return files[p];
+    };
+    const at = (ref: string) => parseSuite(withTools("").replace("tools:\n", `tools: { file: ${ref} }\n`), join("tests", "t.yaml"), { read });
+    expect(at("../app/tools.json").tools.map((t) => t.name)).toEqual(["get_order"]);
+    expect(at("../app/request.json").tools.map((t) => t.name)).toEqual(["escalate"]);
+    expect(() => at("../app/bad.json")).toThrow(/must hold a list of tools/);
+    expect(() => at("../app/nope.json")).toThrow(/could not be read/);
+    expect(() => at("../../outside.json")).toThrow(/outside the project/);
+  });
+
   it("refuses tool checks that name a tool the file doesn't offer", () => {
     const file = (check: string, tools = "tools: [{ name: get_order }]") => `
 model: echo

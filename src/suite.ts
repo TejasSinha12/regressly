@@ -126,8 +126,27 @@ const TOOL_SHAPE = `each tool needs a name, and may have a description and input
  * (parameters) and OpenAI's full `{ type: function, function: {...} }` entries all work, so a definition can be
  * pasted from the app as it is.
  */
-function toolsOf(value: unknown, where: string): Tool[] {
+function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
   if (value === undefined || value === null) return [];
+  // the app's own tool definitions, from a JSON or YAML file: a list, or a request body with a "tools" list
+  if (isFileRef(value)) {
+    const path = resolveFileRef(value.file, where);
+    let text: string;
+    try {
+      text = read(path);
+    } catch {
+      throw new SuiteError(`${where}: "tools" points to ${value.file}, which could not be read (looked for ${path})`);
+    }
+    let data: unknown;
+    try {
+      data = parse(text);
+    } catch (error) {
+      throw new SuiteError(`${where}: ${value.file} is not valid JSON or YAML: ${(error as Error).message.split("\n")[0]}`);
+    }
+    const list = data && typeof data === "object" && !Array.isArray(data) && "tools" in data ? (data as { tools: unknown }).tools : data;
+    if (!Array.isArray(list)) throw new SuiteError(`${where}: ${value.file} must hold a list of tools, or a map with a "tools" list`);
+    return toolsOf(list, `${where} (tools from ${value.file})`, read);
+  }
   if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: "tools" must be a list; ${TOOL_SHAPE}`);
   const names = new Set<string>();
   return value.map((entry, i): Tool => {
@@ -265,7 +284,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   // vars every case gets, e.g. the company name; a case's own vars win
   const sharedVars = varsOf(s.vars, file, file, read);
   const history = historyOf(s.history, file) ?? [];
-  const tools = toolsOf(s.tools, file);
+  const tools = toolsOf(s.tools, file, read);
   const names = new Set<string>();
   const cases = s.cases.map((c, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
