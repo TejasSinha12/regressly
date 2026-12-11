@@ -48,6 +48,12 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   Use it for what depends on earlier turns: remembering an order number, not asking again, staying in a role.
 - Long inputs (an article, a transcript, a document) go in files next to the test, e.g.
   `vars: { article: { file: fixtures/article.txt } }`.
+- **Apps that give the model tools (function calling, agents):** add the same tools to the test file under
+  `tools:`. If the app keeps them in a JSON or YAML file, point at it: `tools: { file: ../app/tools.json }` (a list,
+  or a request body with a `tools` list). Otherwise copy the definitions: Claude's shape (`name`, `description`,
+  `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
+  regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
+  checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
 
 ```yaml
 model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, ollama:)
@@ -64,7 +70,7 @@ cases:
 
 Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
-`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, and `judge`.
+`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`).
@@ -89,6 +95,14 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
 - `similar-to: <a known good answer>` (or `{ text: ..., threshold: 0.6 }`) catches an answer drifting away from one
   that was right. It compares words, not meaning, so take the reference from a real good answer and keep the
   threshold modest; use `judge` when the meaning matters and the wording can vary.
+
+For files with `tools:`:
+- `tool-call: get_order` when the input should make the model use that tool, and
+  `tool-call: { name: get_order, args: { order_id: "123" } }` when the arguments matter (the call must have these
+  arguments with these values; other arguments may be there too). Quote ids and numbers the app sends as text.
+- `no-tool-call: [refund_order]` for tools the model must not use on this input (a refund without a person's OK, a
+  delete), and `no-tool-call: true` when it should just answer (small talk, a question the prompt already answers).
+- A tool check can only name a tool in the file's `tools:`; a typo is an error before any model call.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the

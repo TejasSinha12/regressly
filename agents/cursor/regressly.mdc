@@ -11,7 +11,9 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    becomes a var named after it, `date_today`, which gets a fixed value), `system: { file: ../prompts/x.md }`
    for a prompt file, or, only when code assembles the prompt (joins, `if`, `%`), an exact copy with `{{placeholders}}`. Long inputs as
    `vars: { doc: { file: fixtures/doc.txt } }`; values all cases share in a file-level `vars:`; for chat apps, earlier
-   messages as a case's `history:` (`- user:` / `- assistant:`, ending with the assistant). Use the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
+   messages as a case's `history:` (`- user:` / `- assistant:`, ending with the assistant); for apps that give the
+   model tools, the same tools under `tools:` (or `tools: { file: ../app/tools.json }`), checked with
+   `tool-call: { name, args }` (args optional) and `no-tool-call: [tool]` / `no-tool-call: true`. Use the real model (`anthropic:...`, `openai:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
    checks for what the code relies on (`json-schema` with the shape the code parses, `max-words`, `icontains`,
    `not-contains` / `not-icontains: [...]` for banned phrases, `max-chars` for character limits, `json-field: { path, equals }` for
    one field a case must produce (quote paths with brackets), `max-ms` / `max-cost` for speed and cost budgets per answer, `contains-all: [...]` for required sections, `contains-any`, `one-of: [label, ...]` when the answer is a single label (classifiers),

@@ -11,7 +11,10 @@ prompts a prompt uses by name are filled in. Only prompts that code assembles (j
 exactly as the app sends them. Long inputs live in files
 too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
-holds the earlier messages; the prompt is the user's next one.
+holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
+calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a
+file; Claude's `input_schema` and OpenAI's `parameters` shapes both work). regressly never runs the tools; it checks
+which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
   the same tests as they are on `main`). Without git, compare with a saved run instead:
@@ -33,7 +36,10 @@ holds the earlier messages; the prompt is the user's next one.
   `json-schema:` with the shape the code reads, and `json-field: { path: ticket.category, equals: billing }` for
   what one case should produce in one field (quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
   `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
-  language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning). For tone or "doesn't invent facts", add
+  language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning).
+  With `tools:`, use `tool-call: { name: get_order, args: { order_id: "123" } }` when an input must make the model
+  call a tool (args are optional; listed ones must match), `no-tool-call: [refund_order]` for tools it must not use on
+  that input, and `no-tool-call: true` when it should just answer. For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
   cases are cached and cost nothing to rerun.
