@@ -194,7 +194,13 @@ async function test(args: string[]) {
     const shown = filter ? filterSuites(suites, filter) : suites;
     const model = (s: Suite) => values.model ?? s.model ?? config.model ?? "(no model set)";
     if (values.json) {
-      const list = shown.map((s) => ({ file: s.file, name: s.name, model: model(s), cases: s.cases.map((c) => ({ name: c.name, checks: s.expect.length + c.expect.length })) }));
+      const list = shown.map((s) => ({
+        file: s.file,
+        name: s.name,
+        model: model(s),
+        ...(s.tools.length ? { tools: s.tools.map((t) => t.name) } : {}),
+        cases: s.cases.map((c) => ({ name: c.name, checks: s.expect.length + c.expect.length })),
+      }));
       return console.log(JSON.stringify(list, null, 2));
     }
     return console.log(formatList(shown, model, filter));
@@ -280,11 +286,13 @@ async function test(args: string[]) {
   if (comparison ? comparison.regressed : result.passed < result.total) process.exitCode = 1;
 }
 
-/** What `test --list` prints: each file with its model, then its cases and how many checks each has. */
+/** What `test --list` prints: each file with its model and tools, then its cases and how many checks each has. */
 function formatList(suites: Suite[], model: (s: Suite) => string, filter?: string): string {
   const lines: string[] = [];
   for (const s of suites) {
     lines.push(`${bold(s.file)}  ${s.name}  ${dim(model(s))}`);
+    // so a tools file that loaded the wrong list shows up before any model call
+    if (s.tools.length) lines.push(dim(`  tools: ${s.tools.map((t) => t.name).join(", ")}`));
     const width = Math.max(...s.cases.map((c) => c.name.length), 4) + 2;
     for (const c of s.cases) {
       const n = s.expect.length + c.expect.length;

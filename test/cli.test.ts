@@ -70,6 +70,21 @@ describe("cli (built)", () => {
     expect(bad.stderr).toContain('has no var called "b"');
   });
 
+  it("lists the tools a file offers, and fails a tool-call check when the model calls no tool", async () => {
+    await mkdir(join(dir, "tooled"), { recursive: true });
+    await writeFile(join(dir, "tools.json"), JSON.stringify([{ type: "function", function: { name: "get_order", parameters: { type: "object", properties: { order_id: { type: "string" } } } } }]));
+    await writeFile(
+      join(dir, "tooled/orders.yaml"),
+      "model: echo\nprompt: '{{q}}'\ntools: { file: ../tools.json }\ncases:\n  - name: lookup\n    vars: { q: Where is order 123? }\n    expect: [{ tool-call: { name: get_order, args: { order_id: '123' } } }]\n",
+    );
+    const list = await cli("test", "tooled", "--list");
+    expect(list.stdout).toContain("tooled/orders.yaml  orders  echo\n  tools: get_order\n  lookup  1 check");
+    expect(JSON.parse((await cli("test", "tooled", "--list", "--json")).stdout)[0].tools).toEqual(["get_order"]);
+    const ran = await cli("test", "tooled");
+    expect(ran.code).toBe(1);
+    expect(ran.stdout).toContain('the model called no tool (it answered "Where is order 123?")');
+  });
+
   it("--filter runs only matching cases and compares them with the same cases of the baseline", async () => {
     const run = await cli("test", "--filter", "OPENING", "--compare", ".regressly/base.json", "--markdown", "out/filtered.md");
     expect(run.stderr).toContain("Running 1 case from 1 file");
