@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
+import { extractData } from "./literal.js";
 
 /**
  * `regressly scan`: find the prompts in an app's code, so the agent writing tests knows what exists and can point
@@ -20,8 +21,44 @@ export interface FoundPrompt {
   returns?: number;
   /** The first words of the prompt, on one line. */
   preview: string;
-  /** Set when the name looks like a prompt but its text is built with code, so a test must copy it. */
+  /** Set when the name looks like a prompt (or a tool list) but is built with code, so a test must copy it. */
   unreadable?: string;
+  /** Set when this is a list of tools the app gives the model, not a prompt: the tool names. */
+  tools?: string[];
+}
+
+const TOOLS_NAME = /tools?$|functions$/i;
+
+/** The tool names in a value, when it is a tool, a list of tools, or a request body with a "tools" list. */
+function toolNames(value: unknown): string[] | undefined {
+  const list = Array.isArray(value) ? value : value && typeof value === "object" && Array.isArray((value as { tools?: unknown }).tools) ? (value as { tools: unknown[] }).tools : [value];
+  const names = list.map((entry) => {
+    let t = entry as Record<string, unknown> | null;
+    if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
+    const schema = t && typeof t === "object" && !Array.isArray(t) && ("input_schema" in t || "parameters" in t);
+    return schema && typeof t!.name === "string" ? (t!.name as string) : undefined;
+  });
+  return names.length && names.every((n) => n) ? (names as string[]) : undefined;
+}
+
+/** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
+function scanTools(source: string, path: string, names: string[]): FoundPrompt[] {
+  const found: FoundPrompt[] = [];
+  for (const name of names) {
+    try {
+      const { value, line } = extractData(source, name, path);
+      const tools = toolNames(value);
+      if (tools) found.push({ file: path, line, name, vars: [], preview: "", tools });
+    } catch (error) {
+      if (!(error instanceof CodeError)) throw error;
+      if (TOOLS_NAME.test(name) && /built with code at line (\d+)/.test(error.message)) {
+        const line = source.slice(0, source.search(new RegExp(`^(?:export\\s+)?(?:(?:const|let|var)\\s+)?${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
+        const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
+        found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
+      }
+    }
+  }
+  return found;
 }
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
@@ -79,6 +116,8 @@ export function scanSource(source: string, path: string): FoundPrompt[] {
       }
     }
   }
+  const prompts = new Set(found.map((p) => p.name));
+  found.push(...scanTools(source, path, candidates(source, path).filter((n) => !prompts.has(n))));
   return found.sort((a, b) => a.line - b.line);
 }
 
@@ -112,10 +151,12 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
 
 /** The report: each prompt with the line to put in a test file in ./regressly. */
 export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string {
-  if (!found.length) return "No prompts found in Python or JS/TS code. If the app keeps prompts in .md or .txt files, point a test at one with prompt: { file: path }.";
+  const up = testsDir.split("/").filter(Boolean).map(() => "..").join("/");
+  const toolLists = found.filter((p) => p.tools);
+  found = found.filter((p) => !p.tools);
+  if (!found.length && !toolLists.length) return "No prompts found in Python or JS/TS code. If the app keeps prompts in .md or .txt files, point a test at one with prompt: { file: path }.";
   const readable = found.filter((p) => !p.unreadable);
   const unreadable = found.filter((p) => p.unreadable);
-  const up = testsDir.split("/").filter(Boolean).map(() => "..").join("/");
   const lines: string[] = [];
   if (readable.length) {
     lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
@@ -133,6 +174,21 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`${unreadable.length} more ${one ? "looks like a prompt but is" : "look like prompts but are"} built with code, so a test needs a copy:`, "");
     for (const p of unreadable) lines.push(`  ${p.file}:${p.line}  ${p.name}: ${p.unreadable}`);
     lines.push("");
+  }
+  if (!found.length) lines.push("No prompts found in Python or JS/TS code.", "");
+  const readableTools = toolLists.filter((t) => !t.unreadable);
+  if (readableTools.length) {
+    lines.push(`Found ${readableTools.length} tool list${readableTools.length === 1 ? "" : "s"} the app gives the model:`, "");
+    for (const t of readableTools) {
+      lines.push(`  ${t.file}:${t.line}  ${t.name}  (${t.tools!.length} tool${t.tools!.length === 1 ? "" : "s"}: ${t.tools!.join(", ")})`);
+      lines.push(`    tools: { file: ${up}/${t.file}, name: ${t.name} }`, "");
+    }
+  }
+  const builtTools = toolLists.filter((t) => t.unreadable);
+  if (builtTools.length) {
+    const one = builtTools.length === 1;
+    lines.push(`${builtTools.length} ${one ? "tool list is" : "tool lists are"} built with code (e.g. tool() or zod), so a test needs a copy in its tools: list:`, "");
+    for (const t of builtTools) lines.push(`  ${t.file}:${t.line}  ${t.name}: ${t.unreadable}`);
   }
   return lines.join("\n").trimEnd();
 }

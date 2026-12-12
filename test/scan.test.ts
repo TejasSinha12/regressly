@@ -73,3 +73,35 @@ export function systemPrompt(tools: boolean) {
     expect(formatScan([])).toMatch(/^No prompts found/);
   });
 });
+
+describe("scan: tool lists", () => {
+  const source = `
+SYSTEM_PROMPT = "You are a support agent for Acme. Answer the user's question about their order in two sentences."
+
+TOOLS = [
+    {"name": "get_order", "description": "Look up an order", "input_schema": {"type": "object", "properties": {}}},
+    {"type": "function", "function": {"name": "refund", "parameters": {"type": "object", "properties": {}}}},
+]
+PRODUCTS = [{"name": "cake", "price": 3}]
+agent_tools = [make_tool("x")]
+`;
+
+  it("finds tool lists written out in code, skips other data, and names tool lists built with code", () => {
+    const found = scanSource(source, "app/agent.py");
+    expect(found.map((f) => f.name)).toEqual(["SYSTEM_PROMPT", "TOOLS", "agent_tools"]);
+    expect(found[1]).toMatchObject({ line: 4, tools: ["get_order", "refund"] });
+    expect(found[2]).toMatchObject({ line: 9, tools: [], unreadable: 'built with code ("make_tool" is a name, not a value)' });
+    const text = formatScan(found);
+    expect(text).toContain("Found 1 tool list the app gives the model:");
+    expect(text).toContain("app/agent.py:4  TOOLS  (2 tools: get_order, refund)");
+    expect(text).toContain("tools: { file: ../app/agent.py, name: TOOLS }");
+    expect(text).toContain("1 tool list is built with code (e.g. tool() or zod)");
+    // the prompt section only counts prompts
+    expect(text).toContain("Found 1 prompt regressly can read");
+  });
+
+  it("reports tool lists even when a file has no prompts", () => {
+    const text = formatScan(scanSource('export const tools = [{ name: "search", parameters: { type: "object" } }];', "lib/tools.ts"));
+    expect(text).toMatch(/^No prompts found in Python or JS\/TS code\.\n\nFound 1 tool list/);
+  });
+});
