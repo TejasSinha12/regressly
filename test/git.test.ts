@@ -49,6 +49,23 @@ describe("reading test files at a git commit", () => {
     expect(suite.prompt).toBe("old prompt {{q}}");
   });
 
+  it("reads tools kept in code at the same commit, so a renamed tool shows up in the comparison", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-tools-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    const tools = (name: string) => `TOOLS = [{"name": "${name}", "input_schema": {"type": "object", "properties": {}}}]\n`;
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, "app"));
+    await mkdir(join(repo, "regressly"));
+    await writeFile(join(repo, "app/agent.py"), tools("get_order"));
+    await writeFile(join(repo, "regressly/bot.yaml"), "model: echo\nprompt: \"{{q}}\"\ntools: { file: ../app/agent.py, name: TOOLS }\ncases:\n  - vars: { q: x }\n    expect: [{ contains: x }]\n");
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    await writeFile(join(repo, "app/agent.py"), tools("lookup_order"));
+
+    const [suite] = await suitesAtRef("main", ["regressly"], repo);
+    expect(suite.tools.map((t) => t.name)).toEqual(["get_order"]);
+  });
+
   it("is not a commit outside a git repo", async () => {
     expect(await resolveRef("main", await mkdtemp(join(tmpdir(), "regressly-nogit-")))).toBeUndefined();
   });
