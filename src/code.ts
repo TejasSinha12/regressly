@@ -74,7 +74,7 @@ function fillWithVar(code: string, shown: string, vars: string[], filled: Record
   return `{{${name}}}`;
 }
 
-function unescape(body: string, raw: boolean): string {
+export function unescape(body: string, raw: boolean): string {
   if (raw) return body;
   return body.replace(/\\(\r?\n|.)/g, (_, c: string) => {
     switch (c) {

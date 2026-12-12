@@ -209,6 +209,23 @@ cases:
     expect(() => at("../../outside.json")).toThrow(/outside the project/);
   });
 
+  it("reads tools kept in the app's code with { file, name }, one constant or several", () => {
+    const files: Record<string, string> = {
+      [join("app", "tools.py")]: 'TOOLS = [{"name": "get_order", "input_schema": {"type": "object", "properties": {}}}]\nESCALATE = {"type": "function", "function": {"name": "escalate"}}\nREQUEST = {"model": "m", "tools": [{"name": "cancel"}]}\nBUILT = [tool("x")]\nN = 3\n',
+      [join("app", "tools.json")]: "[]",
+    };
+    const read = (p: string) => {
+      if (!(p in files)) throw new Error("missing");
+      return files[p];
+    };
+    const at = (ref: string) => parseSuite(withTools("").replace("tools:\n", `tools: ${ref}\n`), join("tests", "t.yaml"), { read });
+    expect(at("{ file: ../app/tools.py, name: TOOLS }").tools.map((t) => t.name)).toEqual(["get_order"]);
+    expect(at("{ file: ../app/tools.py, name: [TOOLS, ESCALATE, REQUEST] }").tools.map((t) => t.name)).toEqual(["get_order", "escalate", "cancel"]);
+    expect(() => at("{ file: ../app/tools.py, name: BUILT }")).toThrow(/"tools": BUILT in ..\/app\/tools.py is built with code at line 4/);
+    expect(() => at("{ file: ../app/tools.py, name: N }")).toThrow(/N in ..\/app\/tools.py holds 3, not a tool/);
+    expect(() => at("{ file: ../app/tools.json, name: TOOLS }")).toThrow(/is not code. Leave name out/);
+  });
+
   it("refuses tool checks that name a tool the file doesn't offer", () => {
     const file = (check: string, tools = "tools: [{ name: get_order }]") => `
 model: echo

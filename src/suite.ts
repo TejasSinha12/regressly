@@ -3,7 +3,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
-import { CodeError, extractPrompt } from "./code.js";
+import { CodeError, extractPrompt, languageOf } from "./code.js";
+import { extractData } from "./literal.js";
 import type { Tool } from "./providers.js";
 
 /**
@@ -129,7 +130,7 @@ const TOOL_SHAPE = `each tool needs a name, and may have a description and input
 function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
   if (value === undefined || value === null) return [];
   // the app's own tool definitions, from a JSON or YAML file: a list, or a request body with a "tools" list
-  if (isFileRef(value)) {
+  if (isToolsRef(value)) {
     const path = resolveFileRef(value.file, where);
     let text: string;
     try {
@@ -137,6 +138,7 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
     } catch {
       throw new SuiteError(`${where}: "tools" points to ${value.file}, which could not be read (looked for ${path})`);
     }
+    if (value.name !== undefined) return toolsOf(toolsFromCode(text, value.file, value.name, where), `${where} (tools from ${value.file})`, read);
     let data: unknown;
     try {
       data = parse(text);
@@ -165,6 +167,36 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
       throw new SuiteError(`${at} ("${t.name}"): its input_schema must be a JSON Schema with type: object`);
     }
     return { name: t.name, ...(typeof t.description === "string" ? { description: t.description } : {}), schema: schema as Record<string, unknown> };
+  });
+}
+
+/** `tools: { file: tools.json }`, or `{ file: app/tools.py, name: TOOLS }` (or a list of names) for tools kept in code. */
+function isToolsRef(value: unknown): value is { file: string; name?: string | string[] } {
+  if (isFileRef(value)) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const names = Array.isArray(v.name) ? v.name : [v.name];
+  return Object.keys(v).length === 2 && typeof v.file === "string" && names.length > 0 && names.every((n) => typeof n === "string" && n);
+}
+
+/**
+ * The tools a constant (or several) in the app's Python or JS/TS code holds: a list of tools, one tool, or a request
+ * body with a "tools" list. Several names are joined, for apps that keep each tool in its own constant.
+ */
+function toolsFromCode(source: string, ref: string, name: string | string[], where: string): unknown[] {
+  if (!languageOf(ref)) throw new SuiteError(`${where}: "tools" has a name, which reads a constant from Python or JS/TS code, but ${ref} is not code. Leave name out for a JSON or YAML file`);
+  return (Array.isArray(name) ? name : [name]).flatMap((n) => {
+    let data: unknown;
+    try {
+      data = extractData(source, n, ref).value;
+    } catch (error) {
+      if (error instanceof CodeError) throw new SuiteError(`${where}: "tools": ${error.message}`);
+      throw error;
+    }
+    if (data && typeof data === "object" && !Array.isArray(data) && Array.isArray((data as { tools?: unknown }).tools)) return (data as { tools: unknown[] }).tools;
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === "object") return [data];
+    throw new SuiteError(`${where}: "tools": ${n} in ${ref} holds ${JSON.stringify(data)}, not a tool or a list of tools`);
   });
 }
 
