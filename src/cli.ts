@@ -46,8 +46,8 @@ Usage
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
       --max-cost-increase, --max-slower, --markdown, --junit, --html, --json   as for test
-  regressly scan [folders]              List the prompts in the app's Python and JS/TS code (default: .),
-                                        each with the line that points a test at it
+  regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code
+                                        (default: .), each with the line that points a test at it
       --json                     print JSON, for scripts and agents
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)

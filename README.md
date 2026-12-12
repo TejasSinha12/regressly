@@ -112,7 +112,7 @@ cases:
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
-| `tool-call: name` / `tool-call: { name, args }` | came with a call to that tool (with these arguments); needs `tools:`, see [Tool calls](#tool-calls) |
+| `tool-call: name` / `tool-call: { name, args }` | came with a call to that tool (with these arguments, exact or loose); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
@@ -294,12 +294,83 @@ cases:
 - `no-tool-call: [names]` fails if the model called any of them; `no-tool-call: true` fails on any tool call.
 - `tools:` takes Claude's shape (`name`, `description`, `input_schema`), OpenAI's (`parameters`), or OpenAI's
   `{ type: function, function: {...} }` entries, so definitions can be pasted from the app. `{ file: tools.json }`
-  reads a list, or a request body with a `tools` list, from JSON or YAML.
+  reads a list, or a request body with a `tools` list, from JSON or YAML. For tools kept in code, see below.
 - A tool check can only name a tool in the file's `tools:`, so a typo fails before any model call, and
   `regressly test --list` shows the tools each file loaded.
 - Tool calls are sent to Claude and to OpenAI-compatible APIs (OpenAI, Ollama, vLLM...). They appear in the HTML
   and JUnit reports, and `judge` checks see them, so a rule like "looks the order up before answering" works.
   Changing a tool's name, description or schema counts as a new question, so cached answers aren't reused for it.
+
+**Arguments that may vary.** A search query the model writes itself is never word for word the same. Match such
+arguments loosely, and keep exact values for ids and amounts the app acts on:
+
+```yaml
+cases:
+  - name: refund question searches for refunds
+    vars: { question: How do I get my money back? }
+    expect:
+      - tool-call: { name: search_help, args: { query: { icontains: refund }, limit: { max: 10 } } }
+
+  - name: shipping question searches for shipping
+    vars: { question: Do you ship to Canada? }
+    expect:
+      - tool-call: { name: search_help, args: { query: { regex: "/ship|deliver/i" } } }
+
+  - name: order question keeps the limit small
+    vars: { question: Where is order 88? }
+    expect:
+      - tool-call: { name: search_help, args: { query: { contains: "88" }, limit: { min: 1, max: 10 } } }
+```
+
+```
+  help    ✗ 2/3     quality  67  openai:help-bot
+    ✗ order question keeps the limit small
+      - search_help was called with limit 50, not between 1 and 10
+      called: search_help({"query":"order 88 status","limit":50})
+```
+
+*(Real regressly output against a local stand-in model that rewords queries and asks for 50 results on one
+question. No real model was called.)*
+
+| Argument match | passes when the argument |
+|---|---|
+| `"123"`, `{ items: true }` | is exactly this value |
+| `{ contains: text }` / `{ icontains: text }` | contains the text (any case) |
+| `{ regex: "/^par/i" }` | matches the pattern |
+| `{ one-of: [c, celsius] }` | is one of these values |
+| `{ min: 1, max: 10 }` | is a number in range (either end alone works) |
+| `{ exists: true }` | is there, with any value |
+| `{ equals: { min: 1 } }` | is exactly this map, for values that look like the matches above |
+
+**Tools kept in code.** Most apps define their tools in code, not in a JSON file. When the list is a constant
+written out in full, point at it by name, the same way as prompts:
+
+```yaml
+tools: { file: ../app/agent.py, name: TOOLS }                  # a list, one tool, or a request body with tools
+tools: { file: ../lib/tools.ts, name: [searchTool, bookTool] } # one constant per tool
+```
+
+Python (`True`, `None`, tuples, strings split over lines) and JS/TS (bare keys, `+` joins, trailing commas,
+`as const`, `satisfies`) are read as data. A value that runs code, such as `tool({...})` with zod, a function call
+or an f-string, is refused with its line number, and the test needs a copy of the definitions instead.
+`regressly scan` lists both kinds. On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
+it found 2 tool lists it can read (one is the financial data analyst's `tools` in `app/api/finance/route.ts`) and
+2 built with code:
+
+```
+Found 2 tool lists the app gives the model:
+
+  computer-use-best-practices/dev_ui/localization_demo/server.py:43  _POINT_AT_TOOL  (1 tool: point_at)
+    tools: { file: ../computer-use-best-practices/dev_ui/localization_demo/server.py, name: _POINT_AT_TOOL }
+
+  financial-data-analyst/app/api/finance/route.ts:27  tools  (1 tool: generate_graph_data)
+    tools: { file: ../financial-data-analyst/app/api/finance/route.ts, name: tools }
+
+2 tool lists are built with code (e.g. tool() or zod), so a test needs a copy in its tools: list:
+
+  computer-use-best-practices/dev_ui/tool_panel/server.py:26  _tools: built with code ("build_tools" is a name, not a value)
+  managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts:15  vizTools: built with code ("rendered" is a name, not a value)
+```
 
 ### Structured answers and languages
 
@@ -486,7 +557,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>   the same limits and report files as test
-regressly scan [folders]            list the prompts in Python and JS/TS code, with the line to paste (--json)
+regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
 ```
 
