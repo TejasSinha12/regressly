@@ -5,7 +5,7 @@ This project tests its LLM prompts with [regressly](https://github.com/TejasSinh
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
 variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
 placeholders become vars; add `return: 2` to read a function's second returned prompt instead of its first).
-`npx regressly scan` lists the prompts in the code with the line to paste. Code in a
+`npx regressly scan` lists the prompts in the code with the line to paste, and the tool lists the app gives the model. Code in a
 placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
 prompts a prompt uses by name are filled in. Only prompts that code assembles (joins, `if`, `%`) are copied
 exactly as the app sends them. Long inputs live in files
@@ -13,7 +13,8 @@ too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shar
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a
-file; Claude's `input_schema` and OpenAI's `parameters` shapes both work). regressly never runs the tools; it checks
+file, or `tools: { file: ../app/agent.py, name: TOOLS }` for a constant written out in code, `name: [A, B]` for
+several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). regressly never runs the tools; it checks
 which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
@@ -38,7 +39,8 @@ which ones the model asked to call.
   `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning).
   With `tools:`, use `tool-call: { name: get_order, args: { order_id: "123" } }` when an input must make the model
-  call a tool (args are optional; listed ones must match), `no-tool-call: [refund_order]` for tools it must not use on
+  call a tool (args are optional; listed ones must match; free-text args can match loosely with
+  `{ icontains: x }`, `{ regex: x }`, `{ one-of: [...] }`, `{ min, max }` or `{ exists: true }`), `no-tool-call: [refund_order]` for tools it must not use on
   that input, and `no-tool-call: true` when it should just answer. For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged

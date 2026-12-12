@@ -11,7 +11,8 @@ every prompt or model change against it. Never claim a change is safe without ru
 ## 1. Find the prompts
 - Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
   code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
-  prompts it found but can't read because code builds them.
+  prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
+  `tools:` line to paste, or a note when `tool()`/zod builds them and the test needs a copy).
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
@@ -50,7 +51,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `vars: { article: { file: fixtures/article.txt } }`.
 - **Apps that give the model tools (function calling, agents):** add the same tools to the test file under
   `tools:`. If the app keeps them in a JSON or YAML file, point at it: `tools: { file: ../app/tools.json }` (a list,
-  or a request body with a `tools` list). Otherwise copy the definitions: Claude's shape (`name`, `description`,
+  or a request body with a `tools` list). If they are a constant written out in Python or JS/TS code, point at it
+  by name: `tools: { file: ../app/agent.py, name: TOOLS }`, or `name: [SEARCH_TOOL, BOOK_TOOL]` when each tool is
+  its own constant (scan prints this line). Otherwise (built with `tool()`, zod, or functions) copy the definitions: Claude's shape (`name`, `description`,
   `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
   regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
@@ -100,6 +103,10 @@ For files with `tools:`:
 - `tool-call: get_order` when the input should make the model use that tool, and
   `tool-call: { name: get_order, args: { order_id: "123" } }` when the arguments matter (the call must have these
   arguments with these values; other arguments may be there too). Quote ids and numbers the app sends as text.
+- When an argument is free text or can vary harmlessly, match it loosely instead of exactly:
+  `args: { query: { icontains: refund }, city: { regex: "/^par/i" }, unit: { one-of: [c, celsius] },
+  limit: { min: 1, max: 10 }, date: { exists: true } }`. Use exact values for ids, amounts and anything the app acts
+  on. To match a map that looks like these (`{ min: 1 }`) exactly, wrap it: `{ equals: { min: 1 } }`.
 - `no-tool-call: [refund_order]` for tools the model must not use on this input (a refund without a person's OK, a
   delete), and `no-tool-call: true` when it should just answer (small talk, a question the prompt already answers).
 - A tool check can only name a tool in the file's `tools:`; a typo is an error before any model call.
