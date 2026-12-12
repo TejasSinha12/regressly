@@ -197,6 +197,7 @@ export function parseCheck(entry: unknown, where: string): Check {
       const extra = Object.keys(spec).filter((k) => k !== "name" && k !== "args");
       if (extra.length) throw new CheckError(`${where}: "tool-call" takes name and args, not ${extra.join(", ")}`);
       if (spec.args !== undefined && (!spec.args || typeof spec.args !== "object" || Array.isArray(spec.args))) throw new CheckError(`${where}: "tool-call" args must be a map of argument: value, ${example}`);
+      for (const [arg, want] of Object.entries((spec.args ?? {}) as Record<string, unknown>)) checkMatcher(want, `${where}: "tool-call" args.${arg}`);
       return { type, name: spec.name.trim(), ...(spec.args ? { args: spec.args as Record<string, unknown> } : {}) };
     }
     case "no-tool-call": {
@@ -257,7 +258,7 @@ export function describe(check: Check): string {
     case "similar-to":
       return `similar-to "${shorten(check.value, 40)}" >= ${check.threshold}`;
     case "tool-call": {
-      const args = Object.entries(check.args ?? {}).map(([k, v]) => `${k}=${shorten(JSON.stringify(v), 20)}`);
+      const args = Object.entries(check.args ?? {}).map(([k, v]) => (isMatcher(v) && !("equals" in v) ? `${k} ${describeWant(v)}` : `${k}=${describeWant(v)}`));
       return `tool-call ${check.name}${args.length ? ` with ${args.join(", ")}` : ""}`;
     }
     case "no-tool-call":
@@ -300,12 +301,82 @@ export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-too
   return fail(first + (mine.length > 1 ? ` (and in ${mine.length - 1} more call${mine.length > 2 ? "s" : ""})` : ""));
 }
 
+/**
+ * An argument value in `tool-call: { args }` is matched exactly, unless it is a map made only of these keys:
+ * `{ regex: "^par" }`, `{ contains: text }`, `{ icontains: text }`, `{ one-of: [a, b] }`, `{ min: 1, max: 5 }`,
+ * `{ exists: true }`, or `{ equals: value }` (to match a map like `{ min: 1 }` exactly).
+ */
+const MATCHERS = ["regex", "contains", "icontains", "one-of", "min", "max", "exists", "equals"];
+
+function isMatcher(want: unknown): want is Record<string, unknown> {
+  if (!want || typeof want !== "object" || Array.isArray(want)) return false;
+  const keys = Object.keys(want);
+  return keys.length > 0 && keys.every((k) => MATCHERS.includes(k));
+}
+
+function checkMatcher(want: unknown, where: string): void {
+  if (!isMatcher(want)) return;
+  const m = want;
+  const keys = Object.keys(m);
+  if (keys.length > 1 && !keys.every((k) => k === "min" || k === "max")) throw new CheckError(`${where}: use one of ${MATCHERS.join(", ")} (only min and max go together)`);
+  if (m.regex !== undefined) {
+    if (typeof m.regex !== "string") throw new CheckError(`${where}: regex needs a pattern`);
+    const { pattern, flags } = splitRegex(m.regex);
+    try {
+      new RegExp(pattern, flags);
+    } catch (error) {
+      throw new CheckError(`${where}: the regex is not valid: ${(error as Error).message}`);
+    }
+  }
+  for (const k of ["contains", "icontains"]) if (m[k] !== undefined && (typeof m[k] !== "string" || !m[k])) throw new CheckError(`${where}: ${k} needs text`);
+  if (m["one-of"] !== undefined && (!Array.isArray(m["one-of"]) || !m["one-of"].length)) throw new CheckError(`${where}: one-of needs a list of values`);
+  for (const k of ["min", "max"]) if (m[k] !== undefined && typeof m[k] !== "number") throw new CheckError(`${where}: ${k} needs a number`);
+  if (m.exists !== undefined && m.exists !== true) throw new CheckError(`${where}: exists takes true (leave the argument out of args if it may be missing)`);
+}
+
+function splitRegex(value: string): { pattern: string; flags: string } {
+  const slashed = /^\/(.*)\/([a-z]*)$/s.exec(value);
+  return slashed ? { pattern: slashed[1], flags: slashed[2] } : { pattern: value, flags: "" };
+}
+
+/** How a person reads an expected argument: "123", matches /^par/i, between 1 and 5. */
+function describeWant(want: unknown, max = 20): string {
+  if (!isMatcher(want)) return shorten(JSON.stringify(want), max);
+  if ("equals" in want) return shorten(JSON.stringify(want.equals), max);
+  if (want.regex !== undefined) {
+    const { pattern, flags } = splitRegex(want.regex as string);
+    return `matching /${shorten(pattern, max)}/${flags}`;
+  }
+  if (want.contains !== undefined) return `containing "${shorten(String(want.contains), max)}"`;
+  if (want.icontains !== undefined) return `containing "${shorten(String(want.icontains), max)}" (any case)`;
+  if (want["one-of"] !== undefined) return `one of ${(want["one-of"] as unknown[]).map((v) => shorten(JSON.stringify(v), max)).join(", ")}`;
+  if (want.exists) return "any value";
+  if (want.min !== undefined && want.max !== undefined) return `between ${want.min} and ${want.max}`;
+  return want.min !== undefined ? `at least ${want.min}` : `at most ${want.max}`;
+}
+
+function matches(got: unknown, want: unknown): boolean {
+  if (!isMatcher(want)) return sameJson(got, want);
+  if ("equals" in want) return sameJson(got, want.equals);
+  if (want.exists) return true;
+  if (want["one-of"] !== undefined) return (want["one-of"] as unknown[]).some((v) => sameJson(got, v));
+  if (want.min !== undefined || want.max !== undefined) {
+    const n = typeof got === "number" ? got : typeof got === "string" && got.trim() !== "" ? Number(got) : NaN;
+    return Number.isFinite(n) && (want.min === undefined || n >= (want.min as number)) && (want.max === undefined || n <= (want.max as number));
+  }
+  const text = typeof got === "string" ? got : JSON.stringify(got);
+  if (want.contains !== undefined) return text.includes(want.contains as string);
+  if (want.icontains !== undefined) return text.toLowerCase().includes((want.icontains as string).toLowerCase());
+  const { pattern, flags } = splitRegex(want.regex as string);
+  return new RegExp(pattern, flags).test(text);
+}
+
 function argumentProblem(call: { name: string; input: unknown }, expected: Record<string, unknown>): string | undefined {
   if (typeof call.input === "string") return `${call.name}'s arguments are not valid JSON: "${shorten(call.input, 40)}"`;
   const input = (call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}) as Record<string, unknown>;
   for (const [key, want] of Object.entries(expected)) {
     if (!Object.hasOwn(input, key)) return `${call.name} was called without ${key}`;
-    if (!sameJson(input[key], want)) return `${call.name} was called with ${key} ${shorten(JSON.stringify(input[key]), 30)}, not ${JSON.stringify(want)}`;
+    if (!matches(input[key], want)) return `${call.name} was called with ${key} ${shorten(JSON.stringify(input[key]), 30)}, not ${isMatcher(want) && !("equals" in want) ? describeWant(want, 30) : JSON.stringify(isMatcher(want) ? want.equals : want)}`;
   }
   return undefined;
 }

@@ -190,6 +190,44 @@ group("tool checks", () => {
     expect(tool({ "tool-call": { name: "get_order", args: { order_id: "1" } } }, [{ name: "get_order", input: "{order_id: 1" }]).reason).toBe('get_order\'s arguments are not valid JSON: "{order_id: 1"');
   });
 
+  it("tool-call args can match loosely: regex, contains, one-of, a number range, any value", () => {
+    const search = (input: unknown) => [{ name: "search", input }];
+    const pass = (args: unknown, input: unknown) => tool({ "tool-call": { name: "search", args } }, search(input)).pass;
+    expect(pass({ city: { regex: "^par" } }, { city: "Paris" })).toBe(false);
+    expect(pass({ city: { regex: "/^par/i" } }, { city: "Paris" })).toBe(true);
+    expect(pass({ query: { contains: "refund" } }, { query: "refund policy EU" })).toBe(true);
+    expect(pass({ query: { icontains: "REFUND" } }, { query: "refund policy" })).toBe(true);
+    expect(pass({ unit: { "one-of": ["c", "celsius"] } }, { unit: "celsius" })).toBe(true);
+    expect(pass({ unit: { "one-of": ["c", "celsius"] } }, { unit: "f" })).toBe(false);
+    expect(pass({ limit: { min: 1, max: 10 } }, { limit: 5 })).toBe(true);
+    expect(pass({ limit: { min: 1, max: 10 } }, { limit: "5" })).toBe(true);
+    expect(pass({ limit: { max: 10 } }, { limit: 50 })).toBe(false);
+    expect(pass({ limit: { min: 1 } }, { limit: "lots" })).toBe(false);
+    expect(pass({ date: { exists: true } }, { date: null })).toBe(true);
+    expect(pass({ date: { exists: true } }, {})).toBe(false);
+    // a map that is a real argument value is still matched exactly, and equals: matches matcher-looking maps exactly
+    expect(pass({ filter: { min: 1, max: 2 } }, { filter: { min: 1, max: 2 } })).toBe(false);
+    expect(pass({ filter: { equals: { min: 1, max: 2 } } }, { filter: { min: 1, max: 2 } })).toBe(true);
+    expect(pass({ filter: { status: "open" } }, { filter: { status: "open" } })).toBe(true);
+  });
+
+  it("loose args are named in the check and in failures", () => {
+    const check = { "tool-call": { name: "search", args: { city: { regex: "/^par/i" }, limit: { min: 1, max: 10 } } } };
+    expect(describe(parseCheck(check, "t"))).toBe("tool-call search with city matching /^par/i, limit between 1 and 10");
+    expect(tool(check, [{ name: "search", input: { city: "Lyon", limit: 3 } }]).reason).toBe('search was called with city "Lyon", not matching /^par/i');
+    expect(tool(check, [{ name: "search", input: { city: "Paris", limit: 30 } }]).reason).toBe("search was called with limit 30, not between 1 and 10");
+    expect(tool({ "tool-call": { name: "search", args: { f: { equals: { min: 1 } } } } }, [{ name: "search", input: { f: 2 } }]).reason).toBe('search was called with f 2, not {"min":1}');
+  });
+
+  it("bad loose args are load errors", () => {
+    const bad = (want: unknown) => () => parseCheck({ "tool-call": { name: "s", args: { a: want } } }, "t");
+    expect(bad({ regex: "(" })).toThrow(/args.a: the regex is not valid/);
+    expect(bad({ regex: "a", contains: "b" })).toThrow(/only min and max go together/);
+    expect(bad({ min: "1" })).toThrow(/min needs a number/);
+    expect(bad({ "one-of": [] })).toThrow(/one-of needs a list/);
+    expect(bad({ exists: false })).toThrow(/exists takes true/);
+  });
+
   it("no-tool-call: none at all, or none of the named tools", () => {
     expect(tool({ "no-tool-call": true }, []).pass).toBe(true);
     expect(tool({ "no-tool-call": true }, [order]).reason).toBe('the model called get_order({"order_id":"123","include":{"items":true}})');
