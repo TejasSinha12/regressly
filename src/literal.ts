@@ -106,7 +106,38 @@ export function extractData(source: string, name: string, path: string): CodeDat
     }
   }
 
+  /** TypeScript's `as const`, `as Type` and `satisfies Type` after a value change nothing about the data. */
+  function typeSuffix(): void {
+    if (language !== "js") return;
+    for (;;) {
+      const before = i;
+      skip();
+      const m = /^(as|satisfies)\s+(const\b|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/.exec(source.slice(i, i + 200));
+      if (!m) {
+        i = before;
+        return;
+      }
+      i += m[0].length;
+      // generics and arrays: Record<string, Tool>, Tool[]
+      if (source[i] === "<") {
+        let depth = 0;
+        do {
+          if (source[i] === "<") depth++;
+          else if (source[i] === ">") depth--;
+          i++;
+        } while (i < source.length && depth);
+      }
+      while (source.startsWith("[]", i)) i += 2;
+    }
+  }
+
   function value(): unknown {
+    const v = plainValue();
+    typeSuffix();
+    return v;
+  }
+
+  function plainValue(): unknown {
     skip();
     const at = i;
     const c = source[i];

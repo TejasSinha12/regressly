@@ -41,7 +41,7 @@ export const tools: Tool[] = [
       "between two cities", // joined with +
     input_schema: { type: "object", properties: { from: { type: "string" } }, required: ["from"] },
   },
-  { "name": "book", description: \`Book a seat\`, input_schema: { type: "object", properties: {}, }, },
+  { "name": "book", description: \`Book a seat\`, input_schema: { type: "object" as const, properties: {} satisfies Record<string, Schema>, }, } as Anthropic.Tool,
 ] as const;
 const shorthand = [{ name, description: "x" }];
 const templated = [{ name: \`tool_\${id}\` }];
@@ -61,11 +61,12 @@ describe("reading data constants from code", () => {
     expect(extractData(python, "SINGLE", "t.py").value).toEqual({ name: "a", tags: ["x", "y"], note: "no {code} here" });
   });
 
-  it("reads a JS/TS constant with bare keys, + joins, backticks, trailing commas and a type annotation", () => {
+  it("reads a JS/TS constant with bare keys, + joins, backticks, trailing commas, a type annotation, as const and satisfies", () => {
     const tools = extractData(ts, "tools", "lib/tools.ts").value as Record<string, any>[];
     expect(tools.map((t) => t.name)).toEqual(["search_flights", "book"]);
     expect(tools[0].description).toBe("Find flights between two cities");
     expect(tools[1].description).toBe("Book a seat");
+    expect(tools[1].input_schema).toEqual({ type: "object", properties: {} });
   });
 
   it("refuses values built with code, naming the line and what it found", () => {

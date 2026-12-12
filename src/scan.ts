@@ -27,7 +27,8 @@ export interface FoundPrompt {
   tools?: string[];
 }
 
-const TOOLS_NAME = /tools?$|functions$/i;
+/** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
+const TOOLS_NAME = /tools$|functions$/i;
 
 /** The tool names in a value, when it is a tool, a list of tools, or a request body with a "tools" list. */
 function toolNames(value: unknown): string[] | undefined {
