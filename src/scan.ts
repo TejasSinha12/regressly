@@ -50,13 +50,19 @@ function makesTool(source: string, name: string): boolean {
 }
 
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
-function scanTools(source: string, path: string, names: string[]): FoundPrompt[] {
+function scanTools(source: string, path: string, names: string[], descriptions: Set<string>): FoundPrompt[] {
   const found: FoundPrompt[] = [];
   for (const name of names) {
     try {
       const { value, line } = extractData(source, name, path);
       const tools = toolNames(value, name);
-      if (tools) found.push({ file: path, line, name, vars: [], preview: "", tools });
+      if (tools) {
+        found.push({ file: path, line, name, vars: [], preview: "", tools });
+        for (const t of toolList(value, name) as Record<string, unknown>[]) {
+          const d = (t.function as Record<string, unknown> | undefined)?.description ?? t.description;
+          if (typeof d === "string") descriptions.add(d.trim());
+        }
+      }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       if ((TOOLS_NAME.test(name) || makesTool(source, name)) && /built with code at line (\d+)/.test(error.message)) {
@@ -110,10 +116,15 @@ function preview(text: string): string {
 /** Find the prompts in one file's source. */
 export function scanSource(source: string, path: string): FoundPrompt[] {
   if (!languageOf(path)) return [];
+  // tools first: a tool's description is part of the tool, not a prompt of its own
+  const descriptions = new Set<string>();
+  const tools = scanTools(source, path, candidates(source, path), descriptions);
   const found: FoundPrompt[] = [];
   for (const name of candidates(source, path)) {
+    if (tools.some((t) => t.name === name)) continue;
     try {
       const p = extractPrompt(source, name, path);
+      if (descriptions.has(p.template.trim())) continue;
       if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
@@ -125,7 +136,7 @@ export function scanSource(source: string, path: string): FoundPrompt[] {
     }
   }
   const prompts = new Set(found.map((p) => p.name));
-  found.push(...scanTools(source, path, candidates(source, path).filter((n) => !prompts.has(n))));
+  found.push(...tools.filter((t) => !prompts.has(t.name)));
   return found.sort((a, b) => a.line - b.line);
 }
 

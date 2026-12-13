@@ -206,7 +206,7 @@ Found 20 prompts regressly can read from the code:
   ...
 ```
 
-On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 11 in `lib/ai`, including the
+On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 10 prompts in `lib/ai` (plus 4 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:
 
 ```

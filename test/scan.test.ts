@@ -122,6 +122,13 @@ agent_tools = [make_tool("x")]
     expect(text).toContain("1 tool list is built with code regressly can't read");
   });
 
+  it("doesn't list a tool's description as a prompt of its own (found on vercel/ai-chatbot)", () => {
+    const description = "Make a targeted edit to an existing artifact by finding and replacing an exact string. You must use the exact text from the document, and the old string must match exactly, including spaces, so include three to five surrounding lines for uniqueness.";
+    const source = `export const editDocument = tool({\n  description:\n    "${description}",\n  inputSchema: z.object({ id: z.string() }),\n});\n`;
+    const found = scanSource(source, "lib/tools/edit.ts");
+    expect(found.map((f) => [f.name, f.tools])).toEqual([["editDocument", ["editDocument"]]]);
+  });
+
   it("reports tool lists even when a file has no prompts", () => {
     const text = formatScan(scanSource('export const tools = [{ name: "search", parameters: { type: "object" } }];', "lib/tools.ts"));
     expect(text).toMatch(/^No prompts found in Python or JS\/TS code\.\n\nFound 1 tool list/);
