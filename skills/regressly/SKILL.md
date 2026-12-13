@@ -12,7 +12,7 @@ every prompt or model change against it. Never claim a change is safe without ru
 - Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
   code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
   prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
-  `tools:` line to paste, or a note when `tool()`/zod builds them and the test needs a copy).
+  `tools:` line to paste, or the reason it can't read one, such as an enum imported from another file).
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
@@ -53,7 +53,12 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `tools:`. If the app keeps them in a JSON or YAML file, point at it: `tools: { file: ../app/tools.json }` (a list,
   or a request body with a `tools` list). If they are a constant written out in Python or JS/TS code, point at it
   by name: `tools: { file: ../app/agent.py, name: TOOLS }`, or `name: [SEARCH_TOOL, BOOK_TOOL]` when each tool is
-  its own constant (scan prints this line). Otherwise (built with `tool()`, zod, or functions) copy the definitions: Claude's shape (`name`, `description`,
+  its own constant (scan prints this line). Tools made with `tool({ description, inputSchema: z.object(...) })`
+  (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
+  returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`). regressly turns the zod
+  schema into the JSON Schema the model sees and names each tool after its constant or key, like the AI SDK does
+  (`name:` inside the call wins). When scan says it can't read one (an imported enum, a zod method it doesn't know),
+  copy the definitions: Claude's shape (`name`, `description`,
   `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
   regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.

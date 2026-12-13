@@ -14,7 +14,9 @@ For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking t
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a
 file, or `tools: { file: ../app/agent.py, name: TOOLS }` for a constant written out in code, `name: [A, B]` for
-several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). regressly never runs the tools; it checks
+several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). Tools made with `tool()` and zod
+(Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: name the constant, a function returning
+`tool(...)`, or a map of tools; each is named after its constant or key. regressly never runs the tools; it checks
 which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
