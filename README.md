@@ -351,11 +351,70 @@ tools: { file: ../lib/tools.ts, name: [searchTool, bookTool] } # one constant pe
 ```
 
 Python (`True`, `None`, tuples, strings split over lines) and JS/TS (bare keys, `+` joins, trailing commas,
-`as const`, `satisfies`) are read as data. A value that runs code, such as `tool({...})` with zod, a function call
-or an f-string, is refused with its line number, and the test needs a copy of the definitions instead.
-`regressly scan` lists both kinds. On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
-it found 2 tool lists it can read (one is the financial data analyst's `tools` in `app/api/finance/route.ts`) and
-2 built with code:
+`as const`, `satisfies`) are read as data, and a name that is another constant in the same file is read in its
+place. A value that runs code, such as a function call or an f-string, is refused with its line number, and the
+test needs a copy of the definitions instead.
+
+**Tools made with `tool()` and zod** (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) are read too. regressly takes
+the name, description and zod input schema, turns the schema into the JSON Schema the model sees, and skips
+`execute` and the rest of the code:
+
+```ts
+// lib/ai/tools/get-weather.ts (from vercel/ai-chatbot, shortened)
+export const getWeather = tool({
+  description: "Get the current weather at a location. You can provide either coordinates or a city name.",
+  execute: async (input) => { /* ... */ },
+  inputSchema: z.object({
+    city: z.string().describe("City name (e.g., 'San Francisco', 'New York', 'London')").optional(),
+    latitude: z.number().optional(),
+    longitude: z.number().optional(),
+  }),
+});
+```
+
+```yaml
+tools: { file: ../lib/ai/tools/get-weather.ts, name: getWeather }
+cases:
+  - name: weather in Paris
+    vars: { question: What's the weather in Paris? }
+    expect:
+      - tool-call: { name: getWeather, args: { city: { icontains: paris } } }
+```
+
+A tool is named after its constant, or its key when `name:` points at a map of tools (`{ getWeather, search }`),
+like the AI SDK does; a `name:` inside the call wins. A constant that is a function returning `tool(...)` (a tool
+that needs the session) works the same way. Common zod types and methods are known (`string`, `number`, `int`,
+`enum`, `array`, `object`, `union`, `literal`, `optional`, `nullable`, `default`, `describe`, `min`/`max`, `regex`,
+`email`, `uuid`, ...). Anything else, or an enum imported from another file, is refused by name, never guessed, so
+a test never offers the model a different tool than the app does. Checks JSON Schema can't say (`refine`,
+`transform`) are left out; the model doesn't see them either.
+
+`regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`
+it reads 4 of the 5 tools:
+
+```
+Found 4 tool lists the app gives the model:
+
+  lib/ai/tools/edit-document.ts:12  editDocument  (1 tool: editDocument)
+    tools: { file: ../lib/ai/tools/edit-document.ts, name: editDocument }
+
+  lib/ai/tools/get-weather.ts:32  getWeather  (1 tool: getWeather)
+    tools: { file: ../lib/ai/tools/get-weather.ts, name: getWeather }
+
+  lib/ai/tools/request-suggestions.ts:16  requestSuggestions  (1 tool: requestSuggestions)
+    tools: { file: ../lib/ai/tools/request-suggestions.ts, name: requestSuggestions }
+
+  lib/ai/tools/update-document.ts:14  updateDocument  (1 tool: updateDocument)
+    tools: { file: ../lib/ai/tools/update-document.ts, name: updateDocument }
+
+1 tool list is built with code regressly can't read, so a test needs a copy in its tools: list:
+
+  lib/ai/tools/create-document.ts:17  createDocument: built with code ("artifactKinds" is imported from another file)
+```
+
+On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts) On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
+scan found 2 tool lists it can read (one is the financial data analyst's `tools` in `app/api/finance/route.ts`)
+and 2 built with code:
 
 ```
 Found 2 tool lists the app gives the model:
@@ -366,7 +425,7 @@ Found 2 tool lists the app gives the model:
   financial-data-analyst/app/api/finance/route.ts:27  tools  (1 tool: generate_graph_data)
     tools: { file: ../financial-data-analyst/app/api/finance/route.ts, name: tools }
 
-2 tool lists are built with code (e.g. tool() or zod), so a test needs a copy in its tools: list:
+2 tool lists are built with code regressly can't read, so a test needs a copy in its tools: list:
 
   computer-use-best-practices/dev_ui/tool_panel/server.py:26  _tools: built with code ("build_tools" is a name, not a value)
   managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts:15  vizTools: built with code ("rendered" is a name, not a value)
