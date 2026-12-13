@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { extractData } from "./literal.js";
+import { toolList } from "./suite.js";
 
 /**
  * `regressly scan`: find the prompts in an app's code, so the agent writing tests knows what exists and can point
@@ -31,8 +32,9 @@ export interface FoundPrompt {
 const TOOLS_NAME = /tools$|functions$/i;
 
 /** The tool names in a value, when it is a tool, a list of tools, or a request body with a "tools" list. */
-function toolNames(value: unknown): string[] | undefined {
-  const list = Array.isArray(value) ? value : value && typeof value === "object" && Array.isArray((value as { tools?: unknown }).tools) ? (value as { tools: unknown[] }).tools : [value];
+function toolNames(value: unknown, name: string): string[] | undefined {
+  const list = toolList(value, name);
+  if (!Array.isArray(list)) return undefined;
   const names = list.map((entry) => {
     let t = entry as Record<string, unknown> | null;
     if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
@@ -42,17 +44,22 @@ function toolNames(value: unknown): string[] | undefined {
   return names.length && names.every((n) => n) ? (names as string[]) : undefined;
 }
 
+/** `const getWeather = tool({...})`, or a function returning one: `const createDocument = ({ session }) => tool({...})`. */
+function makesTool(source: string, name: string): boolean {
+  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*tool\\s*\\(`, "m").test(source);
+}
+
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
 function scanTools(source: string, path: string, names: string[]): FoundPrompt[] {
   const found: FoundPrompt[] = [];
   for (const name of names) {
     try {
       const { value, line } = extractData(source, name, path);
-      const tools = toolNames(value);
+      const tools = toolNames(value, name);
       if (tools) found.push({ file: path, line, name, vars: [], preview: "", tools });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
-      if (TOOLS_NAME.test(name) && /built with code at line (\d+)/.test(error.message)) {
+      if ((TOOLS_NAME.test(name) || makesTool(source, name)) && /built with code at line (\d+)/.test(error.message)) {
         const line = source.slice(0, source.search(new RegExp(`^(?:export\\s+)?(?:(?:const|let|var)\\s+)?${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
@@ -188,7 +195,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   const builtTools = toolLists.filter((t) => t.unreadable);
   if (builtTools.length) {
     const one = builtTools.length === 1;
-    lines.push(`${builtTools.length} ${one ? "tool list is" : "tool lists are"} built with code (e.g. tool() or zod), so a test needs a copy in its tools: list:`, "");
+    lines.push(`${builtTools.length} ${one ? "tool list is" : "tool lists are"} built with code regressly can't read, so a test needs a copy in its tools: list:`, "");
     for (const t of builtTools) lines.push(`  ${t.file}:${t.line}  ${t.name}: ${t.unreadable}`);
   }
   return lines.join("\n").trimEnd();

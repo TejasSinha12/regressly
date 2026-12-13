@@ -95,9 +95,31 @@ agent_tools = [make_tool("x")]
     expect(text).toContain("Found 1 tool list the app gives the model:");
     expect(text).toContain("app/agent.py:4  TOOLS  (2 tools: get_order, refund)");
     expect(text).toContain("tools: { file: ../app/agent.py, name: TOOLS }");
-    expect(text).toContain("1 tool list is built with code (e.g. tool() or zod)");
+    expect(text).toContain("1 tool list is built with code regressly can't read");
     // the prompt section only counts prompts
     expect(text).toContain("Found 1 prompt regressly can read");
+  });
+
+  it("lists tool() tools made with zod, and names the ones it can't read", () => {
+    const source = [
+      'import { tool } from "ai";',
+      'import { kinds } from "./kinds";',
+      "export const getWeather = tool({",
+      '  description: "Weather",',
+      "  inputSchema: z.object({ city: z.string() }),",
+      "});",
+      "export const createDocument = ({ session }: Props) =>",
+      "  tool({ inputSchema: z.object({ kind: z.enum(kinds) }) });",
+    ].join("\n");
+    const found = scanSource(source, "lib/tools.ts");
+    expect(found.map((f) => [f.name, f.line, f.tools])).toEqual([
+      ["getWeather", 3, ["getWeather"]],
+      ["createDocument", 7, []],
+    ]);
+    expect(found[1].unreadable).toBe('built with code ("kinds" is imported from another file)');
+    const text = formatScan(found);
+    expect(text).toContain("tools: { file: ../lib/tools.ts, name: getWeather }");
+    expect(text).toContain("1 tool list is built with code regressly can't read");
   });
 
   it("reports tool lists even when a file has no prompts", () => {
