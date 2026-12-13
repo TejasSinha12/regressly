@@ -117,6 +117,23 @@ describe("reading tool() and zod schemas from code", () => {
     expect((extractData(agents, "multiply", "a.ts").value as any).name).toBe("multiply");
   });
 
+  it("skips handler code kept next to a tool's definition (found on anthropics/claude-quickstarts)", () => {
+    const ts = `
+const rendered = (name: string) => () => \`Rendered "\${name}"\`;
+export const vizTools: BackendCustomTool[] = [
+  { name: "show_chart", description: "Show a chart", parameters: { type: "object", properties: {} }, handler: rendered("show_chart") },
+  { name: "show_table", parameters: { type: "object" }, async handler(input) { return { ok: true }; } },
+  { name: "ping", parameters: { type: "object" }, execute: async () => "pong", strict: true },
+];`;
+    expect(extractData(ts, "vizTools", "src/vizTools.ts").value).toEqual([
+      { name: "show_chart", description: "Show a chart", parameters: { type: "object", properties: {} } },
+      { name: "show_table", parameters: { type: "object" } },
+      { name: "ping", parameters: { type: "object" }, strict: true },
+    ]);
+    // other keys holding code are still refused
+    expect(() => extractData('export const t = [{ name: "a", parameters: make() }];', "t", "a.ts")).toThrow(/built with code/);
+  });
+
   it("reads other constants of the same file by name, in Python too", () => {
     const py = 'GET_ORDER = {"name": "get_order"}\nLIMIT = 10\nTOOLS = [GET_ORDER, {"name": "list", "input_schema": {"type": "object", "properties": {"n": {"maximum": LIMIT}}}}]\n';
     expect(extractData(py, "TOOLS", "app/tools.py").value).toEqual([{ name: "get_order" }, { name: "list", input_schema: { type: "object", properties: { n: { maximum: 10 } } } }]);

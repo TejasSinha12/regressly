@@ -23,6 +23,12 @@ export const AI_TOOL = Symbol("tool()");
 /** The tool keys a test needs; the rest of a tool() call (execute, needsApproval, ...) is code, skipped. */
 const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema"]);
 
+/**
+ * Keys that hold a tool's code next to its definition ({ name, parameters, handler: fn }). In JS/TS their value is
+ * skipped and left out; the model never sees it.
+ */
+const HANDLER_KEYS = new Set(["handler", "execute", "run", "func", "fn", "callback", "invoke", "implementation"]);
+
 export interface CodeData {
   value: unknown;
   line: number;
@@ -444,10 +450,15 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
         const found = constant(key as string, at);
         if (!found) fail(at, "a shorthand key that names a variable");
         out[key as string] = found!.value;
+      } else if (language === "js" && HANDLER_KEYS.has(key as string) && source[i] === "(") {
+        skipCode(); // a method: handler(input) { ... }
+      } else if (language === "js" && key === "async" && HANDLER_KEYS.has(/^[\w$]+/.exec(source.slice(i, i + 50))?.[0] ?? "")) {
+        skipCode(); // async handler(input) { ... }
       } else {
         if (source[i] !== ":") fail(i, "expected :");
         i++;
-        out[key as string] = value();
+        if (language === "js" && HANDLER_KEYS.has(key as string)) skipCode();
+        else out[key as string] = value();
       }
       skip();
       if (source[i] === ",") i++;

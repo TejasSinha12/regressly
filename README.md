@@ -412,12 +412,12 @@ Found 4 tool lists the app gives the model:
   lib/ai/tools/create-document.ts:17  createDocument: built with code ("artifactKinds" is imported from another file)
 ```
 
-On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts) On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
-scan found 2 tool lists it can read (one is the financial data analyst's `tools` in `app/api/finance/route.ts`)
-and 2 built with code:
+On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
+scan reads 3 tool lists (one is the financial data analyst's `tools` in `app/api/finance/route.ts`; `vizTools` keeps
+a `handler` function next to each definition, which is skipped) and names 1 built with code:
 
 ```
-Found 2 tool lists the app gives the model:
+Found 3 tool lists the app gives the model:
 
   computer-use-best-practices/dev_ui/localization_demo/server.py:43  _POINT_AT_TOOL  (1 tool: point_at)
     tools: { file: ../computer-use-best-practices/dev_ui/localization_demo/server.py, name: _POINT_AT_TOOL }
@@ -425,10 +425,12 @@ Found 2 tool lists the app gives the model:
   financial-data-analyst/app/api/finance/route.ts:27  tools  (1 tool: generate_graph_data)
     tools: { file: ../financial-data-analyst/app/api/finance/route.ts, name: tools }
 
-2 tool lists are built with code regressly can't read, so a test needs a copy in its tools: list:
+  managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts:15  vizTools  (4 tools: show_payoff_timeline, show_growth_projection, show_budget_breakdown, show_comparison)
+    tools: { file: ../managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts, name: vizTools }
+
+1 tool list is built with code regressly can't read, so a test needs a copy in its tools: list:
 
   computer-use-best-practices/dev_ui/tool_panel/server.py:26  _tools: built with code ("build_tools" is a name, not a value)
-  managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts:15  vizTools: built with code ("rendered" is a name, not a value)
 ```
 
 ### Structured answers and languages
