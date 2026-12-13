@@ -34,8 +34,9 @@ You move to a cheaper model and JSON output starts arriving wrapped in prose. No
 regressly is the test suite for that:
 
 - **Plain YAML test files** next to your code: the prompt, some inputs, and what every good answer must do.
-- **Tests the prompt your app really sends.** Point a test at `prompts/summarize.md` instead of copying it, so the
-  test can't drift from the app.
+- **Tests the prompt and tools your app really sends.** Point a test at `prompts/summarize.md`, at a prompt string
+  in your Python or TypeScript code, or at your `tool()` + zod definitions, instead of copying them, so the test
+  can't drift from the app. `regressly scan` finds them and prints the line to paste.
 - **Fast exact checks**: contains, not-contains, regex, valid JSON with the keys your code reads, word limits.
 - **Tool calls**: check that an agent picks the right tool with the right arguments, and never calls the ones it
   mustn't (`no-tool-call: refund_order`).
@@ -778,8 +779,24 @@ prompts:
 Every run against a real model costs money, so run it on pull requests that touch prompts rather than on every
 push.
 
+## How it compares
+
+[promptfoo](https://github.com/promptfoo/promptfoo) and [DeepEval](https://github.com/confident-ai/deepeval) are
+bigger, more mature eval frameworks with many more providers and metrics. If you need those, use them.
+
+regressly is narrower on purpose. It is one small CLI with no account or server, and it is built around three
+choices:
+
+- **Your coding agent writes and keeps up the tests.** The skill, AGENTS.md and Cursor rule in this repo teach it
+  how: find the prompts, write cases from real inputs, save a baseline, and update the tests when the app changes.
+- **Tests read the app's own prompts and tools** from its files and code, so there's no second copy to keep in sync.
+- **A baseline, not a pass mark.** A change fails only when it makes something worse than before, so a suite with
+  known failures still guards every pull request.
+
 ## Roadmap
 
+- An npm release (until then, install from GitHub as shown above)
+- Reading tools defined in Python code (Pydantic models, decorators)
 - More examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).
