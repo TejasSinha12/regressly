@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
-import { extractData } from "./literal.js";
+import { AI_TOOL, extractData } from "./literal.js";
 import type { Tool } from "./providers.js";
 
 /**
@@ -193,11 +193,33 @@ function toolsFromCode(source: string, ref: string, name: string | string[], whe
       if (error instanceof CodeError) throw new SuiteError(`${where}: "tools": ${error.message}`);
       throw error;
     }
-    if (data && typeof data === "object" && !Array.isArray(data) && Array.isArray((data as { tools?: unknown }).tools)) return (data as { tools: unknown[] }).tools;
-    if (Array.isArray(data)) return data;
-    if (data && typeof data === "object") return [data];
-    throw new SuiteError(`${where}: "tools": ${n} in ${ref} holds ${JSON.stringify(data)}, not a tool or a list of tools`);
+    const list = toolList(data, n);
+    if (typeof list === "string") throw new SuiteError(`${where}: "tools": ${list}`);
+    if (!list) throw new SuiteError(`${where}: "tools": ${n} in ${ref} holds ${JSON.stringify(data)}, not a tool or a list of tools`);
+    return list;
   });
+}
+
+/**
+ * The tools in a constant's value. A tool() call (AI SDK, LangChain) has no name of its own unless it gives one: it
+ * is named after its constant, or its key in a map of tools ({ getWeather: tool({...}) }), as the AI SDK does.
+ */
+export function toolList(data: unknown, name: string): unknown[] | string | undefined {
+  const named = (tool: unknown, as: string) => (isAiTool(tool) && tool.name === undefined ? { name: as, ...tool } : tool);
+  if (isAiTool(data)) return [named(data, name)];
+  if (Array.isArray(data)) {
+    const unnamed = data.findIndex((t) => isAiTool(t) && t.name === undefined);
+    return unnamed < 0 ? data : `tool ${unnamed + 1} in ${name} is a tool() without a name; point at the constant that holds it, or at a map of tools`;
+  }
+  if (!data || typeof data !== "object") return undefined;
+  const entries = Object.entries(data);
+  if (entries.length && entries.every(([, t]) => isAiTool(t))) return entries.map(([key, t]) => named(t, key));
+  if (Array.isArray((data as { tools?: unknown }).tools)) return toolList((data as { tools: unknown }).tools, name);
+  return [data];
+}
+
+function isAiTool(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !!(value as Record<symbol, unknown>)[AI_TOOL];
 }
 
 /** A var value `{ file: path }` reads the value from a file, e.g. a long article to summarize. */

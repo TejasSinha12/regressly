@@ -1,4 +1,5 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
+import { RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -7,9 +8,20 @@ import { CodeError, languageOf, unescape, type Language } from "./code.js";
  *
  * `name` is a top-level constant whose value is a list or map written out in full: strings, numbers, true/false/null
  * (True/False/None in Python), lists and maps, in Python or JS/TS. Strings next to each other (or joined with + in
- * JS) are joined. Anything that runs code (a function call, a variable, an f-string or ${...}) is refused with the
- * line it is on, rather than guessed.
+ * JS) are joined. A name that is another top-level constant in the same file is read in its place. Anything that
+ * runs code (a function call, an f-string or ${...}) is refused with the line it is on, rather than guessed.
+ *
+ * In JS/TS, tools made with `tool({...})` (Vercel AI SDK, OpenAI Agents SDK) or `tool(fn, {...})` (LangChain) are
+ * read too: their name, description and zod (or `jsonSchema(...)`) input schema, turned into JSON Schema by
+ * src/zod.ts. The rest of the call (execute and other code) is skipped. A constant that is a function returning
+ * `tool({...})` directly works the same way.
  */
+
+/** Marks a tool read from a `tool(...)` call; it has no name unless the call gave one. */
+export const AI_TOOL = Symbol("tool()");
+
+/** The tool keys a test needs; the rest of a tool() call (execute, needsApproval, ...) is code, skipped. */
+const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema"]);
 
 export interface CodeData {
   value: unknown;
@@ -32,10 +44,30 @@ function valueStart(source: string, name: string, language: Language): number | 
 }
 
 export function extractData(source: string, name: string, path: string): CodeData {
+  const { value, line } = readConstant(source, name, path, new Set());
+  return { value: plain(value), line };
+}
+
+/** Zod schemas become their JSON Schema once the whole value is read. */
+function plain(value: unknown): unknown {
+  if (value instanceof ZodSchema) return value.schema;
+  if (value instanceof RegexLiteral) return `/${value.source}/${value.flags}`;
+  if (Array.isArray(value)) return value.map(plain);
+  if (value && typeof value === "object") {
+    const out: Record<string | symbol, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = plain(v);
+    if ((value as Record<symbol, unknown>)[AI_TOOL]) out[AI_TOOL] = true;
+    return out;
+  }
+  return value;
+}
+
+function readConstant(source: string, name: string, path: string, seen: Set<string>): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   const start = valueStart(source, name, language);
   if (start === undefined) throw new CodeError(`${path} has no top-level constant called ${name}`);
+  seen = new Set([...seen, name]);
   let i = start;
 
   const fail = (at: number, what: string): never => {
@@ -141,6 +173,11 @@ export function extractData(source: string, name: string, path: string): CodeDat
     skip();
     const at = i;
     const c = source[i];
+    if (language === "js") {
+      const arrow = arrowBody();
+      if (arrow) return arrow;
+      if (c === "/" && !source.startsWith("//", i) && !source.startsWith("/*", i)) return regex();
+    }
     if (c === "[" || (language === "python" && c === "(")) return list(c === "[" ? "]" : ")");
     if (c === "{") return map();
     const text = joinedString();
@@ -156,8 +193,208 @@ export function extractData(source: string, name: string, path: string): CodeDat
       i += word.length;
       return words[word];
     }
+    if (word && language === "js") {
+      const after = source.slice(i + word.length).match(/^\s*([.(])/)?.[1];
+      if (word === "z" && after === ".") return zod();
+      if (word === "tool" && after === "(") return toolCall();
+      if (word === "jsonSchema" && after === "(") {
+        i += word.length;
+        skip();
+        i++;
+        const schema = value();
+        skip();
+        if (source[i] !== ")") fail(i, "expected )");
+        i++;
+        if (!schema || typeof schema !== "object" || Array.isArray(schema)) fail(at, "jsonSchema() needs a JSON Schema written out in the file");
+        return new ZodSchema(schema as Record<string, unknown>);
+      }
+    }
+    if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
+      const found = constant(word, at);
+      if (found !== undefined) {
+        i += word.length;
+        return found.value;
+      }
+    }
     if (source.startsWith("...", i) || (language === "python" && source[i] === "*")) return fail(at, "items spread in from elsewhere");
     return fail(at, word ? `"${word}" is a name, not a value` : "not a plain value");
+  }
+
+  /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
+  function constant(word: string, at: number): { value: unknown } | undefined {
+    if (seen.has(word) || valueStart(source, word, language!) === undefined) {
+      if (language === "js" && new RegExp(`^\\s*import\\b[^;]*\\b${word.replace(/\$/g, "\\$")}\\b[^;]*\\bfrom\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);
+      if (language === "python" && new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${word}\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);
+      return undefined;
+    }
+    try {
+      return { value: readConstant(source, word, path, seen).value };
+    } catch (error) {
+      if (error instanceof CodeError) fail(at, `"${word}" is a constant built with code`);
+      throw error;
+    }
+  }
+
+  /** A regex literal, for zod's .regex(). */
+  function regex(): RegexLiteral {
+    const from = i;
+    let j = i + 1;
+    let inClass = false;
+    while (j < source.length && (inClass || source[j] !== "/")) {
+      if (source[j] === "\\") j++;
+      else if (source[j] === "[") inClass = true;
+      else if (source[j] === "]") inClass = false;
+      else if (source[j] === "\n") fail(from, "not a plain value");
+      j++;
+    }
+    const flags = /^[a-z]*/.exec(source.slice(j + 1))![0];
+    i = j + 1 + flags.length;
+    return new RegexLiteral(source.slice(from + 1, j), flags);
+  }
+
+  /** `z.object({...}).describe("...")`: the chain of calls, turned into JSON Schema. */
+  function zod(): ZodSchema {
+    const at = i;
+    i++; // z
+    const chain: ZodCall[] = [];
+    for (;;) {
+      const before = i;
+      skip();
+      if (source[i] !== ".") {
+        i = before;
+        break;
+      }
+      i++;
+      skip();
+      const method = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 100))?.[0];
+      if (!method) fail(i, "expected a zod method");
+      i += method!.length;
+      const beforeArgs = i;
+      skip();
+      if (source[i] !== "(") {
+        i = beforeArgs;
+        chain.push({ method: method! });
+        continue;
+      }
+      // code inside refine()/transform() and friends is skipped: the model never sees it
+      if (["refine", "superRefine", "transform", "catch", "brand", "pipe"].includes(method!)) {
+        i++;
+        skipCode();
+        i++;
+        chain.push({ method: method!, args: [] });
+        continue;
+      }
+      chain.push({ method: method!, args: list(")") });
+    }
+    return zodToSchema(chain, (what) => fail(at, what));
+  }
+
+  /** `tool({ description, inputSchema, execute })` or LangChain's `tool(fn, { name, description, schema })`. */
+  function toolCall(): Record<string | symbol, unknown> {
+    const at = i;
+    i += "tool".length;
+    skip();
+    i++; // (
+    skip();
+    if (source[i] !== "{") {
+      skipCode();
+      if (source[i] !== ",") fail(at, "a tool() call regressly can't read");
+      i++;
+      skip();
+    }
+    if (source[i] !== "{") fail(at, "a tool() call without its settings written out");
+    const settings = map(TOOL_KEYS);
+    skip();
+    if (source[i] === ",") i++;
+    skip();
+    if (source[i] !== ")") fail(i, "expected )");
+    i++;
+    const schema = settings.inputSchema ?? settings.parameters ?? settings.schema;
+    if (schema !== undefined && !(schema instanceof ZodSchema)) fail(at, "a tool() whose input schema isn't zod or jsonSchema()");
+    if (settings.name !== undefined && typeof settings.name !== "string") fail(at, "a tool() whose name isn't text");
+    if (settings.description !== undefined && typeof settings.description !== "string") fail(at, "a tool() whose description isn't text");
+    const tool: Record<string | symbol, unknown> = {
+      ...(settings.name !== undefined ? { name: settings.name } : {}),
+      ...(settings.description !== undefined ? { description: settings.description } : {}),
+      ...(schema ? { input_schema: (schema as ZodSchema).schema } : {}),
+    };
+    tool[AI_TOOL] = true;
+    return tool;
+  }
+
+  /** A function that returns a value directly: `({ session }) => tool({...})`, `async x => (...)`. */
+  function arrowBody(): unknown {
+    const from = i;
+    let j = i;
+    if (source.startsWith("async", j) && /\s/.test(source[j + 5] ?? "")) j = j + 5 + /^\s*/.exec(source.slice(j + 5))![0].length;
+    if (source[j] === "(") {
+      i = j + 1;
+      skipCode();
+      j = i + 1;
+    } else {
+      const param = /^[A-Za-z_$][\w$]*/.exec(source.slice(j, j + 100))?.[0];
+      if (!param) return undefined;
+      j += param.length;
+    }
+    const m = /^\s*(?::[^=;{]+?)?\s*=>\s*/.exec(source.slice(j, j + 300));
+    if (!m) {
+      i = from;
+      return undefined;
+    }
+    i = j + m[0].length;
+    if (source[i] === "{") fail(from, "a function with a body; point at the tool() it returns, or copy it into the test file");
+    return value();
+  }
+
+  /**
+   * Skip code up to the , or closing bracket that ends it (not taken), for the parts of a tool() call that are code.
+   * Knows strings, templates with ${...}, comments and regexes, so brackets inside them don't count.
+   */
+  function skipCode(): void {
+    let depth = 0;
+    let last = "(";
+    while (i < source.length) {
+      const c = source[i];
+      if (source.startsWith("//", i)) {
+        i = lineEnd();
+        continue;
+      }
+      if (source.startsWith("/*", i)) {
+        const close = source.indexOf("*/", i + 2);
+        i = close < 0 ? source.length : close + 2;
+        continue;
+      }
+      if (/\s/.test(c)) {
+        i++;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        let j = i + 1;
+        while (j < source.length && source[j] !== c) j += source[j] === "\\" ? 2 : 1;
+        i = j + 1;
+      } else if (c === "`") {
+        i++;
+        while (i < source.length && source[i] !== "`") {
+          if (source[i] === "\\") i += 2;
+          else if (source.startsWith("${", i)) {
+            i += 2;
+            skipCode();
+            i++;
+          } else i++;
+        }
+        i++;
+      } else if (c === "/" && /[(,=:[!&|?{};+\-*%<>~^]/.test(last)) regex();
+      else if ("([{".includes(c)) {
+        depth++;
+        i++;
+      } else if (")]}".includes(c)) {
+        if (!depth) return;
+        depth--;
+        i++;
+      } else if (c === "," && !depth) return;
+      else i++;
+      last = c;
+    }
   }
 
   function list(close: string): unknown[] {
@@ -176,7 +413,8 @@ export function extractData(source: string, name: string, path: string): CodeDat
     }
   }
 
-  function map(): Record<string, unknown> {
+  /** With `keep`, only those keys are read; the values of the others are code, skipped. */
+  function map(keep?: Set<string>): Record<string, unknown> {
     i++;
     const out: Record<string, unknown> = {};
     for (;;) {
@@ -196,9 +434,21 @@ export function extractData(source: string, name: string, path: string): CodeDat
       }
       if (key === undefined) fail(at, "a key that isn't plain text");
       skip();
-      if (source[i] !== ":") fail(i, language === "js" && /[,}]/.test(source[i]) ? "a shorthand key that names a variable" : "expected :");
-      i++;
-      out[key as string] = value();
+      const skipped = keep && !keep.has(key as string);
+      // code in a tool() call: execute: async (input) => {...}, a method execute(input) {...}, async execute() {...}
+      if (skipped) {
+        if (source[i] === ":") i++;
+        skipCode();
+      } else if (language === "js" && /[,}]/.test(source[i])) {
+        // shorthand { getWeather }: the constant of that name
+        const found = constant(key as string, at);
+        if (!found) fail(at, "a shorthand key that names a variable");
+        out[key as string] = found!.value;
+      } else {
+        if (source[i] !== ":") fail(i, "expected :");
+        i++;
+        out[key as string] = value();
+      }
       skip();
       if (source[i] === ",") i++;
       else if (source[i] !== "}") fail(i, "expected , or }");
