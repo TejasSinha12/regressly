@@ -360,6 +360,7 @@ const INJECTED = new Set([
   "InjectedToolCallId",
   "ToolRuntime",
   "RunContextWrapper",
+  "ToolContext",
   "CallbackManagerForToolRun",
   "AsyncCallbackManagerForToolRun",
 ]);
@@ -674,6 +675,10 @@ class Types {
         const type = values.every((v) => typeof v === "string") ? "string" : values.every((v) => Number.isInteger(v)) ? "integer" : undefined;
         return { ...(type ? { type } : {}), enum: values };
       }
+      if (!e.name.includes(".")) {
+        const alias = this.alias(e.name);
+        if (alias) return alias;
+      }
       if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b`, "m").test(this.source)) this.fail(e.at, `"${name}" is imported from another file`);
       return this.fail(e.at, `"${e.name}" is a type regressly can't read`);
     }
@@ -741,6 +746,20 @@ class Types {
     return this.fail(e.at, "a type regressly can't read");
   }
 
+  /** A type alias in this file: `Sku = Literal["lamp", "dock"]`, `Sku: TypeAlias = ...` or `type Sku = ...`. */
+  private alias(name: string): Schema | undefined {
+    const m = new RegExp(`^(?:type[ \\t]+)?${name}[ \\t]*(?::[ \\t]*(?:typing\\.)?TypeAlias[ \\t]*)?=(?!=)[ \\t]*`, "m").exec(this.source);
+    if (!m) return undefined;
+    const key = `alias ${name}`;
+    if (this.seen.has(key)) return undefined;
+    this.seen.add(key);
+    try {
+      return this.schema(this.reader(m.index + m[0].length).expr());
+    } finally {
+      this.seen.delete(key);
+    }
+  }
+
   /** Is this parameter filled in by the framework (config, state, run context) rather than by the model? */
   private injected(annotation: Expr | undefined): boolean {
     if (!annotation) return false;
@@ -757,7 +776,8 @@ class Types {
   /** A function marked @tool / @function_tool: its parameters become the input schema. */
   functionTool(name: string, header: number, dec: Expr): Schema {
     const settings = dec.k === "call" ? dec : undefined;
-    const agents = short(settings ? settings.fn : dec) === "function_tool";
+    // the OpenAI Agents SDK: @function_tool, or @tool imported from agents (agents.decorators)
+    const agents = short(settings ? settings.fn : dec) === "function_tool" || fromAgents(this.source);
     const text = (key: string) => {
       const v = settings?.kwargs[key];
       if (!v) return undefined;
@@ -847,6 +867,14 @@ class Types {
       input_schema: input,
     };
   }
+}
+
+/** Does the file import `tool` from the OpenAI Agents SDK (`from agents import tool`, `from agents.decorators import tool`)? */
+function fromAgents(source: string): boolean {
+  for (const m of source.matchAll(/^from[ \t]+agents(?:\.\w+)*[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n]*))/gm)) {
+    if (/(?:^|[\s,])tool(?:\s*(?:,|$))/m.test(m[1] ?? m[2])) return true;
+  }
+  return false;
 }
 
 /** anyOf, with a nested anyOf flattened, as pydantic writes Optional[...] and unions. */

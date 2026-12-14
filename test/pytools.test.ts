@@ -246,4 +246,41 @@ async def web_search(queries: List[str], config: RunnableConfig = None) -> str:
     expect(tool.input_schema).toEqual({ type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] });
     expect(extractData('ONE = ("a",)\n', "ONE", "a.py").value).toEqual(["a"]);
   });
+  it("treats @tool imported from the Agents SDK like @function_tool, skips ToolContext, reads type aliases (found on openai-agents-python)", () => {
+    const code = `from typing import Literal
+from agents.decorators import tool
+from agents.tool_context import ToolContext
+
+Sku = Literal["desk-lamp", "usb-c-dock"]
+
+
+@tool(needs_approval=True)
+def get_inventory(ctx: ToolContext[Any], sku: Sku, warehouse: str = "main") -> int:
+    """Return the units in stock for one SKU.
+
+    Args:
+        warehouse: Which warehouse to look in.
+    """
+`;
+    const tool = JSON.parse(JSON.stringify(extractData(code, "get_inventory", "inventory.py").value));
+    expect(tool).toEqual({
+      name: "get_inventory",
+      description: "Return the units in stock for one SKU.",
+      input_schema: {
+        type: "object",
+        properties: {
+          sku: { enum: ["desk-lamp", "usb-c-dock"], type: "string" },
+          warehouse: { type: "string", default: "main", description: "Which warehouse to look in." },
+        },
+        required: ["sku", "warehouse"],
+        additionalProperties: false,
+      },
+    });
+    // the same function with LangChain's @tool: whole docstring, not strict
+    const langchain = extractData(code.replace("from agents.decorators import tool", "from langchain_core.tools import tool"), "get_inventory", "inventory.py")
+      .value as Record<string, any>;
+    expect(langchain.description).toContain("Args:");
+    expect(langchain.input_schema.required).toEqual(["sku"]);
+    expect(langchain.input_schema.additionalProperties).toBeUndefined();
+  });
 });
