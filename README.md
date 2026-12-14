@@ -35,8 +35,8 @@ regressly is the test suite for that:
 
 - **Plain YAML test files** next to your code: the prompt, some inputs, and what every good answer must do.
 - **Tests the prompt and tools your app really sends.** Point a test at `prompts/summarize.md`, at a prompt string
-  in your Python or TypeScript code, or at your `tool()` + zod definitions, instead of copying them, so the test
-  can't drift from the app. `regressly scan` finds them and prints the line to paste.
+  in your Python or TypeScript code, or at your `tool()` + zod, `@tool` or Pydantic tool definitions, instead of
+  copying them, so the test can't drift from the app. `regressly scan` finds them and prints the line to paste.
 - **Fast exact checks**: contains, not-contains, regex, valid JSON with the keys your code reads, word limits.
 - **Tool calls**: check that an agent picks the right tool with the right arguments, and never calls the ones it
   mustn't (`no-tool-call: refund_order`).
@@ -389,6 +389,61 @@ that needs the session) works the same way. Common zod types and methods are kno
 `email`, `uuid`, ...). Anything else, or an enum imported from another file, is refused by name, never guessed, so
 a test never offers the model a different tool than the app does. Checks JSON Schema can't say (`refine`,
 `transform`) are left out; the model doesn't see them either.
+
+**Python tools** are read from the code the same way: a function marked `@tool` (LangChain) or `@function_tool` /
+`@tool` from the OpenAI Agents SDK, and Pydantic models the app gives the model as tools (`bind_tools([...])`,
+`pydantic_function_tool(...)`). The type hints, `Field(...)`, `Annotated[...]` and the docstring become the JSON
+Schema the framework would send, and parameters the framework fills in (`RunnableConfig`, `InjectedToolArg`,
+`RunContextWrapper`, `ToolContext`) are left out:
+
+```python
+# src/open_deep_research/state.py (from langchain-ai/open_deep_research)
+class ConductResearch(BaseModel):
+    """Call this tool to conduct research on a specific topic."""
+    research_topic: str = Field(
+        description="The topic to research. Should be a single topic, and should be described in high detail (at least a paragraph).",
+    )
+```
+
+```yaml
+tools: { file: ../src/open_deep_research/state.py, name: [ConductResearch, ResearchComplete] }
+cases:
+  - name: delegates a broad question
+    vars: { question: Compare the battery chemistries used in 2026 electric cars. }
+    expect:
+      - tool-call: { name: ConductResearch, args: { research_topic: { icontains: battery } } }
+```
+
+Known types are `str`, `int`, `float`, `bool`, `list[...]`, `dict[...]`, `set`, `tuple`, `Optional` and unions,
+`Literal`, `datetime`/`date`/`UUID`, Enum classes, type aliases and other models in the same file. Like the
+LangChain and Agents SDK readers, `@tool(parse_docstring=True)` and the Agents SDK take each parameter's
+description from the docstring's `Args:` section, and the Agents SDK's schemas are strict (every field required,
+nothing else allowed). A type imported from another file, or a default made by calling code, is refused by name.
+Two small differences from pydantic's own output: nested models are written in place instead of `$defs`/`$ref`, and
+the `title` labels pydantic adds are left out.
+
+On open_deep_research, scan finds the Pydantic tools in `state.py` even though they are given to the model in
+another file, and reads all four tools:
+
+```
+Found 4 tool lists the app gives the model:
+
+  src/open_deep_research/state.py:15  ConductResearch  (1 tool: ConductResearch)
+    tools: { file: ../src/open_deep_research/state.py, name: ConductResearch }
+
+  src/open_deep_research/state.py:21  ResearchComplete  (1 tool: ResearchComplete)
+    tools: { file: ../src/open_deep_research/state.py, name: ResearchComplete }
+
+  src/open_deep_research/utils.py:44  tavily_search  (1 tool: tavily_search)
+    tools: { file: ../src/open_deep_research/utils.py, name: tavily_search }
+
+  src/open_deep_research/utils.py:220  think_tool  (1 tool: think_tool)
+    tools: { file: ../src/open_deep_research/utils.py, name: think_tool }
+```
+
+On [openai/openai-agents-python](https://github.com/openai/openai-agents-python)'s `examples` folder scan reads 79
+tools and tool lists, and names 2 it can't read: they are built by calling a function (`tool_namespace(...)`), so a
+test needs a copy of those.
 
 `regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`
 it reads 4 of the 5 tools:
@@ -796,7 +851,6 @@ choices:
 ## Roadmap
 
 - An npm release (until then, install from GitHub as shown above)
-- Reading tools defined in Python code (Pydantic models, decorators)
 - More examples on real open-source LLM apps
 
 Ideas and bug reports are welcome in [issues](https://github.com/TejasSinha12/regressly/issues).
