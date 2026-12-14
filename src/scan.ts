@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { extractData } from "./literal.js";
+import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
 
 /**
@@ -49,10 +50,20 @@ function makesTool(source: string, name: string): boolean {
   return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*tool\\s*\\(`, "m").test(source);
 }
 
+/**
+ * A Pydantic model is only a tool when the app gives it to the model as one: bind_tools([...]), pydantic_function_tool(),
+ * convert_to_openai_tool(), or a tools = [...] list. Other models (answers, database rows) are not listed.
+ */
+function usedAsTool(source: string, name: string): boolean {
+  return new RegExp(`(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\\s*(?::[^=\\n]*)?=)\\s*\\(?\\s*\\[?[^\\])]*\\b${name}\\b`, "i").test(source);
+}
+
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
 function scanTools(source: string, path: string, names: string[], descriptions: Set<string>): FoundPrompt[] {
   const found: FoundPrompt[] = [];
   for (const name of names) {
+    const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
+    if (python === "function" || (python === "class" && !usedAsTool(source, name))) continue;
     try {
       const { value, line } = extractData(source, name, path);
       const tools = toolNames(value, name);
@@ -65,8 +76,9 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
-      if ((TOOLS_NAME.test(name) || makesTool(source, name)) && /built with code at line (\d+)/.test(error.message)) {
-        const line = source.slice(0, source.search(new RegExp(`^(?:export\\s+)?(?:(?:const|let|var)\\s+)?${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
+      if ((TOOLS_NAME.test(name) || makesTool(source, name) || python) && /built with code at line (\d+)/.test(error.message)) {
+        const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `(?:export\\s+)?(?:(?:const|let|var)\\s+)?`;
+        const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
       }
@@ -87,7 +99,7 @@ function candidates(source: string, path: string): string[] {
   const language = languageOf(path)!;
   const patterns =
     language === "python"
-      ? [/^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z_]\w*)[ \t]*\(/gm, /^[ \t]*(?:self\.)?([A-Za-z_]\w*)[ \t]*(?::[^=\n]+)?=(?!=)/gm]
+      ? [/^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z_]\w*)[ \t]*\(/gm, /^[ \t]*(?:self\.)?([A-Za-z_]\w*)[ \t]*(?::[^=\n]+)?=(?!=)/gm, /^class[ \t]+([A-Za-z_]\w*)/gm]
       : [
           /(?:^|[\s;])(?:async[ \t]+)?function\*?[ \t]+([A-Za-z_$][\w$]*)/gm,
           /(?:^|[\s;(])(?:export[ \t]+)?(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)\b[^=\n]*=(?!=)/gm,

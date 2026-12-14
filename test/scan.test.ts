@@ -133,4 +133,37 @@ agent_tools = [make_tool("x")]
     const text = formatScan(scanSource('export const tools = [{ name: "search", parameters: { type: "object" } }];', "lib/tools.ts"));
     expect(text).toMatch(/^No prompts found in Python or JS\/TS code\.\n\nFound 1 tool list/);
   });
+  it("lists Python @tool functions and Pydantic models given to the model as tools, not other models or plain functions", () => {
+    const source = [
+      "from pydantic import BaseModel, Field",
+      "from .db import Region",
+      "",
+      "class Answer(BaseModel):",
+      "    text: str",
+      "",
+      "class GetWeather(BaseModel):",
+      '    """Get the weather."""',
+      "    city: str",
+      "",
+      "class Route(BaseModel):",
+      "    region: Region",
+      "",
+      "@tool",
+      "def search(query: str) -> str:",
+      '    """Search the docs for a question the user asked about billing."""',
+      "",
+      "def helper(x: int) -> int:",
+      "    return x",
+      "",
+      "llm = model.bind_tools([GetWeather, Route])",
+    ].join("\n");
+    const found = scanSource(source, "app/agent.py");
+    expect(found.map((f) => [f.name, f.line, f.tools])).toEqual([
+      ["GetWeather", 7, ["GetWeather"]],
+      ["Route", 11, []],
+      ["search", 15, ["search"]],
+    ]);
+    expect(found[1].unreadable).toBe('built with code ("Region" is imported from another file)');
+    expect(formatScan(found)).toContain("tools: { file: ../app/agent.py, name: search }");
+  });
 });
