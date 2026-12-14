@@ -1,4 +1,5 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
+import { pythonDefinition, pythonTool } from "./pytools.js";
 import { RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -72,6 +73,14 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   const start = valueStart(source, name, language);
+  if (start === undefined && language === "python") {
+    // a function marked @tool, or a Pydantic model: read by src/pytools.ts
+    const tool = pythonTool(source, name, path);
+    if (tool) {
+      (tool as Record<symbol, unknown>)[AI_TOOL] = true;
+      return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
+    }
+  }
   if (start === undefined) throw new CodeError(`${path} has no top-level constant called ${name}`);
   seen = new Set([...seen, name]);
   let i = start;
@@ -228,6 +237,9 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
+    if (language === "python" && !seen.has(word) && valueStart(source, word, language) === undefined && pythonDefinition(source, word)) {
+      return { value: readConstant(source, word, path, seen).value };
+    }
     if (seen.has(word) || valueStart(source, word, language!) === undefined) {
       if (language === "js" && new RegExp(`^\\s*import\\b[^;]*\\b${word.replace(/\$/g, "\\$")}\\b[^;]*\\bfrom\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);
       if (language === "python" && new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${word}\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);

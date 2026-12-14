@@ -1,0 +1,848 @@
+import { CodeError, dedent, unescape } from "./code.js";
+
+/**
+ * Read the tools a Python app defines with code, rather than as plain dicts:
+ *
+ *   @tool                                   # LangChain (also @tool("name"), @tool(parse_docstring=True))
+ *   def get_weather(city: str, units: Literal["c", "f"] = "c") -> str:
+ *       """Get the weather for a city."""
+ *
+ *   @function_tool                          # OpenAI Agents SDK
+ *   def get_weather(city: str) -> str: ...
+ *
+ *   class GetWeather(BaseModel):            # Pydantic, as given to bind_tools() or pydantic_function_tool()
+ *       """Get the weather for a city."""
+ *       city: str = Field(description="The city")
+ *
+ * The type hints become the JSON Schema the model sees: str, int, float, bool, list[...], dict[...], Optional and
+ * unions, Literal, Annotated, datetime/date/UUID, Enum classes and other models in the same file. Field(...) and
+ * Annotated[...] give descriptions, defaults and limits. Anything else (a type imported from another file, a default
+ * made by calling code) is refused by name rather than guessed, so a test never offers the model a different tool
+ * than the app does. Like the JS side, nested models are written in place (pydantic uses $defs/$ref; the meaning is
+ * the same) and the `title` labels pydantic adds are left out.
+ */
+
+type Expr =
+  | { k: "name"; name: string; at: number }
+  | { k: "str"; value: string; at: number }
+  | { k: "num"; value: number; at: number }
+  | { k: "const"; value: null | boolean | "..."; at: number }
+  | { k: "sub"; base: Expr; args: Expr[]; at: number }
+  | {
+      k: "call";
+      fn: Expr;
+      args: Expr[];
+      kwargs: Record<string, Expr>;
+      at: number;
+    }
+  | { k: "or"; items: Expr[]; at: number }
+  | { k: "list"; items: Expr[]; at: number }
+  | { k: "dict"; entries: [Expr, Expr][]; at: number };
+
+type Fail = (at: number, what: string) => never;
+type Schema = Record<string, unknown>;
+
+function lineOf(source: string, index: number): number {
+  return source.slice(0, index).split("\n").length;
+}
+
+/** Reads one Python expression: names, strings, numbers, subscripts, calls, `|`, lists and tuples. */
+class Reader {
+  depth = 0;
+  constructor(
+    private src: string,
+    public i: number,
+    private fail: Fail,
+  ) {}
+
+  /** Spaces and comments; newlines only inside brackets, where Python ignores them. */
+  ws(): void {
+    for (;;) {
+      const c = this.src[this.i];
+      if (c === " " || c === "\t" || c === "\r" || (c === "\n" && this.depth > 0)) this.i++;
+      else if (c === "\\" && this.src[this.i + 1] === "\n") this.i += 2;
+      else if (c === "#" && this.depth > 0) {
+        const nl = this.src.indexOf("\n", this.i);
+        this.i = nl < 0 ? this.src.length : nl;
+      } else return;
+    }
+  }
+
+  peek(): string {
+    this.ws();
+    return this.src[this.i] ?? "";
+  }
+
+  expr(): Expr {
+    const at = this.i;
+    const first = this.primary();
+    if (this.peek() !== "|") return first;
+    const items = [first];
+    while (this.peek() === "|") {
+      this.i++;
+      items.push(this.primary());
+    }
+    return { k: "or", items, at };
+  }
+
+  string(): string | undefined {
+    const m = /^([rRbBuUfF]{0,2})(['"])/.exec(this.src.slice(this.i, this.i + 3));
+    if (!m) return undefined;
+    const from = this.i;
+    const prefix = m[1].toLowerCase();
+    this.i += m[1].length;
+    const quote = this.src.startsWith(m[2].repeat(3), this.i) ? m[2].repeat(3) : m[2];
+    let j = this.i + quote.length;
+    while (j < this.src.length && !this.src.startsWith(quote, j)) {
+      if (this.src[j] === "\\") j++;
+      else if (quote.length === 1 && this.src[j] === "\n") this.fail(from, "a string that doesn't end on its line");
+      j++;
+    }
+    if (j >= this.src.length) this.fail(from, "a string that never ends");
+    const body = this.src.slice(this.i + quote.length, j);
+    if (prefix.includes("f") && /\{(?!\{)/.test(body.replace(/\{\{|\}\}/g, ""))) this.fail(from, "an f-string that fills in code");
+    this.i = j + quote.length;
+    const text = unescape(body, prefix.includes("r"));
+    return prefix.includes("f") ? text.replace(/\{\{/g, "{").replace(/\}\}/g, "}") : text;
+  }
+
+  primary(): Expr {
+    this.ws();
+    const at = this.i;
+    const c = this.src[this.i];
+    let text = this.string();
+    if (text !== undefined) {
+      // "a" "b" is one string
+      for (;;) {
+        const before = this.i;
+        this.ws();
+        const more = this.string();
+        if (more === undefined) {
+          this.i = before;
+          break;
+        }
+        text += more;
+      }
+      return { k: "str", value: text, at };
+    }
+    const num = /^-?\s*(?:\d[\d_]*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(this.src.slice(this.i, this.i + 40));
+    if (num) {
+      this.i += num[0].length;
+      return { k: "num", value: Number(num[0].replace(/[\s_]/g, "")), at };
+    }
+    if (this.src.startsWith("...", this.i)) {
+      this.i += 3;
+      return { k: "const", value: "...", at };
+    }
+    if (c === "[" || c === "(") {
+      const items = this.items(c === "[" ? "]" : ")").args;
+      // (str | None) is the type in brackets, not a tuple
+      if (c === "(" && items.length === 1 && !/,\s*\)$/.test(this.src.slice(at, this.i))) return items[0];
+      return { k: "list", items, at };
+    }
+    if (c === "{") {
+      this.i++;
+      this.depth++;
+      const entries: [Expr, Expr][] = [];
+      while (this.peek() !== "}") {
+        const key = this.expr();
+        if (this.peek() !== ":") this.fail(this.i, "expected :");
+        this.i++;
+        entries.push([key, this.expr()]);
+        const sep = this.peek();
+        if (sep === ",") this.i++;
+        else if (sep !== "}") this.fail(this.i, "expected , or }");
+      }
+      this.i++;
+      this.depth--;
+      return { k: "dict", entries, at };
+    }
+    const word = /^[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*/.exec(this.src.slice(this.i, this.i + 200))?.[0];
+    if (!word) return this.fail(at, "not a value regressly can read");
+    this.i += word.length;
+    const name = word.replace(/\s/g, "");
+    if (name === "None" || name === "True" || name === "False")
+      return {
+        k: "const",
+        value: name === "None" ? null : name === "True",
+        at,
+      };
+    let out: Expr = { k: "name", name, at };
+    for (;;) {
+      const before = this.i;
+      const next = this.peek();
+      if (next === "[") out = { k: "sub", base: out, args: this.items("]").args, at };
+      else if (next === "(") {
+        const { args, kwargs } = this.items(")");
+        out = { k: "call", fn: out, args, kwargs, at };
+      } else {
+        this.i = before;
+        return out;
+      }
+    }
+  }
+
+  /** `[a, b]`, `(a, b)` or call arguments `(a, key=b)`; the opening bracket is at i. */
+  items(close: string): { args: Expr[]; kwargs: Record<string, Expr> } {
+    this.i++;
+    this.depth++;
+    const args: Expr[] = [];
+    const kwargs: Record<string, Expr> = {};
+    for (;;) {
+      if (this.peek() === close) {
+        this.i++;
+        this.depth--;
+        return { args, kwargs };
+      }
+      if (this.src[this.i] === "*") this.fail(this.i, "items spread in from elsewhere");
+      const key = /^([A-Za-z_]\w*)\s*=(?!=)/.exec(this.src.slice(this.i, this.i + 100));
+      if (key && close === ")") {
+        this.i += key[0].length;
+        kwargs[key[1]] = this.expr();
+      } else args.push(this.expr());
+      const sep = this.peek();
+      if (sep === ",") this.i++;
+      else if (sep !== close) this.fail(this.i, `expected , or ${close}`);
+    }
+  }
+}
+
+/** The last part of a dotted name: pydantic.BaseModel -> BaseModel. */
+function short(e: Expr): string | undefined {
+  return e.k === "name" ? e.name.split(".").pop() : undefined;
+}
+
+/** inspect.cleandoc: the first line as is, the rest dedented, blank lines at either end dropped. */
+function cleandoc(text: string): string {
+  const [first, ...rest] = text.split("\n");
+  return [first.trim(), dedent(rest.join("\n"))].join("\n").trim();
+}
+
+const SECTIONS = /^(Args|Arguments|Parameters|Params|Returns?|Raises|Yields?|Examples?|Notes?|Attributes|See Also):\s*$/;
+
+/** A Google-style docstring: the text before its first section, and the descriptions under Args:. */
+function parseDocstring(doc: string): {
+  summary: string;
+  args: Record<string, string>;
+} {
+  const lines = doc.split("\n");
+  const first = lines.findIndex((l) => SECTIONS.test(l.trim()));
+  const summary = (first < 0 ? lines : lines.slice(0, first)).join("\n").trim();
+  const args: Record<string, string> = {};
+  const start = lines.findIndex((l) => /^(Args|Arguments|Parameters|Params):\s*$/.test(l.trim()));
+  if (start >= 0) {
+    let current: string | undefined;
+    let indent = -1;
+    for (const line of lines.slice(start + 1)) {
+      if (!line.trim()) continue;
+      const lead = /^\s*/.exec(line)![0].length;
+      if (indent < 0) indent = lead;
+      if (lead < indent || SECTIONS.test(line.trim())) break;
+      const m = /^\s*\*{0,2}(\w+)\s*(?:\([^)]*\))?\s*:\s*(.*)$/.exec(line);
+      if (lead === indent && m) {
+        current = m[1];
+        args[current] = m[2].trim();
+      } else if (current) args[current] = `${args[current]} ${line.trim()}`.trim();
+    }
+  }
+  return { summary, args };
+}
+
+/** Where a top-level `def name(` or `class name` starts, if the file has one. */
+function definition(source: string, name: string): { kind: "def" | "class"; index: number; header: number } | undefined {
+  const def = new RegExp(`^(?:async[ \\t]+)?def[ \\t]+${name}[ \\t]*(?=\\()`, "m").exec(source);
+  if (def) return { kind: "def", index: def.index, header: def.index + def[0].length };
+  const cls = new RegExp(`^class[ \\t]+${name}\\b[ \\t]*`, "m").exec(source);
+  if (cls)
+    return {
+      kind: "class",
+      index: cls.index,
+      header: cls.index + cls[0].length,
+    };
+  return undefined;
+}
+
+/** The decorators right above a top-level definition, read as expressions. */
+function decorators(source: string, index: number, reader: (at: number) => Reader): Expr[] {
+  const lines = source.slice(0, index).split("\n");
+  lines.pop();
+  let start = index;
+  let top = -1;
+  for (let n = lines.length - 1; n >= 0; n--) {
+    const line = lines[n];
+    if (!/^(@|[ \t]+\S|\)|#)/.test(line)) break;
+    start -= line.length + 1;
+    if (line.startsWith("@")) top = start;
+  }
+  if (top < 0) return [];
+  const out: Expr[] = [];
+  for (const m of source.slice(top, index).matchAll(/^@/gm)) {
+    const r = reader(top + m.index! + 1);
+    out.push(r.expr());
+  }
+  return out;
+}
+
+/** Is `name` a top-level function marked @tool / @function_tool, or a class? Used by scan to decide what to list. */
+export function pythonDefinition(source: string, name: string): "tool" | "class" | "function" | undefined {
+  const found = definition(source, name);
+  if (!found) return undefined;
+  if (found.kind === "class") return "class";
+  try {
+    const decs = decorators(
+      source,
+      found.index,
+      (at) =>
+        new Reader(source, at, () => {
+          throw new CodeError("x");
+        }),
+    );
+    return decs.some((d) => isToolDecorator(d)) ? "tool" : "function";
+  } catch {
+    return "function";
+  }
+}
+
+function isToolDecorator(e: Expr): boolean {
+  const fn = e.k === "call" ? e.fn : e;
+  return ["tool", "function_tool"].includes(short(fn) ?? "");
+}
+
+/**
+ * The tool a top-level `@tool` function or Pydantic class called `name` defines: { name, description, input_schema },
+ * or undefined when the file has no top-level def or class of that name.
+ */
+export function pythonTool(source: string, name: string, path: string): Schema | undefined {
+  const found = definition(source, name);
+  if (!found) return undefined;
+  const fail: Fail = (at, what) => {
+    const snippet = source.slice(at, at + 40).split("\n")[0];
+    throw new CodeError(
+      `${name} in ${path} is built with code at line ${lineOf(source, at)} (${what}: \`${snippet}\`), so regressly can't read it. Point at a tool written out in full, or copy it into the test file`,
+    );
+  };
+  const reader = (at: number) => new Reader(source, at, fail);
+  const types = new Types(source, reader, fail);
+  if (found.kind === "class") {
+    const model = types.model(name, found.index);
+    if (!model) throw new CodeError(`${name} in ${path} is a class but not a Pydantic model (class ${name}(BaseModel)), so it isn't a tool regressly can read`);
+    return {
+      name,
+      ...(model.doc ? { description: model.doc } : {}),
+      input_schema: model.schema,
+    };
+  }
+  const decs = decorators(source, found.index, reader);
+  const dec = decs.find(isToolDecorator);
+  if (!dec) throw new CodeError(`${name} in ${path} is a function without @tool or @function_tool, so it isn't a tool regressly can read`);
+  return types.functionTool(name, found.header, dec);
+}
+
+interface Model {
+  schema: Schema;
+  doc?: string;
+}
+
+interface Field {
+  schema: Schema;
+  required: boolean;
+  alias?: string;
+}
+
+/** Names that hold a run's context, not something the model fills in. */
+const INJECTED = new Set([
+  "RunnableConfig",
+  "InjectedToolArg",
+  "InjectedState",
+  "InjectedStore",
+  "InjectedToolCallId",
+  "ToolRuntime",
+  "RunContextWrapper",
+  "CallbackManagerForToolRun",
+  "AsyncCallbackManagerForToolRun",
+]);
+
+class Types {
+  private seen = new Set<string>();
+  constructor(
+    private source: string,
+    private reader: (at: number) => Reader,
+    private fail: Fail,
+  ) {}
+
+  /** The body of a class: the lines indented under its header. Returns [start, end) and the indent. */
+  private block(header: number): { start: number; end: number; indent: string } | undefined {
+    const r = this.reader(header);
+    // class X(Base): or def f(...) -> T: ... the header ends at the first : outside brackets
+    let i = header;
+    let depth = 0;
+    for (; i < this.source.length; i++) {
+      const c = this.source[i];
+      if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) depth--;
+      else if (c === ":" && !depth) break;
+      else if ((c === "'" || c === '"') && depth) {
+        r.i = i;
+        r.string();
+        i = r.i - 1;
+      }
+    }
+    const nl = this.source.indexOf("\n", i);
+    if (nl < 0) return undefined;
+    const rest = this.source.slice(nl + 1);
+    const indent = /^([ \t]+)\S/m.exec(rest)?.[1];
+    if (!indent) return undefined;
+    const end = /^[^\s#]/m.exec(rest);
+    return {
+      start: nl + 1,
+      end: end ? nl + 1 + end.index : this.source.length,
+      indent,
+    };
+  }
+
+  /** Statements at the block's own indent, as [index, text-from-there]. */
+  private *statements(block: { start: number; end: number; indent: string }): Generator<number> {
+    let i = block.start;
+    while (i < block.end) {
+      const nl = this.source.indexOf("\n", i);
+      const lineEnd = nl < 0 ? this.source.length : nl;
+      const line = this.source.slice(i, lineEnd);
+      if (line.startsWith(block.indent) && /\S/.test(line[block.indent.length] ?? "") && !line.trimStart().startsWith("#")) {
+        const next = yield i + block.indent.length;
+        if (typeof next === "number" && next > lineEnd) {
+          // the statement ran over several lines; go on after it
+          const after = this.source.indexOf("\n", next);
+          i = after < 0 ? this.source.length : after + 1;
+          continue;
+        }
+      }
+      i = lineEnd + 1;
+    }
+  }
+
+  private docstring(at: number): string | undefined {
+    const r = this.reader(at);
+    const e = r.primary();
+    return e.k === "str" ? cleandoc(e.value) : undefined;
+  }
+
+  private bases(name: string): { bases: Expr[]; header: number; index: number } | undefined {
+    const found = definition(this.source, name);
+    if (!found || found.kind !== "class") return undefined;
+    const r = this.reader(found.header);
+    const bases = r.peek() === "(" ? r.items(")").args : [];
+    return { bases, header: found.header, index: found.index };
+  }
+
+  private isEnum(name: string): boolean {
+    return !!this.bases(name)?.bases.some((b) => /Enum$/.test(short(b) ?? ""));
+  }
+
+  private isModel(name: string, depth = 0): boolean {
+    if (depth > 10) return false;
+    return !!this.bases(name)?.bases.some((b) => short(b) === "BaseModel" || (b.k === "name" && !b.name.includes(".") && this.isModel(b.name, depth + 1)));
+  }
+
+  /** A Pydantic model's fields as an object schema, with fields from parent models in the same file first. */
+  model(name: string, at: number): Model | undefined {
+    const found = this.bases(name);
+    if (!found || !this.isModel(name)) return undefined;
+    if (this.seen.has(name)) this.fail(at, `"${name}" contains itself`);
+    this.seen.add(name);
+    const properties: Schema = {};
+    const required: string[] = [];
+    let extraForbid = false;
+    for (const base of found.bases) {
+      if (base.k === "name" && short(base) !== "BaseModel" && !base.name.includes(".") && this.isModel(base.name)) {
+        const parent = this.model(base.name, base.at)!;
+        Object.assign(properties, parent.schema.properties);
+        required.push(...((parent.schema.required as string[] | undefined) ?? []));
+        if (parent.schema.additionalProperties === false) extraForbid = true;
+      }
+    }
+    const block = this.block(found.header);
+    let doc: string | undefined;
+    if (block) {
+      const it = this.statements(block);
+      let first = true;
+      for (let step = it.next(); !step.done;) {
+        const i = step.value;
+        let end: number | undefined;
+        if (first && /^[rRuU]?['"]/.test(this.source.slice(i, i + 2))) {
+          doc = this.docstring(i);
+        } else {
+          const field = /^([A-Za-z_]\w*)[ \t]*:(?!=)/.exec(this.source.slice(i, i + 200));
+          const config = /^model_config[ \t]*=/.exec(this.source.slice(i, i + 50));
+          if (field && !field[1].startsWith("_")) {
+            const r = this.reader(i + field[0].length);
+            const annotation = r.expr();
+            let value: Expr | undefined;
+            if (r.peek() === "=") {
+              r.i++;
+              value = r.expr();
+            }
+            end = r.i;
+            if (!(annotation.k === "sub" && short(annotation.base) === "ClassVar")) {
+              const f = this.field(annotation, value);
+              const key = f.alias ?? field[1];
+              properties[key] = f.schema;
+              if (f.required && !required.includes(key)) required.push(key);
+            }
+          } else if (config) {
+            const r = this.reader(i + config[0].length);
+            const e = r.expr();
+            end = r.i;
+            // model_config = ConfigDict(extra="forbid") or {"extra": "forbid"}
+            const extra = e.k === "call" ? e.kwargs.extra : e.k === "dict" ? e.entries.find(([k]) => k.k === "str" && k.value === "extra")?.[1] : undefined;
+            if (extra?.k === "str" && extra.value === "forbid") extraForbid = true;
+          }
+        }
+        first = false;
+        step = it.next(end);
+      }
+    }
+    this.seen.delete(name);
+    return {
+      schema: {
+        type: "object",
+        properties,
+        ...(required.length ? { required } : {}),
+        ...(extraForbid ? { additionalProperties: false } : {}),
+      },
+      ...(doc ? { doc } : {}),
+    };
+  }
+
+  private enumValues(name: string, at: number): unknown[] {
+    const found = this.bases(name)!;
+    const block = this.block(found.header);
+    const values: unknown[] = [];
+    if (block) {
+      const it = this.statements(block);
+      for (let step = it.next(); !step.done;) {
+        const i = step.value;
+        const m = /^([A-Za-z_]\w*)[ \t]*=(?!=)/.exec(this.source.slice(i, i + 100));
+        let end: number | undefined;
+        if (m) {
+          const r = this.reader(i + m[0].length);
+          const e = r.expr();
+          end = r.i;
+          values.push(this.plain(e, `a value of ${name}`));
+        }
+        step = it.next(end);
+      }
+    }
+    if (!values.length) this.fail(at, `"${name}" is an Enum without plain values`);
+    return values;
+  }
+
+  /** A value written out in full: text, numbers, True/False/None, lists, or a member of an Enum in this file. */
+  plain(e: Expr, what: string): unknown {
+    if (e.k === "str" || e.k === "num") return e.value;
+    if (e.k === "const" && e.value !== "...") return e.value;
+    if (e.k === "list") return e.items.map((x) => this.plain(x, what));
+    if (e.k === "dict") {
+      return Object.fromEntries(
+        e.entries.map(([k, v]) => {
+          const key = this.plain(k, what);
+          if (typeof key !== "string") this.fail(k.at, `${what} with a key that isn't text`);
+          return [key, this.plain(v, what)];
+        }),
+      );
+    }
+    if (e.k === "name") {
+      const [cls, member] = e.name.split(".");
+      if (member && this.isEnum(cls)) {
+        const found = this.bases(cls)!;
+        const block = this.block(found.header);
+        const m = block && new RegExp(`^${block.indent}${member}[ \\t]*=(?!=)`, "m").exec(this.source.slice(block.start, block.end));
+        if (m) return this.plain(this.reader(block.start + m.index + m[0].length).expr(), what);
+      }
+    }
+    return this.fail(e.at, `${what} that is code`);
+  }
+
+  /** A field or parameter: its type, and what `= value` (a default, or Field(...)) adds. */
+  field(annotation: Expr | undefined, value: Expr | undefined): Field {
+    let schema = annotation ? this.schema(annotation) : {};
+    let required = true;
+    let alias: string | undefined;
+    const apply = (call: Expr & { k: "call" }) => {
+      const r = this.fieldCall(call, schema);
+      schema = r.schema;
+      if (r.hasDefault) required = false;
+      alias = r.alias ?? alias;
+    };
+    // Annotated[str, Field(description=...)]
+    if (annotation?.k === "sub" && short(annotation.base) === "Annotated") {
+      for (const meta of annotation.args.slice(1)) if (meta.k === "call" && short(meta.fn) === "Field") apply(meta);
+    }
+    if (value?.k === "call" && short(value.fn) === "Field") apply(value);
+    else if (value) {
+      schema = { ...schema, default: this.plain(value, "a default") };
+      required = false;
+    }
+    return { schema, required, ...(alias ? { alias } : {}) };
+  }
+
+  private fieldCall(call: Expr & { k: "call" }, schema: Schema): { schema: Schema; hasDefault: boolean; alias?: string } {
+    const out: Schema = { ...schema };
+    let hasDefault = false;
+    const def = call.args[0] ?? call.kwargs.default;
+    if (def && !(def.k === "const" && def.value === "...")) {
+      out.default = this.plain(def, "a default");
+      hasDefault = true;
+    }
+    if (call.kwargs.default_factory) hasDefault = true;
+    const isArray = schema.type === "array";
+    const keys: Record<string, string> = {
+      description: "description",
+      title: "title",
+      ge: "minimum",
+      le: "maximum",
+      gt: "exclusiveMinimum",
+      lt: "exclusiveMaximum",
+      min_length: isArray ? "minItems" : "minLength",
+      max_length: isArray ? "maxItems" : "maxLength",
+      pattern: "pattern",
+      examples: "examples",
+      multiple_of: "multipleOf",
+    };
+    let alias: string | undefined;
+    for (const [key, v] of Object.entries(call.kwargs)) {
+      if (key === "default" || key === "default_factory") continue;
+      if (key === "alias" || key === "serialization_alias") {
+        const a = this.plain(v, "an alias");
+        if (typeof a !== "string") this.fail(v.at, "an alias that isn't text");
+        alias = a as string;
+      } else if (key in keys) out[keys[key]] = this.plain(v, `Field(${key}=...)`);
+      else if (!["validation_alias", "frozen", "repr", "exclude", "init", "kw_only", "strict", "coerce_numbers_to_str", "validate_default"].includes(key)) {
+        this.fail(v.at, `Field(${key}=...), which regressly doesn't know`);
+      }
+    }
+    return { schema: out, hasDefault, ...(alias ? { alias } : {}) };
+  }
+
+  /** The JSON Schema a type hint stands for. */
+  schema(e: Expr): Schema {
+    if (e.k === "const" && e.value === null) return { type: "null" };
+    if (e.k === "str") return this.schema(this.reader(e.at + 1).expr()); // "Model" as a forward reference
+    if (e.k === "or") return union(e.items.map((x) => this.schema(x)));
+    if (e.k === "name") {
+      const name = short(e)!;
+      const simple: Record<string, Schema> = {
+        str: { type: "string" },
+        int: { type: "integer" },
+        float: { type: "number" },
+        bool: { type: "boolean" },
+        dict: { type: "object" },
+        Dict: { type: "object" },
+        Mapping: { type: "object" },
+        list: { type: "array", items: {} },
+        List: { type: "array", items: {} },
+        Sequence: { type: "array", items: {} },
+        set: { type: "array", items: {}, uniqueItems: true },
+        Set: { type: "array", items: {}, uniqueItems: true },
+        tuple: { type: "array", items: {} },
+        Any: {},
+        object: {},
+        datetime: { type: "string", format: "date-time" },
+        date: { type: "string", format: "date" },
+        time: { type: "string", format: "time" },
+        UUID: { type: "string", format: "uuid" },
+        EmailStr: { type: "string", format: "email" },
+        HttpUrl: {
+          type: "string",
+          format: "uri",
+          minLength: 1,
+          maxLength: 2083,
+        },
+        AnyUrl: { type: "string", format: "uri", minLength: 1 },
+      };
+      if (name in simple) return { ...simple[name] };
+      if (!e.name.includes(".") && this.isModel(e.name)) return this.model(e.name, e.at)!.schema;
+      if (!e.name.includes(".") && this.isEnum(e.name)) {
+        const values = this.enumValues(e.name, e.at);
+        const type = values.every((v) => typeof v === "string") ? "string" : values.every((v) => Number.isInteger(v)) ? "integer" : undefined;
+        return { ...(type ? { type } : {}), enum: values };
+      }
+      if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b`, "m").test(this.source)) this.fail(e.at, `"${name}" is imported from another file`);
+      return this.fail(e.at, `"${e.name}" is a type regressly can't read`);
+    }
+    if (e.k === "sub") {
+      const name = short(e.base);
+      const args = e.args.length === 1 && e.args[0].k === "list" && name !== "Literal" ? e.args[0].items : e.args;
+      switch (name) {
+        case "Optional":
+          return union([this.schema(args[0]), { type: "null" }]);
+        case "Union":
+          return union(args.map((x) => this.schema(x)));
+        case "list":
+        case "List":
+        case "Sequence":
+        case "Iterable":
+          return { type: "array", items: this.schema(args[0]) };
+        case "set":
+        case "Set":
+        case "frozenset":
+        case "FrozenSet":
+          return {
+            type: "array",
+            items: this.schema(args[0]),
+            uniqueItems: true,
+          };
+        case "tuple":
+        case "Tuple":
+          if (args.length === 2 && args[1].k === "const" && args[1].value === "...") return { type: "array", items: this.schema(args[0]) };
+          return {
+            type: "array",
+            prefixItems: args.map((x) => this.schema(x)),
+            minItems: args.length,
+            maxItems: args.length,
+          };
+        case "dict":
+        case "Dict":
+        case "Mapping":
+          return { type: "object", additionalProperties: this.schema(args[1]) };
+        case "Literal": {
+          const values = e.args.map((x) => this.plain(x, "a Literal value"));
+          const type = values.every((v) => typeof v === "string")
+            ? "string"
+            : values.every((v) => typeof v === "boolean")
+              ? "boolean"
+              : values.every((v) => Number.isInteger(v))
+                ? "integer"
+                : undefined;
+          return values.length === 1 ? { const: values[0], ...(type ? { type } : {}) } : { enum: values, ...(type ? { type } : {}) };
+        }
+        case "Annotated": {
+          let schema = this.schema(args[0]);
+          for (const meta of args.slice(1)) {
+            if (meta.k === "str") schema = { ...schema, description: meta.value };
+            else if (meta.k === "call" && short(meta.fn) === "Field") schema = this.fieldCall(meta, schema).schema;
+            else if (!(meta.k === "name" || meta.k === "call") || !INJECTED.has(short(meta.k === "call" ? meta.fn : meta) ?? ""))
+              this.fail(meta.at, "Annotated[...] details regressly doesn't know");
+          }
+          // a default from Field() belongs to the field, not the type
+          delete schema.default;
+          return schema;
+        }
+      }
+      return this.fail(e.at, `"${name}[...]" is a type regressly can't read`);
+    }
+    return this.fail(e.at, "a type regressly can't read");
+  }
+
+  /** Is this parameter filled in by the framework (config, state, run context) rather than by the model? */
+  private injected(annotation: Expr | undefined): boolean {
+    if (!annotation) return false;
+    if (annotation.k === "name") return INJECTED.has(short(annotation)!);
+    if (annotation.k === "sub") {
+      if (INJECTED.has(short(annotation.base) ?? "")) return true;
+      if (short(annotation.base) === "Annotated") return annotation.args.slice(1).some((m) => INJECTED.has(short(m.k === "call" ? m.fn : m) ?? ""));
+      if (short(annotation.base) === "Optional") return this.injected(annotation.args[0]);
+    }
+    if (annotation.k === "or") return annotation.items.some((x) => this.injected(x));
+    return false;
+  }
+
+  /** A function marked @tool / @function_tool: its parameters become the input schema. */
+  functionTool(name: string, header: number, dec: Expr): Schema {
+    const settings = dec.k === "call" ? dec : undefined;
+    const agents = short(settings ? settings.fn : dec) === "function_tool";
+    const text = (key: string) => {
+      const v = settings?.kwargs[key];
+      if (!v) return undefined;
+      const s = this.plain(v, `${key}=`);
+      if (typeof s !== "string") this.fail(v.at, `${key}= that isn't text`);
+      return s as string;
+    };
+    const flag = (key: string, fallback: boolean) => {
+      const v = settings?.kwargs[key];
+      return v ? this.plain(v, `${key}=`) === true : fallback;
+    };
+    const first = settings?.args[0];
+    const toolName = (first?.k === "str" ? first.value : undefined) ?? text("name_override") ?? text("name") ?? name;
+
+    // the parameters
+    const r = this.reader(header);
+    r.i++;
+    r.depth++;
+    const params: { name: string; annotation?: Expr; value?: Expr }[] = [];
+    for (;;) {
+      if (r.peek() === ")") break;
+      const star = /^\*{1,2}|^\//.exec(this.source.slice(r.i, r.i + 2));
+      if (star) r.i += star[0].length;
+      const p = /^[A-Za-z_]\w*/.exec(this.source.slice(r.i, r.i + 100))?.[0];
+      let annotation: Expr | undefined;
+      let value: Expr | undefined;
+      if (p) {
+        r.i += p.length;
+        if (r.peek() === ":") {
+          r.i++;
+          annotation = r.expr();
+        }
+        if (r.peek() === "=") {
+          r.i++;
+          value = r.expr();
+        }
+        if (!star && !["self", "cls"].includes(p)) params.push({ name: p, annotation, value });
+      }
+      const sep = r.peek();
+      if (sep === ",") r.i++;
+      else if (sep !== ")") this.fail(r.i, "expected , or )");
+    }
+    r.i++; // )
+    const body = this.block(r.i);
+    const doc =
+      body && /^[rRuU]?['"]/.test(this.source.slice(body.start + body.indent.length, body.start + body.indent.length + 2))
+        ? this.docstring(body.start + body.indent.length)
+        : undefined;
+    // LangChain uses the whole docstring unless parse_docstring=True; the Agents SDK always reads Args:
+    const parse = agents || flag("parse_docstring", false);
+    const parsed = doc ? parseDocstring(doc) : undefined;
+    const description = text("description_override") ?? text("description") ?? (parse ? parsed?.summary : doc);
+
+    let input: Schema;
+    const argsSchema = settings?.kwargs.args_schema;
+    if (argsSchema) {
+      if (argsSchema.k !== "name" || !this.isModel(argsSchema.name)) this.fail(argsSchema.at, "an args_schema that isn't a Pydantic model in this file");
+      input = this.model((argsSchema as { name: string }).name, argsSchema.at)!.schema;
+    } else {
+      const properties: Schema = {};
+      const required: string[] = [];
+      params.forEach((p, n) => {
+        if (this.injected(p.annotation)) return;
+        // the Agents SDK passes a run context first when the function takes one
+        if (agents && n === 0 && p.annotation && /Context/.test(short(p.annotation.k === "sub" ? p.annotation.base : p.annotation) ?? "")) return;
+        const f = this.field(p.annotation, p.value);
+        const described = parse && parsed?.args[p.name] && !f.schema.description ? { ...f.schema, description: parsed.args[p.name] } : f.schema;
+        properties[f.alias ?? p.name] = described;
+        if (f.required) required.push(f.alias ?? p.name);
+      });
+      input = {
+        type: "object",
+        properties,
+        ...(required.length ? { required } : {}),
+      };
+    }
+    // the Agents SDK makes strict schemas by default: every property required, nothing else allowed
+    if (agents && flag("strict_mode", true))
+      input = {
+        ...input,
+        required: Object.keys(input.properties as Schema),
+        additionalProperties: false,
+      };
+    return {
+      name: toolName,
+      ...(description ? { description } : {}),
+      input_schema: input,
+    };
+  }
+}
+
+/** anyOf, with a nested anyOf flattened, as pydantic writes Optional[...] and unions. */
+function union(schemas: Schema[]): Schema {
+  const flat = schemas.flatMap((s) => (Array.isArray(s.anyOf) && Object.keys(s).length === 1 ? (s.anyOf as Schema[]) : [s]));
+  return flat.length === 1 ? flat[0] : { anyOf: flat };
+}

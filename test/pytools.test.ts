@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest";
+import { extractData } from "../src/literal.js";
+import { pythonDefinition } from "../src/pytools.js";
+import { parseSuite } from "../src/suite.js";
+
+const agent = `from enum import Enum
+from typing import Annotated, Literal, Optional
+from langchain_core.tools import tool, InjectedToolArg
+from langchain_core.runnables import RunnableConfig
+from pydantic import BaseModel, ConfigDict, Field
+from .models import Customer
+
+
+class Units(str, Enum):
+    CELSIUS = "c"
+    FAHRENHEIT = "f"
+
+
+@tool
+def get_weather(city: str, units: Units = Units.CELSIUS, config: RunnableConfig = None) -> str:
+    """Get the current weather for a city.
+
+    Use it before planning anything outdoors.
+    """
+    return "sunny"
+
+
+@tool("search_docs", parse_docstring=True)
+def search(
+    query: str,  # what the user typed
+    limit: Annotated[int, Field(ge=1, le=10)] = 5,
+    tags: Optional[list[str]] = None,
+    user_id: Annotated[str, InjectedToolArg] = "",
+) -> list[str]:
+    """Search the help center.
+
+    Args:
+        query: What to look for.
+        limit: How many results
+            to return.
+
+    Returns:
+        Matching article ids.
+    """
+    return []
+
+
+def helper(x: int) -> int:
+    return x
+
+
+class Address(BaseModel):
+    street: str
+    city: str = Field(description="City name")
+
+
+class Base(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_id: str
+
+
+class CreateTicket(Base):
+    """Open a support ticket."""
+
+    title: str = Field(..., description="Short title", max_length=80)
+    priority: Literal["low", "high"] = "low"
+    address: Address | None = None
+    labels: list[str] = Field(default_factory=list)
+    reply_to: str = Field(alias="replyTo")
+    kind: ClassVar[str] = "ticket"
+
+
+class Lookup(BaseModel):
+    customer: Customer
+
+
+class Seen(BaseModel):
+    when: datetime = Field(default_factory=datetime.now)
+    at: str = make_default()
+
+
+TOOLS = [get_weather, search, CreateTicket]
+`;
+
+const read = (name: string) => {
+  const { value, line } = extractData(agent, name, "app/agent.py");
+  return { value: JSON.parse(JSON.stringify(value)), line };
+};
+
+describe("Python tools in code", () => {
+  it("reads a @tool function: name, whole docstring, typed parameters, defaults, Enum values; skips RunnableConfig", () => {
+    const { value, line } = read("get_weather");
+    expect(line).toBe(15);
+    expect(value).toEqual({
+      name: "get_weather",
+      description: "Get the current weather for a city.\n\nUse it before planning anything outdoors.",
+      input_schema: {
+        type: "object",
+        properties: {
+          city: { type: "string" },
+          units: { type: "string", enum: ["c", "f"], default: "c" },
+        },
+        required: ["city"],
+      },
+    });
+  });
+
+  it("reads @tool(name, parse_docstring=True): Args descriptions, Annotated limits, Optional, injected args left out", () => {
+    const tool = read("search").value as Record<string, any>;
+    expect(tool.name).toBe("search_docs");
+    expect(tool.description).toBe("Search the help center.");
+    expect(tool.input_schema.properties).toEqual({
+      query: { type: "string", description: "What to look for." },
+      limit: {
+        type: "integer",
+        minimum: 1,
+        maximum: 10,
+        default: 5,
+        description: "How many results to return.",
+      },
+      tags: {
+        anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }],
+        default: null,
+      },
+    });
+    expect(tool.input_schema.required).toEqual(["query"]);
+  });
+
+  it("reads a Pydantic model: docstring, Field, Literal, nested model, alias, parent fields, extra=forbid; skips ClassVar", () => {
+    const tool = read("CreateTicket").value as Record<string, any>;
+    expect(tool.name).toBe("CreateTicket");
+    expect(tool.description).toBe("Open a support ticket.");
+    const schema = tool.input_schema;
+    expect(Object.keys(schema.properties)).toEqual(["ticket_id", "title", "priority", "address", "labels", "replyTo"]);
+    expect(schema.properties.title).toEqual({
+      type: "string",
+      description: "Short title",
+      maxLength: 80,
+    });
+    expect(schema.properties.priority).toEqual({
+      enum: ["low", "high"],
+      type: "string",
+      default: "low",
+    });
+    expect(schema.properties.address.anyOf[0].properties.city).toEqual({
+      type: "string",
+      description: "City name",
+    });
+    expect(schema.properties.address.anyOf[1]).toEqual({ type: "null" });
+    expect(schema.properties.labels).toEqual({
+      type: "array",
+      items: { type: "string" },
+    });
+    expect(schema.required).toEqual(["ticket_id", "title", "replyTo"]);
+    expect(schema.additionalProperties).toBe(false);
+  });
+
+  it("reads a list of names that are tools and models in the same file", () => {
+    const tools = read("TOOLS").value as Record<string, any>[];
+    expect(tools.map((t) => t.name)).toEqual(["get_weather", "search_docs", "CreateTicket"]);
+  });
+
+  it("makes strict schemas for the OpenAI Agents SDK's @function_tool, skips its run context, reads Args", () => {
+    const code = `@function_tool(name_override="fetch")
+async def fetch_page(ctx: RunContextWrapper[Ctx], url: str, max_chars: int = 2000) -> str:
+    """Fetch a web page.
+
+    Args:
+        url: The page to fetch.
+    """
+`;
+    const tool = JSON.parse(JSON.stringify(extractData(code, "fetch_page", "tools.py").value));
+    expect(tool).toEqual({
+      name: "fetch",
+      description: "Fetch a web page.",
+      input_schema: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "The page to fetch." },
+          max_chars: { type: "integer", default: 2000 },
+        },
+        required: ["url", "max_chars"],
+        additionalProperties: false,
+      },
+    });
+  });
+
+  it("uses args_schema= when @tool gives one", () => {
+    const code = `class Query(BaseModel):
+    q: str
+
+
+@tool(args_schema=Query)
+def find(q: str) -> str:
+    """Find things."""
+`;
+    expect((extractData(code, "find", "t.py").value as Record<string, any>).input_schema).toEqual({
+      type: "object",
+      properties: { q: { type: "string" } },
+      required: ["q"],
+    });
+  });
+
+  it("refuses what it can't read, naming the reason and line", () => {
+    expect(() => read("Lookup")).toThrow(/Lookup in app\/agent.py is built with code at line 70 \("Customer" is imported from another file/);
+    expect(() => read("Seen")).toThrow(/a default that is code/);
+    expect(() => read("helper")).toThrow(/a function without @tool or @function_tool/);
+    expect(() => read("Units")).toThrow(/not a Pydantic model/);
+    expect(() => extractData("class A(BaseModel):\n    x: str = Field(json_schema_extra={})\n", "A", "a.py")).toThrow(
+      /Field\(json_schema_extra=...\), which regressly doesn't know/,
+    );
+  });
+
+  it("tells scan which names are tools, classes or plain functions", () => {
+    expect(pythonDefinition(agent, "search")).toBe("tool");
+    expect(pythonDefinition(agent, "helper")).toBe("function");
+    expect(pythonDefinition(agent, "CreateTicket")).toBe("class");
+    expect(pythonDefinition(agent, "TOOLS")).toBeUndefined();
+  });
+
+  it("works in a test file: tools: { file: agent.py, name: [get_weather, CreateTicket] } with tool-call checks", () => {
+    const yaml = `prompt: Weather in {{city}}?
+tools: { file: ../app/agent.py, name: [get_weather, CreateTicket] }
+cases:
+  - vars: { city: Oslo }
+    expect:
+      - tool-call: { name: get_weather, args: { city: Oslo } }
+`;
+    const suite = parseSuite(yaml, "tests/weather.yaml", { read: () => agent });
+    expect(suite.tools?.map((t) => t.name)).toEqual(["get_weather", "CreateTicket"]);
+    expect(suite.tools?.[1].schema.additionalProperties).toBe(false);
+  });
+});
