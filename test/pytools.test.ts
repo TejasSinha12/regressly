@@ -231,4 +231,19 @@ cases:
     expect(suite.tools?.map((t) => t.name)).toEqual(["get_weather", "CreateTicket"]);
     expect(suite.tools?.[1].schema.additionalProperties).toBe(false);
   });
+  it("reads a description kept in a constant, joined strings in brackets included (found on open_deep_research)", () => {
+    const code = `SEARCH_DESCRIPTION = (
+    "A search engine for current events. "
+    "Use it for news."
+)
+
+@tool(description=SEARCH_DESCRIPTION)
+async def web_search(queries: List[str], config: RunnableConfig = None) -> str:
+    """Fetch and summarize search results."""
+`;
+    const tool = extractData(code, "web_search", "utils.py").value as Record<string, any>;
+    expect(tool.description).toBe("A search engine for current events. Use it for news.");
+    expect(tool.input_schema).toEqual({ type: "object", properties: { queries: { type: "array", items: { type: "string" } } }, required: ["queries"] });
+    expect(extractData('ONE = ("a",)\n', "ONE", "a.py").value).toEqual(["a"]);
+  });
 });

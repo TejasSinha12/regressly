@@ -52,18 +52,22 @@ function makesTool(source: string, name: string): boolean {
 
 /**
  * A Pydantic model is only a tool when the app gives it to the model as one: bind_tools([...]), pydantic_function_tool(),
- * convert_to_openai_tool(), or a tools = [...] list. Other models (answers, database rows) are not listed.
+ * convert_to_openai_tool(), or a tools = [...] list. Other models (answers, database rows) are not listed. Returns the
+ * names a file uses this way; models are often defined in one file (state.py) and given to the model in another.
  */
-function usedAsTool(source: string, name: string): boolean {
-  return new RegExp(`(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\\s*(?::[^=\\n]*)?=)\\s*\\(?\\s*\\[?[^\\])]*\\b${name}\\b`, "i").test(source);
+export function toolUses(source: string): Set<string> {
+  const names = new Set<string>();
+  const uses = /(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\s*(?::[^=\n]*)?=)\s*\(?\s*\[?([^\])]*)/gi;
+  for (const m of source.matchAll(uses)) for (const word of m[1].matchAll(/[A-Za-z_]\w*/g)) names.add(word[0]);
+  return names;
 }
 
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
-function scanTools(source: string, path: string, names: string[], descriptions: Set<string>): FoundPrompt[] {
+function scanTools(source: string, path: string, names: string[], descriptions: Set<string>, uses: Set<string>): FoundPrompt[] {
   const found: FoundPrompt[] = [];
   for (const name of names) {
     const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
-    if (python === "function" || (python === "class" && !usedAsTool(source, name))) continue;
+    if (python === "function" || (python === "class" && !uses.has(name))) continue;
     try {
       const { value, line } = extractData(source, name, path);
       const tools = toolNames(value, name);
@@ -126,11 +130,11 @@ function preview(text: string): string {
 }
 
 /** Find the prompts in one file's source. */
-export function scanSource(source: string, path: string): FoundPrompt[] {
+export function scanSource(source: string, path: string, uses = toolUses(source)): FoundPrompt[] {
   if (!languageOf(path)) return [];
   // tools first: a tool's description is part of the tool, not a prompt of its own
   const descriptions = new Set<string>();
-  const tools = scanTools(source, path, candidates(source, path), descriptions);
+  const tools = scanTools(source, path, candidates(source, path), descriptions, uses);
   const found: FoundPrompt[] = [];
   for (const name of candidates(source, path)) {
     if (tools.some((t) => t.name === name)) continue;
@@ -173,9 +177,13 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   }
   for (const p of paths) await walk(p);
   const found: FoundPrompt[] = [];
-  for (const file of [...new Set(files)].sort()) {
+  const sources = new Map<string, string>();
+  for (const file of [...new Set(files)].sort()) sources.set(file, await readFile(file, "utf8"));
+  // the models any file gives the model as tools
+  const uses = new Set([...sources.values()].flatMap((source) => [...toolUses(source)]));
+  for (const [file, source] of sources) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push(...scanSource(await readFile(file, "utf8"), rel));
+    found.push(...scanSource(source, rel, uses));
   }
   return found;
 }

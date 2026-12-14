@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatScan, looksLikePrompt, scanSource } from "../src/scan.js";
+import { formatScan, looksLikePrompt, scanSource, toolUses } from "../src/scan.js";
 
 const python = `
 import logging
@@ -165,5 +165,11 @@ agent_tools = [make_tool("x")]
     ]);
     expect(found[1].unreadable).toBe('built with code ("Region" is imported from another file)');
     expect(formatScan(found)).toContain("tools: { file: ../app/agent.py, name: search }");
+  });
+  it("lists a model given to the model as a tool in another file (state.py and graph.py, as in open_deep_research)", () => {
+    const state = 'class ConductResearch(BaseModel):\n    """Research a topic."""\n    topic: str\n';
+    const graph = "def supervisor(state):\n    tools = [ConductResearch, think_tool]\n    return model.bind_tools(tools)\n";
+    expect(scanSource(state, "app/state.py")).toEqual([]);
+    expect(scanSource(state, "app/state.py", toolUses(graph)).map((f) => f.tools)).toEqual([["ConductResearch"]]);
   });
 });

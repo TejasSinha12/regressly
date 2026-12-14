@@ -75,7 +75,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   const start = valueStart(source, name, language);
   if (start === undefined && language === "python") {
     // a function marked @tool, or a Pydantic model: read by src/pytools.ts
-    const tool = pythonTool(source, name, path);
+    const tool = pythonTool(source, name, path, (word) => (word !== name && valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen).value) } : undefined));
     if (tool) {
       (tool as Record<symbol, unknown>)[AI_TOOL] = true;
       return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
@@ -193,7 +193,12 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       if (arrow) return arrow;
       if (c === "/" && !source.startsWith("//", i) && !source.startsWith("/*", i)) return regex();
     }
-    if (c === "[" || (language === "python" && c === "(")) return list(c === "[" ? "]" : ")");
+    if (c === "[") return list("]");
+    if (language === "python" && c === "(") {
+      // ("a" "b") is one value in brackets; ("a",) and (a, b) are tuples
+      const items = list(")");
+      return items.length === 1 && !/,\s*\)$/.test(source.slice(at, i)) ? items[0] : items;
+    }
     if (c === "{") return map();
     const text = joinedString();
     if (text !== undefined) return text;

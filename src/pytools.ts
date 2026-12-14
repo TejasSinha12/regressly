@@ -40,6 +40,8 @@ type Expr =
   | { k: "dict"; entries: [Expr, Expr][]; at: number };
 
 type Fail = (at: number, what: string) => never;
+/** Reads another top-level constant of the same file (src/literal.ts does), or undefined when there is none. */
+export type Constant = (name: string) => { value: unknown } | undefined;
 type Schema = Record<string, unknown>;
 
 function lineOf(source: string, index: number): number {
@@ -312,7 +314,7 @@ function isToolDecorator(e: Expr): boolean {
  * The tool a top-level `@tool` function or Pydantic class called `name` defines: { name, description, input_schema },
  * or undefined when the file has no top-level def or class of that name.
  */
-export function pythonTool(source: string, name: string, path: string): Schema | undefined {
+export function pythonTool(source: string, name: string, path: string, constant?: Constant): Schema | undefined {
   const found = definition(source, name);
   if (!found) return undefined;
   const fail: Fail = (at, what) => {
@@ -322,7 +324,7 @@ export function pythonTool(source: string, name: string, path: string): Schema |
     );
   };
   const reader = (at: number) => new Reader(source, at, fail);
-  const types = new Types(source, reader, fail);
+  const types = new Types(source, reader, fail, constant);
   if (found.kind === "class") {
     const model = types.model(name, found.index);
     if (!model) throw new CodeError(`${name} in ${path} is a class but not a Pydantic model (class ${name}(BaseModel)), so it isn't a tool regressly can read`);
@@ -368,6 +370,7 @@ class Types {
     private source: string,
     private reader: (at: number) => Reader,
     private fail: Fail,
+    private constant?: Constant,
   ) {}
 
   /** The body of a class: the lines indented under its header. Returns [start, end) and the indent. */
@@ -557,6 +560,11 @@ class Types {
         const block = this.block(found.header);
         const m = block && new RegExp(`^${block.indent}${member}[ \\t]*=(?!=)`, "m").exec(this.source.slice(block.start, block.end));
         if (m) return this.plain(this.reader(block.start + m.index + m[0].length).expr(), what);
+      }
+      // a top-level constant of this file: @tool(description=SEARCH_DESCRIPTION)
+      if (!member) {
+        const found = this.constant?.(e.name);
+        if (found) return found.value;
       }
     }
     return this.fail(e.at, `${what} that is code`);
