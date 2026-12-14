@@ -445,6 +445,9 @@ On [openai/openai-agents-python](https://github.com/openai/openai-agents-python)
 tools and tool lists, and names 2 it can't read: they are built by calling a function (`tool_namespace(...)`), so a
 test needs a copy of those.
 
+A small agent with two `@tool` functions and a Pydantic tool, and a test pointing at them, is in
+[examples/python-tools](examples/python-tools).
+
 `regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`
 it reads 4 of the 5 tools:
 

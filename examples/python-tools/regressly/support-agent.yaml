@@ -1,0 +1,25 @@
+# Tests the bike shop agent's real prompt and tools in app/agent.py, read from the code by name, so changing a
+# tool's parameters or docstring changes what is tested. `regressly scan app` lists what this file can point at.
+# "echo" only repeats the input and never calls a tool, so the tool checks fail until you set a real model, e.g.
+# anthropic:claude-haiku-5-5, openai:<model> or ollama:<model>.
+model: echo
+system: { file: ../app/agent.py, name: SYSTEM_PROMPT }
+prompt: "{{message}}"
+tools: { file: ../app/agent.py, name: TOOLS }
+
+cases:
+  - name: looks up the order before answering
+    vars: { message: Where is my order SC-1042? }
+    expect:
+      - tool-call: { name: get_order, args: { order_id: SC-1042 } }
+      - no-tool-call: HandOff
+
+  - name: searches help for a how-to question
+    vars: { message: How do I adjust my rear brakes? }
+    expect:
+      - tool-call: { name: search_help, args: { query: { icontains: brake } } }
+
+  - name: hands refunds to a person
+    vars: { message: The frame arrived cracked and I want my money back. }
+    expect:
+      - tool-call: { name: HandOff, args: { reason: refund } }
