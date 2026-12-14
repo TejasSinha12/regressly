@@ -16,7 +16,9 @@ calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json 
 file, or `tools: { file: ../app/agent.py, name: TOOLS }` for a constant written out in code, `name: [A, B]` for
 several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). Tools made with `tool()` and zod
 (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: name the constant, a function returning
-`tool(...)`, or a map of tools; each is named after its constant or key. regressly never runs the tools; it checks
+`tool(...)`, or a map of tools; each is named after its constant or key. In Python, name a `@tool` /
+`@function_tool` function or a Pydantic model the app gives the model as a tool (type hints, `Field(...)` and the
+docstring are read; injected parameters like `RunnableConfig` are left out). regressly never runs the tools; it checks
 which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs

@@ -57,7 +57,12 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
   returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`). regressly turns the zod
   schema into the JSON Schema the model sees and names each tool after its constant or key, like the AI SDK does
-  (`name:` inside the call wins). When scan says it can't read one (an imported enum, a zod method it doesn't know),
+  (`name:` inside the call wins). In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
+  SDK's `@tool` / `@function_tool`) or a Pydantic model the app gives the model as a tool (`bind_tools([...])`,
+  `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
+  regressly reads the type hints, `Field(...)`, `Annotated[...]` and docstring the way the framework does, and leaves
+  out parameters the framework fills in (`RunnableConfig`, `InjectedToolArg`, `RunContextWrapper`, `ToolContext`).
+  When scan says it can't read one (an imported enum or type, a zod method it doesn't know, a default made by code),
   copy the definitions: Claude's shape (`name`, `description`,
   `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
   regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
