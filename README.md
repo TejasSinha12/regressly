@@ -420,7 +420,22 @@ LangChain and Agents SDK readers, `@tool(parse_docstring=True)` and the Agents S
 description from the docstring's `Args:` section, and the Agents SDK's schemas are strict (every field required,
 nothing else allowed). A type imported from another file, or a default made by calling code, is refused by name.
 Two small differences from pydantic's own output: nested models are written in place instead of `$defs`/`$ref`, and
-the `title` labels pydantic adds are left out.
+the `title` labels pydantic adds are left out. Apart from those, the schemas are tested against real pydantic 2.12
+output for models that use every type above ([test/fixtures/pydantic](test/fixtures/pydantic); rerun
+`scripts/pydantic-schemas.py` with another pydantic version to check it).
+
+A tools list may wrap its tools in the call that sends them:
+
+```python
+TOOLS = [
+    openai.pydantic_function_tool(Lookup, name="lookup_order"),   # strict, as openai-python sends it
+    convert_to_openai_tool(search_help),                          # LangChain: same as bind_tools([search_help])
+]
+```
+
+Point the test at `TOOLS` and it gets the strict schema `pydantic_function_tool()` makes (every field required,
+no other keys, `default: None` dropped), tested against openai-python 2.21's real output. scan points at the list,
+not at the model alone, for this reason. `convert_to_openai_tool(..., strict=True)` is refused for now.
 
 On open_deep_research, scan finds the Pydantic tools in `state.py` even though they are given to the model in
 another file, and reads all four tools:
