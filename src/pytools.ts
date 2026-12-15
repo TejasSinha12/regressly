@@ -517,6 +517,14 @@ class Types {
     };
   }
 
+  /** The docstring of a class in this file, if its body starts with one. */
+  private classDoc(name: string): string | undefined {
+    const block = this.block(this.bases(name)!.header);
+    if (!block) return undefined;
+    const first = this.statements(block).next();
+    return !first.done && /^[rRuU]?['"]/.test(this.source.slice(first.value, first.value + 2)) ? this.docstring(first.value) : undefined;
+  }
+
   private enumValues(name: string, at: number): unknown[] {
     const found = this.bases(name)!;
     const block = this.block(found.header);
@@ -669,11 +677,16 @@ class Types {
         AnyUrl: { type: "string", format: "uri", minLength: 1 },
       };
       if (name in simple) return { ...simple[name] };
-      if (!e.name.includes(".") && this.isModel(e.name)) return this.model(e.name, e.at)!.schema;
+      // like pydantic, a model or Enum used as a type carries its docstring as the description
+      if (!e.name.includes(".") && this.isModel(e.name)) {
+        const model = this.model(e.name, e.at)!;
+        return model.doc ? { ...model.schema, description: model.doc } : model.schema;
+      }
       if (!e.name.includes(".") && this.isEnum(e.name)) {
         const values = this.enumValues(e.name, e.at);
         const type = values.every((v) => typeof v === "string") ? "string" : values.every((v) => Number.isInteger(v)) ? "integer" : undefined;
-        return { ...(type ? { type } : {}), enum: values };
+        const doc = this.classDoc(e.name);
+        return { ...(doc ? { description: doc } : {}), ...(type ? { type } : {}), enum: values };
       }
       if (!e.name.includes(".")) {
         const alias = this.alias(e.name);

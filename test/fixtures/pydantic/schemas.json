@@ -1,0 +1,372 @@
+{
+  "pydantic": "2.12.5",
+  "schemas": {
+    "Address": {
+      "description": "A postal address.",
+      "properties": {
+        "city": {
+          "description": "City name",
+          "type": "string"
+        },
+        "street": {
+          "type": "string"
+        },
+        "zip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "street",
+        "city"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "description": "Field limits and defaults.",
+      "properties": {
+        "aliasMe": {
+          "description": "Has an alias",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        "level": {
+          "default": 2,
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "type": "integer"
+        },
+        "mode": {
+          "const": "fast",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 20,
+          "minLength": 2,
+          "pattern": "^[a-z]+$",
+          "type": "string"
+        },
+        "note": {
+          "default": "none",
+          "description": "From Annotated",
+          "type": "string"
+        },
+        "price": {
+          "exclusiveMaximum": 1000,
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "qty": {
+          "default": 1,
+          "maximum": 99,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "price",
+        "aliasMe",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "Nested": {
+      "description": "Models inside models.",
+      "properties": {
+        "color": {
+          "description": "A paint color.",
+          "enum": [
+            "red",
+            "blue"
+          ],
+          "type": "string"
+        },
+        "home": {
+          "description": "A postal address.",
+          "properties": {
+            "city": {
+              "description": "City name",
+              "type": "string"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "street",
+            "city"
+          ],
+          "type": "object"
+        },
+        "maybe_home": {
+          "anyOf": [
+            {
+              "description": "A postal address.",
+              "properties": {
+                "city": {
+                  "description": "City name",
+                  "type": "string"
+                },
+                "street": {
+                  "type": "string"
+                },
+                "zip": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "street",
+                "city"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "others": {
+          "items": {
+            "description": "A postal address.",
+            "properties": {
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "street": {
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "street",
+              "city"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "size": {
+          "default": 1,
+          "enum": [
+            1,
+            2
+          ],
+          "type": "integer"
+        },
+        "sku": {
+          "enum": [
+            "basic",
+            "pro"
+          ],
+          "type": "string"
+        },
+        "work": {
+          "description": "Where they work",
+          "properties": {
+            "city": {
+              "description": "City name",
+              "type": "string"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "street",
+            "city"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "home",
+        "work",
+        "others",
+        "color",
+        "sku"
+      ],
+      "type": "object"
+    },
+    "Plain": {
+      "description": "Every simple type.",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "day": {
+          "format": "date",
+          "type": "string"
+        },
+        "either": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "maybe": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "newer": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "pair": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "ref": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        },
+        "uniq": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "when": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "count",
+        "ratio",
+        "on",
+        "either",
+        "pair",
+        "uniq",
+        "when",
+        "day",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "Strict": {
+      "additionalProperties": false,
+      "description": "Forbids extra keys.",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    }
+  }
+}
