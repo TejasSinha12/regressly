@@ -62,6 +62,8 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
   A list constant may wrap them: `TOOLS = [pydantic_function_tool(Lookup), convert_to_openai_tool(search)]` is read
   with the strict schema openai-python sends for the first, so point at that list rather than at the model alone.
+  When the call is made inside the request (`tools=[openai.pydantic_function_tool(Query)]`), add `strict: true`:
+  `tools: { file: ../app/agent.py, name: Query, strict: true }` (scan prints it).
   regressly reads the type hints, `Field(...)`, `Annotated[...]` and docstring the way the framework does, and leaves
   out parameters the framework fills in (`RunnableConfig`, `InjectedToolArg`, `RunContextWrapper`, `ToolContext`).
   When scan says it can't read one (an imported enum or type, a zod method it doesn't know, a default made by code),

@@ -437,6 +437,18 @@ Point the test at `TOOLS` and it gets the strict schema `pydantic_function_tool(
 no other keys, `default: None` dropped), tested against openai-python 2.21's real output. scan points at the list,
 not at the model alone, for this reason. `convert_to_openai_tool(..., strict=True)` is refused for now.
 
+When the app makes that call inside the request instead (`tools=[openai.pydantic_function_tool(Query)]`), point at
+the model and add `strict: true`. scan does this for you. On
+[openai/openai-python](https://github.com/openai/openai-python)'s `examples` folder:
+
+```
+  examples/parsing_tools.py:51  Query  (1 tool: Query)
+    tools: { file: ../examples/parsing_tools.py, name: Query, strict: true }
+```
+
+The schema regressly sends for that `Query` (four Enums, a nested model, a union) is the same as the one
+openai-python 2.21 makes from it. `strict: true` works on JSON tool files too.
+
 On open_deep_research, scan finds the Pydantic tools in `state.py` even though they are given to the model in
 another file, and reads all four tools:
 

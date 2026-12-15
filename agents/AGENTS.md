@@ -19,7 +19,8 @@ several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). To
 `tool(...)`, or a map of tools; each is named after its constant or key. In Python, name a `@tool` /
 `@function_tool` function or a Pydantic model the app gives the model as a tool (type hints, `Field(...)` and the
 docstring are read; injected parameters like `RunnableConfig` are left out). A list such as
-`TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list. regressly never runs the tools; it checks
+`TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list.
+When the call is made inside the request, point at the model with `strict: true` (scan prints it). regressly never runs the tools; it checks
 which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
