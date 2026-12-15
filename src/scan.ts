@@ -88,7 +88,10 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       }
     }
   }
-  return found;
+  // a model the file sends with pydantic_function_tool() has a strict schema there; when a list of this file holds that
+  // call, point at the list only, since the model alone would offer the model a different schema than the app does
+  const wrapped = new Set([...source.matchAll(/pydantic_function_tool\s*\(\s*([A-Za-z_]\w*)/g)].map((m) => m[1]));
+  return found.filter((f) => !(wrapped.has(f.name) && found.some((g) => g !== f && !!g.tools?.includes(f.name) && !wrapped.has(g.name))));
 }
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
