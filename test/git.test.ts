@@ -66,6 +66,26 @@ describe("reading test files at a git commit", () => {
     expect(suite.tools.map((t) => t.name)).toEqual(["get_order"]);
   });
 
+  it("reads Python @tool functions and Pydantic tools at the same commit, so a changed parameter is compared", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-pytools-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    const agent = (param: string, about: string) =>
+      `from langchain_core.tools import tool\nfrom pydantic import BaseModel, Field\n\n\n@tool\ndef get_order(${param}: str) -> str:\n    """Look up an order."""\n\n\nclass HandOff(BaseModel):\n    """Pass the chat to a person."""\n    reason: str = Field(description="${about}")\n\n\nTOOLS = [get_order, HandOff]\n`;
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, "app"));
+    await mkdir(join(repo, "regressly"));
+    await writeFile(join(repo, "app/agent.py"), agent("order_id", "Why a person is needed"));
+    await writeFile(join(repo, "regressly/bot.yaml"), "model: echo\nprompt: \"{{q}}\"\ntools: { file: ../app/agent.py, name: TOOLS }\ncases:\n  - vars: { q: x }\n    expect: [{ contains: x }]\n");
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    await writeFile(join(repo, "app/agent.py"), agent("id", "Short reason"));
+
+    const [before] = await suitesAtRef("main", ["regressly"], repo);
+    expect(before.tools.map((t) => Object.keys(t.schema.properties as object))).toEqual([["order_id"], ["reason"]]);
+    const handOff = before.tools[1].schema.properties as Record<string, { description: string }>;
+    expect(handOff.reason.description).toBe("Why a person is needed");
+  });
+
   it("is not a commit outside a git repo", async () => {
     expect(await resolveRef("main", await mkdtemp(join(tmpdir(), "regressly-nogit-")))).toBeUndefined();
   });
