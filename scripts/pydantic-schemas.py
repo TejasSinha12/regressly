@@ -3,7 +3,7 @@
 test/pytools.test.ts compares regressly's schemas with this file, so regressly's Python tool reader is checked
 against real pydantic output, not against what its docs say. CI has no pydantic, so the output is saved:
 
-    pip install pydantic
+    pip install pydantic openai
     python3 scripts/pydantic-schemas.py > test/fixtures/pydantic/schemas.json
 
 Two known, deliberate differences are removed before saving, as regressly leaves them out too: the `title` labels
@@ -15,6 +15,7 @@ import inspect
 import json
 import pathlib
 
+import openai
 import pydantic
 from pydantic import BaseModel
 
@@ -37,9 +38,14 @@ def inline(schema, defs):
 
 
 schemas = {}
+strict = {}
 for name, cls in vars(models).items():
     if inspect.isclass(cls) and issubclass(cls, BaseModel) and cls is not BaseModel and cls.__module__ == "models":
         raw = cls.model_json_schema()
         schemas[name] = inline(raw, raw.get("$defs", {}))
+        # what openai-python's pydantic_function_tool() sends: a strict schema
+        tool = openai.pydantic_function_tool(cls)["function"]
+        tool["parameters"] = inline(tool["parameters"], tool["parameters"].get("$defs", {}))
+        strict[name] = tool
 
-print(json.dumps({"pydantic": pydantic.VERSION, "schemas": schemas}, indent=2, sort_keys=True))
+print(json.dumps({"pydantic": pydantic.VERSION, "openai": openai.VERSION, "schemas": schemas, "pydantic_function_tool": strict}, indent=2, sort_keys=True))

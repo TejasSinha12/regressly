@@ -207,6 +207,48 @@ def order(items: list[Item], note: Optional[str] = None) -> str:
     expect(schema.required).toEqual(["items", "note"]);
   });
 
+  it("reads pydantic_function_tool() and convert_to_openai_tool() inside a tools list", () => {
+    const code = `class Lookup(BaseModel):
+    """Look up an order."""
+    order_id: str
+    note: Optional[str] = None
+
+
+@tool
+def search(query: str) -> str:
+    """Search the help pages."""
+
+
+TOOLS = [
+    openai.pydantic_function_tool(Lookup, name="lookup_order", description="Find one order."),
+    convert_to_openai_tool(search),
+    convert_to_openai_tool(Lookup, strict=False),
+]
+`;
+    const tools = JSON.parse(JSON.stringify(extractData(code, "TOOLS", "agent.py").value)) as Record<string, any>[];
+    expect(tools[0]).toEqual({
+      name: "lookup_order",
+      description: "Find one order.",
+      input_schema: {
+        type: "object",
+        description: "Look up an order.",
+        properties: { order_id: { type: "string" }, note: { anyOf: [{ type: "string" }, { type: "null" }] } },
+        required: ["order_id", "note"],
+        additionalProperties: false,
+      },
+    });
+    expect(tools[1].name).toBe("search");
+    expect(tools[2].input_schema.required).toEqual(["order_id"]);
+  });
+
+  it("refuses wrapper calls it can't read, by name", () => {
+    const read = (line: string) => () => extractData(`from .models import Order\n\n@tool\ndef search(q: str) -> str:\n    """Search."""\n\n${line}\n`, "TOOLS", "agent.py");
+    expect(read("TOOLS = [pydantic_function_tool(search)]")).toThrow(/"search" isn't a Pydantic model in this file/);
+    expect(read("TOOLS = [pydantic_function_tool(Order)]")).toThrow(/"Order" is imported from another file/);
+    expect(read("TOOLS = [convert_to_openai_tool(search, strict=True)]")).toThrow(/strict=True, which regressly doesn't read yet/);
+    expect(read("TOOLS = [convert_to_openai_tool(make_tool())]")).toThrow(/isn't a tool of this file/);
+  });
+
   it("uses args_schema= when @tool gives one", () => {
     const code = `class Query(BaseModel):
     q: str

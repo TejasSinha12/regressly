@@ -1,5 +1,5 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
-import { pythonDefinition, pythonTool } from "./pytools.js";
+import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
 import { RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -20,6 +20,9 @@ import { RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /** Marks a tool read from a `tool(...)` call; it has no name unless the call gave one. */
 export const AI_TOOL = Symbol("tool()");
+
+/** Python calls around one tool that change only how it is sent: read through, see pythonWrapper(). */
+const PY_WRAPPERS = new Set(["pydantic_function_tool", "convert_to_openai_tool"]);
 
 /** The tool keys a test needs; the rest of a tool() call (execute, needsApproval, ...) is code, skipped. */
 const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema"]);
@@ -229,6 +232,10 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
         return new ZodSchema(schema as Record<string, unknown>);
       }
     }
+    if (language === "python") {
+      const call = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\(/.exec(source.slice(i, i + 200));
+      if (call && PY_WRAPPERS.has(call[1])) return pythonWrapper(call[1], call[0].length);
+    }
     if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
       const found = constant(word, at);
       if (found !== undefined) {
@@ -238,6 +245,58 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     }
     if (source.startsWith("...", i) || (language === "python" && source[i] === "*")) return fail(at, "items spread in from elsewhere");
     return fail(at, word ? `"${word}" is a name, not a value` : "not a plain value");
+  }
+
+  /**
+   * `pydantic_function_tool(Model)` (openai-python) or `convert_to_openai_tool(tool)` (LangChain) around a tool of
+   * this file. The first gives the model's strict schema, with its own name= and description= if given; the second
+   * sends the tool as bind_tools() would.
+   */
+  function pythonWrapper(fn: string, length: number): Record<string | symbol, unknown> {
+    const at = i;
+    i += length;
+    skip();
+    const arg = /^[A-Za-z_]\w*/.exec(source.slice(i, i + 100))?.[0];
+    if (!arg || /^\s*[.([]/.test(source.slice(i + arg.length))) return fail(i, `${fn}() of something that isn't a tool of this file`);
+    i += arg.length;
+    const kwargs: Record<string, unknown> = {};
+    for (;;) {
+      skip();
+      if (source[i] === ")") break;
+      if (source[i] === ",") {
+        i++;
+        continue;
+      }
+      const key = /^([A-Za-z_]\w*)\s*=(?!=)/.exec(source.slice(i, i + 100));
+      if (!key) fail(i, `${fn}() with more than one tool`);
+      i += key![0].length;
+      kwargs[key![1]] = value();
+    }
+    i++; // )
+    const strict = fn === "pydantic_function_tool";
+    const allowed = strict ? ["name", "description"] : ["strict"];
+    for (const [key, v] of Object.entries(kwargs)) {
+      if (!allowed.includes(key)) fail(at, `${fn}() with ${key}=, which regressly doesn't read`);
+      if (key === "strict" && v === true) fail(at, `${fn}() with strict=True, which regressly doesn't read yet`);
+      if ((key === "name" || key === "description") && typeof v !== "string") fail(at, `${key}= that isn't text`);
+    }
+    const kind = pythonDefinition(source, arg);
+    if (strict ? kind !== "class" : kind !== "class" && kind !== "tool") {
+      if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${arg}\\b`, "m").test(source)) fail(at, `"${arg}" is imported from another file`);
+      fail(at, strict ? `"${arg}" isn't a Pydantic model in this file` : `"${arg}" isn't a @tool function or Pydantic model in this file`);
+    }
+    const tool = readConstant(source, arg, path, seen).value as Record<string | symbol, unknown>;
+    if (!strict) return tool;
+    // like openai-python: the docstring stays in the schema too, and the schema is strict
+    const schema = tool.input_schema as Record<string, unknown>;
+    const name = (kwargs.name as string | undefined) ?? (tool.name as string);
+    const description = (kwargs.description as string | undefined) ?? (tool.description as string | undefined);
+    return {
+      name,
+      ...(description !== undefined ? { description } : {}),
+      input_schema: strictSchema(tool.description ? { ...schema, description: tool.description } : schema),
+      [AI_TOOL]: true,
+    };
   }
 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
