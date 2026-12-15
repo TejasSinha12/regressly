@@ -868,12 +868,7 @@ class Types {
       };
     }
     // the Agents SDK makes strict schemas by default: every property required, nothing else allowed
-    if (agents && flag("strict_mode", true))
-      input = {
-        ...input,
-        required: Object.keys(input.properties as Schema),
-        additionalProperties: false,
-      };
+    if (agents && flag("strict_mode", true)) input = strictSchema(input);
     return {
       name: toolName,
       ...(description ? { description } : {}),
@@ -894,4 +889,23 @@ function fromAgents(source: string): boolean {
 function union(schemas: Schema[]): Schema {
   const flat = schemas.flatMap((s) => (Array.isArray(s.anyOf) && Object.keys(s).length === 1 ? (s.anyOf as Schema[]) : [s]));
   return flat.length === 1 ? flat[0] : { anyOf: flat };
+}
+
+/**
+ * OpenAI's strict mode, as openai-python's to_strict_json_schema() makes it for pydantic_function_tool() (the Agents
+ * SDK uses the same rules): every object, nested ones too, allows no other keys and requires all its properties, and
+ * `default: None` is dropped (the field stays nullable).
+ */
+export function strictSchema(schema: Schema): Schema {
+  const out: Schema = { ...schema };
+  const isMap = (v: unknown): v is Schema => !!v && typeof v === "object" && !Array.isArray(v);
+  if (out.type === "object" && !("additionalProperties" in out)) out.additionalProperties = false;
+  if (isMap(out.properties)) {
+    out.required = Object.keys(out.properties);
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, isMap(v) ? strictSchema(v) : v]));
+  }
+  if (isMap(out.items)) out.items = strictSchema(out.items);
+  for (const key of ["anyOf", "allOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map((v) => (isMap(v) ? strictSchema(v) : v));
+  if (out.default === null) delete out.default;
+  return out;
 }

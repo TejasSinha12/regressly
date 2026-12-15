@@ -186,6 +186,27 @@ async def fetch_page(ctx: RunContextWrapper[Ctx], url: str, max_chars: int = 200
     });
   });
 
+  it("makes nested objects strict too for the Agents SDK, and drops default None", () => {
+    const code = `class Item(BaseModel):
+    sku: str
+    qty: int = 1
+
+
+@function_tool
+def order(items: list[Item], note: Optional[str] = None) -> str:
+    """Place an order."""
+`;
+    const schema = (JSON.parse(JSON.stringify(extractData(code, "order", "tools.py").value)) as Record<string, any>).input_schema;
+    expect(schema.properties.items.items).toEqual({
+      type: "object",
+      properties: { sku: { type: "string" }, qty: { type: "integer", default: 1 } },
+      required: ["sku", "qty"],
+      additionalProperties: false,
+    });
+    expect(schema.properties.note).toEqual({ anyOf: [{ type: "string" }, { type: "null" }] });
+    expect(schema.required).toEqual(["items", "note"]);
+  });
+
   it("uses args_schema= when @tool gives one", () => {
     const code = `class Query(BaseModel):
     q: str
