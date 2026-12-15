@@ -172,6 +172,12 @@ agent_tools = [make_tool("x")]
     expect(scanSource(state, "app/state.py")).toEqual([]);
     expect(scanSource(state, "app/state.py", toolUses(graph)).map((f) => f.tools)).toEqual([["ConductResearch"]]);
   });
+  it("lists a model sent with pydantic_function_tool() inside the request with strict: true (as in openai-python's examples)", () => {
+    const source = 'class Query(BaseModel):\n    table: str\n\n\ncompletion = client.chat.completions.parse(\n    tools=[\n        openai.pydantic_function_tool(Query),\n    ],\n)\n';
+    const found = scanSource(source, "examples/parsing_tools.py", toolUses(source));
+    expect(found.map((f) => [f.name, f.strict])).toEqual([["Query", true]]);
+    expect(formatScan(found)).toContain("tools: { file: ../examples/parsing_tools.py, name: Query, strict: true }");
+  });
   it("points at the list, not the model alone, when the list sends the model with pydantic_function_tool()", () => {
     const source = 'class Lookup(BaseModel):\n    """Look up an order."""\n    order_id: str\n\n\nTOOLS = [openai.pydantic_function_tool(Lookup)]\n';
     expect(scanSource(source, "app/agent.py", toolUses(source)).map((f) => [f.name, f.tools])).toEqual([["TOOLS", ["Lookup"]]]);

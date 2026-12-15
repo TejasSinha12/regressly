@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { AI_TOOL, extractData } from "./literal.js";
+import { pythonDefinition, strictSchema } from "./pytools.js";
 import type { Tool } from "./providers.js";
 
 /**
@@ -138,6 +139,8 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
     } catch {
       throw new SuiteError(`${where}: "tools" points to ${value.file}, which could not be read (looked for ${path})`);
     }
+    if (value.strict !== undefined && typeof value.strict !== "boolean") throw new SuiteError(`${where}: "tools": strict must be true or false`);
+    if (value.strict) return toolsOf({ file: value.file, ...(value.name !== undefined ? { name: value.name } : {}) }, where, read).map((t) => strictTool(t, text, value));
     if (value.name !== undefined) return toolsOf(toolsFromCode(text, value.file, value.name, where), `${where} (tools from ${value.file})`, read);
     let data: unknown;
     try {
@@ -170,11 +173,25 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
   });
 }
 
-/** `tools: { file: tools.json }`, or `{ file: app/tools.py, name: TOOLS }` (or a list of names) for tools kept in code. */
-function isToolsRef(value: unknown): value is { file: string; name?: string | string[] } {
+/**
+ * `strict: true` sends a tool as OpenAI's strict mode needs it, the way openai-python's pydantic_function_tool() does,
+ * for apps that wrap a model in that call where the request is made. A Pydantic model's docstring stays in its schema
+ * too, as there.
+ */
+function strictTool(tool: Tool, source: string, ref: { file: string; name?: string | string[] }): Tool {
+  const model = languageOf(ref.file) === "python" && pythonDefinition(source, tool.name) === "class" && tool.description;
+  return { ...tool, schema: strictSchema(model ? { ...tool.schema, description: tool.description } : tool.schema) };
+}
+
+/**
+ * `tools: { file: tools.json }`, or `{ file: app/tools.py, name: TOOLS }` (or a list of names) for tools kept in code,
+ * either with `strict: true`.
+ */
+function isToolsRef(value: unknown): value is { file: string; name?: string | string[]; strict?: unknown } {
   if (isFileRef(value)) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const v = value as Record<string, unknown>;
+  const { strict, ...v } = value as Record<string, unknown>;
+  if (strict !== undefined && Object.keys(v).length === 1 && typeof v.file === "string") return true;
   const names = Array.isArray(v.name) ? v.name : [v.name];
   return Object.keys(v).length === 2 && typeof v.file === "string" && names.length > 0 && names.every((n) => typeof n === "string" && n);
 }

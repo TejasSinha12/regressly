@@ -27,6 +27,8 @@ export interface FoundPrompt {
   unreadable?: string;
   /** Set when this is a list of tools the app gives the model, not a prompt: the tool names. */
   tools?: string[];
+  /** A Pydantic model the app sends with pydantic_function_tool(): a test reads it with strict: true. */
+  strict?: boolean;
 }
 
 /** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
@@ -54,11 +56,13 @@ function makesTool(source: string, name: string): boolean {
  * A Pydantic model is only a tool when the app gives it to the model as one: bind_tools([...]), pydantic_function_tool(),
  * convert_to_openai_tool(), or a tools = [...] list. Other models (answers, database rows) are not listed. Returns the
  * names a file uses this way; models are often defined in one file (state.py) and given to the model in another.
+ * A model wrapped in pydantic_function_tool() is also marked "strict:<name>", since that call sends a strict schema.
  */
 export function toolUses(source: string): Set<string> {
   const names = new Set<string>();
   const uses = /(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\s*(?::[^=\n]*)?=)\s*\(?\s*\[?([^\])]*)/gi;
   for (const m of source.matchAll(uses)) for (const word of m[1].matchAll(/[A-Za-z_]\w*/g)) names.add(word[0]);
+  for (const m of source.matchAll(/pydantic_function_tool\s*\(\s*([A-Za-z_]\w*)/g)) names.add(`strict:${m[1]}`);
   return names;
 }
 
@@ -72,7 +76,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       const { value, line } = extractData(source, name, path);
       const tools = toolNames(value, name);
       if (tools) {
-        found.push({ file: path, line, name, vars: [], preview: "", tools });
+        found.push({ file: path, line, name, vars: [], preview: "", tools, ...(python === "class" && uses.has(`strict:${name}`) ? { strict: true } : {}) });
         for (const t of toolList(value, name) as Record<string, unknown>[]) {
           const d = (t.function as Record<string, unknown> | undefined)?.description ?? t.description;
           if (typeof d === "string") descriptions.add(d.trim());
@@ -88,10 +92,9 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       }
     }
   }
-  // a model the file sends with pydantic_function_tool() has a strict schema there; when a list of this file holds that
-  // call, point at the list only, since the model alone would offer the model a different schema than the app does
-  const wrapped = new Set([...source.matchAll(/pydantic_function_tool\s*\(\s*([A-Za-z_]\w*)/g)].map((m) => m[1]));
-  return found.filter((f) => !(wrapped.has(f.name) && found.some((g) => g !== f && !!g.tools?.includes(f.name) && !wrapped.has(g.name))));
+  // a model the app sends with pydantic_function_tool() has a strict schema there; when a list of this file holds that
+  // call, point at the list only. Otherwise (the call is made inside the request) the model is listed with strict: true.
+  return found.filter((f) => !(f.strict && found.some((g) => g !== f && !g.strict && !!g.tools?.includes(f.name))));
 }
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
@@ -223,7 +226,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`Found ${readableTools.length} tool list${readableTools.length === 1 ? "" : "s"} the app gives the model:`, "");
     for (const t of readableTools) {
       lines.push(`  ${t.file}:${t.line}  ${t.name}  (${t.tools!.length} tool${t.tools!.length === 1 ? "" : "s"}: ${t.tools!.join(", ")})`);
-      lines.push(`    tools: { file: ${up}/${t.file}, name: ${t.name} }`, "");
+      lines.push(`    tools: { file: ${up}/${t.file}, name: ${t.name}${t.strict ? ", strict: true" : ""} }`, "");
     }
   }
   const builtTools = toolLists.filter((t) => t.unreadable);

@@ -226,6 +226,30 @@ cases:
     expect(() => at("{ file: ../app/tools.json, name: TOOLS }")).toThrow(/is not code. Leave name out/);
   });
 
+  it("reads tools with strict: true the way pydantic_function_tool() sends them", () => {
+    const files: Record<string, string> = {
+      [join("app", "agent.py")]: 'class Lookup(BaseModel):\n    """Look up an order."""\n    order_id: str\n    note: Optional[str] = None\n',
+      [join("app", "tools.json")]: '[{"name": "get_order", "parameters": {"type": "object", "properties": {"id": {"type": "string"}}}}]',
+    };
+    const read = (p: string) => files[p];
+    const at = (ref: string) => parseSuite(withTools("").replace("tools:\n", `tools: ${ref}\n`), join("tests", "t.yaml"), { read });
+    expect(at("{ file: ../app/agent.py, name: Lookup, strict: true }").tools[0].schema).toEqual({
+      type: "object",
+      description: "Look up an order.",
+      properties: { order_id: { type: "string" }, note: { anyOf: [{ type: "string" }, { type: "null" }] } },
+      required: ["order_id", "note"],
+      additionalProperties: false,
+    });
+    expect(at("{ file: ../app/agent.py, name: Lookup, strict: false }").tools[0].schema.required).toEqual(["order_id"]);
+    expect(at("{ file: ../app/tools.json, strict: true }").tools[0].schema).toEqual({
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+      additionalProperties: false,
+    });
+    expect(() => at("{ file: ../app/agent.py, name: Lookup, strict: yes please }")).toThrow(/strict must be true or false/);
+  });
+
   it("refuses tool checks that name a tool the file doesn't offer", () => {
     const file = (check: string, tools = "tools: [{ name: get_order }]") => `
 model: echo
