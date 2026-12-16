@@ -23,8 +23,13 @@ export class ZodSchema {
     public optional = false,
     /** Written out with the AI SDK's jsonSchema(), not zod: sent as it is. */
     public plain = false,
+    /** Optional only because of `.default()`: an object field the "output" schema (LangChain) still requires. */
+    public defaulted = false,
   ) {}
 }
+
+/** On an object schema: its fields that may be left out only because they have a default. */
+const DEFAULTED = Symbol("defaulted fields");
 
 /** A regex literal (`/^\d+$/i`) read from code. */
 export class RegexLiteral {
@@ -57,7 +62,7 @@ export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): Zo
   if (!base || !base.args) fail(`zod schema without a type`);
   let out = baseSchema(base.method, base.args!, fail);
   for (const call of rest) out = modify(out, call, fail);
-  return new ZodSchema(compact(out.schema), out.optional);
+  return new ZodSchema(compact(out.schema), out.optional, false, out.defaulted);
 }
 
 /**
@@ -65,7 +70,8 @@ export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): Zo
  * A branch with anything more than a type (a limit, a description) keeps the anyOf, as in zod.
  */
 function compact(schema: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+  const out: Record<string | symbol, unknown> = {};
+  if (DEFAULTED in schema) out[DEFAULTED] = (schema as Record<symbol, unknown>)[DEFAULTED];
   for (const [key, value] of Object.entries(schema)) {
     if (key === "properties" && value && typeof value === "object") out[key] = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, compact(v as Record<string, unknown>)]));
     else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out[key] = value.map((v) => compact(v as Record<string, unknown>));
@@ -102,6 +108,28 @@ export function closeObjects(schema: Record<string, unknown>): Record<string, un
   }
   if (out.items && typeof out.items === "object") out.items = Array.isArray(out.items) ? out.items.map(closeObjects) : closeObjects(out.items as Record<string, unknown>);
   for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(closeObjects);
+  return out;
+}
+
+/**
+ * What LangChain JS sends for a zod schema: zod's "output" schema with every object made strict. A field with a
+ * default is required (it always has a value once parsed), and every object is closed, loose ones too.
+ */
+export function langchainSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...schema };
+  const types = ([] as unknown[]).concat(out.type);
+  if (types.includes("object") && out.properties && typeof out.properties === "object") {
+    const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
+    const required = new Set([...((out.required as string[]) ?? []), ...defaulted]);
+    const keys = Object.keys(out.properties);
+    if (required.size) out.required = keys.filter((k) => required.has(k));
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, langchainSchema(v as Record<string, unknown>)]));
+    out.additionalProperties = false;
+  } else if (types.includes("object") && out.additionalProperties && typeof out.additionalProperties === "object") {
+    out.additionalProperties = langchainSchema(out.additionalProperties as Record<string, unknown>);
+  }
+  if (out.items && typeof out.items === "object" && !Array.isArray(out.items)) out.items = langchainSchema(out.items as Record<string, unknown>);
+  for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(langchainSchema);
   return out;
 }
 
@@ -190,17 +218,21 @@ function objectSchema(shape: unknown, fail: (what: string) => never): ZodSchema 
   if (!shape || typeof shape !== "object" || Array.isArray(shape) || shape instanceof ZodSchema) fail("z.object() needs its fields written out in the file");
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
+  const defaulted: string[] = [];
   for (const [key, value] of Object.entries(shape as Record<string, unknown>)) {
     const field = schemaArg(value, `field "${key}"`, fail);
     properties[key] = field.schema;
     if (!field.optional) required.push(key);
+    else if (field.defaulted) defaulted.push(key);
   }
-  return new ZodSchema({ type: "object", properties, ...(required.length ? { required } : {}) });
+  const schema: Record<string | symbol, unknown> = { type: "object", properties, ...(required.length ? { required } : {}) };
+  if (defaulted.length) schema[DEFAULTED] = defaulted;
+  return new ZodSchema(schema);
 }
 
 /** zod writes `.nullable()` as anyOf [schema, null]; compact() turns a bare type into `type: [t, "null"]`, as zod does. */
 function nullable(s: ZodSchema): ZodSchema {
-  return new ZodSchema({ anyOf: [s.schema, { type: "null" }] }, s.optional);
+  return new ZodSchema({ anyOf: [s.schema, { type: "null" }] }, s.optional, false, s.defaulted);
 }
 
 function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): ZodSchema {
@@ -209,7 +241,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
   const n = args[0];
   const num = (): number => (typeof n === "number" ? n : fail(`.${method}() needs a number written out in the file`));
-  const set = (key: string, value: unknown) => new ZodSchema({ ...schema, [key]: value }, s.optional);
+  const set = (key: string, value: unknown) => new ZodSchema({ ...schema, [key]: value }, s.optional, false, s.defaulted);
   if (NO_SCHEMA.has(method)) return s;
   switch (method) {
     case "describe":
@@ -222,7 +254,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "nullable":
       return nullable(s);
     case "default":
-      return new ZodSchema({ ...schema, default: n }, true);
+      return new ZodSchema({ ...schema, default: n }, true, false, true);
     case "array":
       return new ZodSchema({ type: "array", items: schema }, false);
     case "or":
@@ -230,7 +262,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "int": {
       const low = "minimum" in schema || "exclusiveMinimum" in schema ? {} : { minimum: -SAFE };
       const high = "maximum" in schema || "exclusiveMaximum" in schema ? {} : { maximum: SAFE };
-      return new ZodSchema({ ...schema, type: "integer", ...low, ...high }, s.optional);
+      return new ZodSchema({ ...schema, type: "integer", ...low, ...high }, s.optional, false, s.defaulted);
     }
     case "email":
     case "url":
@@ -240,7 +272,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "time":
     case "ipv4":
     case "ipv6":
-      return new ZodSchema(format(schema, method, args, fail), s.optional);
+      return new ZodSchema(format(schema, method, args, fail), s.optional, false, s.defaulted);
     case "regex":
       if (!(n instanceof RegexLiteral)) fail(".regex() needs a /regex/ written out in the file");
       return set("pattern", (n as RegexLiteral).source);
@@ -251,19 +283,23 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "partial":
       if (type !== "object") break;
       delete schema.required;
-      return new ZodSchema(schema, s.optional);
+      delete (schema as Record<symbol, unknown>)[DEFAULTED];
+      return new ZodSchema(schema, s.optional, false, s.defaulted);
     case "extend": {
       if (type !== "object") break;
       const more = objectSchema(n, fail).schema;
       const required = [...((schema.required as string[]) ?? []).filter((k) => !(k in (more.properties as object))), ...((more.required as string[]) ?? [])];
-      const { required: _, ...without } = schema;
-      return new ZodSchema({ ...without, properties: { ...(schema.properties as object), ...(more.properties as object) }, ...(required.length ? { required } : {}) }, s.optional);
+      const defaulted = [...(((schema as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? []).filter((k) => !(k in (more.properties as object))), ...(((more as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? [])];
+      const { required: _, [DEFAULTED]: __, ...without } = schema as Record<string | symbol, unknown>;
+      const out: Record<string | symbol, unknown> = { ...without, properties: { ...(schema.properties as object), ...(more.properties as object) }, ...(required.length ? { required } : {}) };
+      if (defaulted.length) out[DEFAULTED] = defaulted;
+      return new ZodSchema(out, s.optional, false, s.defaulted);
     }
     case "nonempty":
       return set(type === "array" ? "minItems" : "minLength", 1);
     case "length": {
       const [lo, hi] = type === "array" ? ["minItems", "maxItems"] : ["minLength", "maxLength"];
-      return new ZodSchema({ ...schema, [lo]: num(), [hi]: num() }, s.optional);
+      return new ZodSchema({ ...schema, [lo]: num(), [hi]: num() }, s.optional, false, s.defaulted);
     }
     case "min":
     case "max":
@@ -300,5 +336,10 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
 function bound(s: ZodSchema, key: string, value: number): ZodSchema {
   const other: Record<string, string> = { minimum: "exclusiveMinimum", exclusiveMinimum: "minimum", maximum: "exclusiveMaximum", exclusiveMaximum: "maximum" };
   const { [other[key]]: _, ...rest } = s.schema;
-  return new ZodSchema({ ...rest, [key]: value }, s.optional);
+  return new ZodSchema({ ...rest, [key]: value }, s.optional, false, s.defaulted);
+}
+
+/** A schema without regressly's own markers (like the list of fields with a default): only what is sent. */
+export function plainJson(schema: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(schema));
 }

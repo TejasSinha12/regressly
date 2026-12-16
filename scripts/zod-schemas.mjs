@@ -1,31 +1,42 @@
-// Write the JSON Schema the Vercel AI SDK really sends for the zod tools in test/fixtures/zod/tools.mjs.
+// Write the JSON Schema real libraries send for the zod tools in test/fixtures/zod/: the Vercel AI SDK's tool()
+// (tools.mjs) and LangChain JS's tool(fn, { schema }) (langchain.mjs).
 //
 // test/zod-real.test.ts compares regressly's schemas with this file, so regressly's zod reader is checked against
-// real zod and AI SDK output, not against what their docs say. CI has neither package, so the output is saved.
-// Run it from any folder where both are installed:
+// real library output, not against what their docs say. CI has none of these packages, so the output is saved.
+// Run it from any folder where they are installed:
 //
-//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai
+//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core
 //   node /path/to/regressly/scripts/zod-schemas.mjs > /path/to/regressly/test/fixtures/zod/schemas.json
 //
-// The fixture is copied next to that folder's node_modules so its `import "zod"` and `import "ai"` resolve.
+// The fixtures are copied next to that folder's node_modules so their imports resolve. The "$schema" line the
+// libraries add is left out: regressly doesn't write it.
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
-const fixture = new URL("../test/fixtures/zod/tools.mjs", import.meta.url);
-const copy = join(process.cwd(), "regressly-zod-fixture.mjs");
-copyFileSync(fixture, copy);
-
 const require = createRequire(join(process.cwd(), "package.json"));
-const version = (name) => JSON.parse(readFileSync(require.resolve(`${name}/package.json`), "utf8")).version;
-const { asSchema } = await import(pathToFileURL(require.resolve("ai")).href);
-const tools = await import(pathToFileURL(copy).href);
+const version = (name) => JSON.parse(readFileSync(join(process.cwd(), "node_modules", name, "package.json"), "utf8")).version;
+const load = async (file) => {
+  const copy = join(process.cwd(), `regressly-fixture-${file}`);
+  copyFileSync(new URL(`../test/fixtures/zod/${file}`, import.meta.url), copy);
+  return import(pathToFileURL(copy).href);
+};
+const withoutSchemaLine = ({ $schema, ...schema }) => schema;
 
-const schemas = {};
-for (const [name, tool] of Object.entries(tools)) {
-  // asSchema() is what the AI SDK calls before it puts a tool's schema in the request
-  const { $schema, ...schema } = await asSchema(tool.inputSchema).jsonSchema;
-  schemas[name] = { description: tool.description, input_schema: schema };
+// asSchema() is what the AI SDK calls before it puts a tool's schema in the request
+const { asSchema } = await import(pathToFileURL(require.resolve("ai")).href);
+const ai = {};
+for (const [name, tool] of Object.entries(await load("tools.mjs"))) {
+  ai[name] = { description: tool.description, input_schema: withoutSchemaLine(await asSchema(tool.inputSchema).jsonSchema) };
 }
-console.log(JSON.stringify({ zod: version("zod"), ai: version("ai"), tools: schemas }, null, 2));
+
+// convertToOpenAITool() is what LangChain's chat models call in bindTools()
+const { convertToOpenAITool } = await import(pathToFileURL(require.resolve("@langchain/core/utils/function_calling")).href);
+const langchain = {};
+for (const [name, tool] of Object.entries(await load("langchain.mjs"))) {
+  const { function: f } = convertToOpenAITool(tool);
+  langchain[name] = { description: f.description, input_schema: withoutSchemaLine(f.parameters) };
+}
+
+console.log(JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), tools: ai, langchain }, null, 2));

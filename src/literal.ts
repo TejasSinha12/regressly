@@ -1,6 +1,6 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
 import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
-import { closeObjects, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
+import { closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -60,7 +60,7 @@ export function extractData(source: string, name: string, path: string): CodeDat
 
 /** Zod schemas become their JSON Schema once the whole value is read. */
 function plain(value: unknown): unknown {
-  if (value instanceof ZodSchema) return value.schema;
+  if (value instanceof ZodSchema) return plainJson(value.schema);
   if (value instanceof RegexLiteral) return `/${value.source}/${value.flags}`;
   if (Array.isArray(value)) return value.map(plain);
   if (value && typeof value === "object") {
@@ -400,15 +400,21 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     const tool: Record<string | symbol, unknown> = {
       ...(settings.name !== undefined ? { name: settings.name } : {}),
       ...(settings.description !== undefined ? { description: settings.description } : {}),
-      ...(schema ? { input_schema: aiSdkSchema(schema as ZodSchema, !langchain && settings.name === undefined) } : {}),
+      ...(schema ? { input_schema: sentSchema(schema as ZodSchema, langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "other") } : {}),
     };
     tool[AI_TOOL] = true;
     return tool;
   }
 
-  /** The AI SDK (a tool() with no name of its own) closes every object in a zod schema before sending it. */
-  function aiSdkSchema(schema: ZodSchema, aiSdk: boolean): Record<string, unknown> {
-    return aiSdk && !schema.plain ? closeObjects(schema.schema) : schema.schema;
+  /**
+   * A zod schema as the library sends it: the AI SDK (a tool() with no name of its own) closes every object;
+   * LangChain sends zod's "output" schema, made strict. jsonSchema() is sent as written.
+   */
+  function sentSchema(schema: ZodSchema, library: "ai-sdk" | "langchain" | "other"): Record<string, unknown> {
+    if (schema.plain) return schema.schema;
+    if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
+    if (library === "langchain") return plainJson(langchainSchema(schema.schema));
+    return plainJson(schema.schema);
   }
 
   /** A function that returns a value directly: `({ session }) => tool({...})`, `async x => (...)`. */

@@ -226,8 +226,24 @@ describe("the AI SDK closes objects", () => {
     });
   });
 
-  it("leaves OpenAI Agents SDK and LangChain tools as zod writes them", () => {
+  it("leaves OpenAI Agents SDK tools as zod writes them", () => {
     expect((json(extractData(agents, "refund", "a.ts").value) as any).input_schema.additionalProperties).toBeUndefined();
-    expect((json(extractData(agents, "multiply", "a.ts").value) as any).input_schema.additionalProperties).toBeUndefined();
+  });
+});
+
+describe("LangChain JS sends zod's output schema, made strict", () => {
+  it("requires fields with a default and closes every object, loose ones too", () => {
+    const code = `export const t = tool(async () => "", { name: "t", schema: z.object({ a: z.string(), n: z.int().default(3), o: z.string().optional(), later: z.string().default("x").optional(), loose: z.looseObject({ b: z.string().default("y") }) }) });`;
+    const schema = (json(extractData(code, "t", "a.ts").value) as any).input_schema;
+    expect(schema.required).toEqual(["a", "n", "loose"]);
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.properties.loose).toEqual({ type: "object", properties: { b: { type: "string", default: "y" } }, required: ["b"], additionalProperties: false });
+  });
+
+  it("keeps extend() and partial() right about which defaults are required", () => {
+    const code = `export const t = tool(async () => "", { name: "t", schema: z.object({ a: z.string().default("x"), b: z.string() }).extend({ c: z.int().default(1) }).partial() });`;
+    expect((json(extractData(code, "t", "a.ts").value) as any).input_schema.required).toBeUndefined();
+    const extended = `export const t = tool(async () => "", { name: "t", schema: z.object({ a: z.string().default("x") }).extend({ c: z.int().default(1) }) });`;
+    expect((json(extractData(extended, "t", "a.ts").value) as any).input_schema.required).toEqual(["a", "c"]);
   });
 });
