@@ -90,6 +90,8 @@ describe("reading tool() and zod schemas from code", () => {
           exact: { anyOf: [{ type: "string", const: "yes" }, { type: "boolean" }] },
         },
         required: ["unit", "tags", "note", "exact"],
+        // the AI SDK closes every object in a zod schema
+        additionalProperties: false,
       },
     });
   });
@@ -97,8 +99,9 @@ describe("reading tool() and zod schemas from code", () => {
   it("reads a function that returns tool() directly, and jsonSchema()", () => {
     expect(json(extractData(aiSdk, "createDocument", "lib/tools.ts").value)).toEqual({
       description: "Create a document.",
-      input_schema: { type: "object", properties: { title: { type: "string", minLength: 1 } }, required: ["title"], description: "New document" },
+      input_schema: { type: "object", properties: { title: { type: "string", minLength: 1 } }, required: ["title"], description: "New document", additionalProperties: false },
     });
+    // jsonSchema() is sent as written: not closed
     expect((extractData(aiSdk, "search", "lib/tools.ts").value as any).input_schema).toEqual({ type: "object", properties: { q: { type: "string" } } });
   });
 
@@ -154,7 +157,7 @@ describe("tests that point at tool() tools", () => {
     const all = suite("{ file: ../lib/tools.ts, name: tools }").tools;
     expect(all.map((t) => t.name)).toEqual(["getWeather", "search", "lookup"]);
     // zod 4 adds its uuid pattern next to the format
-    expect(all[2].schema).toEqual({ type: "object", properties: { id: { type: "string", format: "uuid", pattern: expect.stringMatching(/^\^\(\[0-9a-fA-F\]\{8\}-/) } }, required: ["id"] });
+    expect(all[2].schema).toEqual({ type: "object", properties: { id: { type: "string", format: "uuid", pattern: expect.stringMatching(/^\^\(\[0-9a-fA-F\]\{8\}-/) } }, required: ["id"], additionalProperties: false });
   });
 
   it("keeps a name the tool gives itself", () => {
@@ -204,5 +207,27 @@ describe("zod schemas come out as zod 4's toJSONSchema() writes them", () => {
     expect(() => field("z.string().datetime({ offset: true })")).toThrow(/\.datetime\(\) with options regressly can't copy yet/);
     expect(() => field("z.date()")).toThrow(/z\.date\(\) has no JSON Schema form/);
     expect(() => field("z.bigint()")).toThrow(/z\.bigint\(\) has no JSON Schema form/);
+  });
+});
+
+describe("the AI SDK closes objects", () => {
+  it("adds additionalProperties: false to every object without its own, inside lists, unions and records too", () => {
+    const code = `export const t = tool({ inputSchema: z.object({ a: z.array(z.object({ b: z.string() })), c: z.object({ d: z.string() }).nullable(), e: z.record(z.string(), z.object({})), f: z.looseObject({}) }) });`;
+    expect((json(extractData(code, "t", "a.ts").value) as any).input_schema).toEqual({
+      type: "object",
+      properties: {
+        a: { type: "array", items: { type: "object", properties: { b: { type: "string" } }, required: ["b"], additionalProperties: false } },
+        c: { anyOf: [{ type: "object", properties: { d: { type: "string" } }, required: ["d"], additionalProperties: false }, { type: "null" }] },
+        e: { type: "object", propertyNames: { type: "string" }, additionalProperties: { type: "object", properties: {}, additionalProperties: false } },
+        f: { type: "object", properties: {}, additionalProperties: {} },
+      },
+      required: ["a", "c", "e", "f"],
+      additionalProperties: false,
+    });
+  });
+
+  it("leaves OpenAI Agents SDK and LangChain tools as zod writes them", () => {
+    expect((json(extractData(agents, "refund", "a.ts").value) as any).input_schema.additionalProperties).toBeUndefined();
+    expect((json(extractData(agents, "multiply", "a.ts").value) as any).input_schema.additionalProperties).toBeUndefined();
   });
 });

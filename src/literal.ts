@@ -1,6 +1,6 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
 import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
-import { RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
+import { closeObjects, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -229,7 +229,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
         if (source[i] !== ")") fail(i, "expected )");
         i++;
         if (!schema || typeof schema !== "object" || Array.isArray(schema)) fail(at, "jsonSchema() needs a JSON Schema written out in the file");
-        return new ZodSchema(schema as Record<string, unknown>);
+        return new ZodSchema(schema as Record<string, unknown>, false, true);
       }
     }
     if (language === "python") {
@@ -378,7 +378,9 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     skip();
     i++; // (
     skip();
-    if (source[i] !== "{") {
+    // LangChain's tool(fn, { ... }) has code first; the AI SDK and the OpenAI Agents SDK take only the settings
+    const langchain = source[i] !== "{";
+    if (langchain) {
       skipCode();
       if (source[i] !== ",") fail(at, "a tool() call regressly can't read");
       i++;
@@ -398,10 +400,15 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     const tool: Record<string | symbol, unknown> = {
       ...(settings.name !== undefined ? { name: settings.name } : {}),
       ...(settings.description !== undefined ? { description: settings.description } : {}),
-      ...(schema ? { input_schema: (schema as ZodSchema).schema } : {}),
+      ...(schema ? { input_schema: aiSdkSchema(schema as ZodSchema, !langchain && settings.name === undefined) } : {}),
     };
     tool[AI_TOOL] = true;
     return tool;
+  }
+
+  /** The AI SDK (a tool() with no name of its own) closes every object in a zod schema before sending it. */
+  function aiSdkSchema(schema: ZodSchema, aiSdk: boolean): Record<string, unknown> {
+    return aiSdk && !schema.plain ? closeObjects(schema.schema) : schema.schema;
   }
 
   /** A function that returns a value directly: `({ session }) => tool({...})`, `async x => (...)`. */
