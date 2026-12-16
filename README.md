@@ -385,10 +385,26 @@ cases:
 A tool is named after its constant, or its key when `name:` points at a map of tools (`{ getWeather, search }`),
 like the AI SDK does; a `name:` inside the call wins. A constant that is a function returning `tool(...)` (a tool
 that needs the session) works the same way. Common zod types and methods are known (`string`, `number`, `int`,
-`enum`, `array`, `object`, `union`, `literal`, `optional`, `nullable`, `default`, `describe`, `min`/`max`, `regex`,
-`email`, `uuid`, ...). Anything else, or an enum imported from another file, is refused by name, never guessed, so
-a test never offers the model a different tool than the app does. Checks JSON Schema can't say (`refine`,
-`transform`) are left out; the model doesn't see them either.
+`enum`, `array`, `object`, `union`, `discriminatedUnion`, `record`, `literal`, `optional`, `nullable`, `default`,
+`describe`, `min`/`max`, `regex`, `email`, `uuid`, `datetime`, `extend`, `partial`, ...). Anything else, or an enum
+imported from another file, is refused by name, never guessed, so a test never offers the model a different tool
+than the app does. Checks JSON Schema can't say (`refine`, `transform`) are left out; the model doesn't see them
+either.
+
+The schema is the one each library really sends, not just what zod would write:
+
+| Library | What it sends | Checked against |
+| --- | --- | --- |
+| Vercel AI SDK `tool({ inputSchema })` | zod 4's input schema, with `additionalProperties: false` added to every object | real `ai` 7.1 + zod 4.6 output |
+| LangChain JS `tool(fn, { schema })` | zod 4's output schema made strict: a field with a `.default()` is required, every object is closed | real `@langchain/core` 1.5 + zod 4.6 output |
+| OpenAI Agents SDK `tool({ name, parameters })` | zod 4's schema as zod writes it; the SDK reshapes it in strict mode (optional fields become nullable and required, some limits are dropped), which regressly doesn't copy yet | not yet |
+
+The check lives in `test/fixtures/zod/`: a file of tools using every zod type and method regressly knows, and the
+output the real libraries gave for it (saved by `scripts/zod-schemas.mjs`). regressly's schemas are identical,
+apart from the `$schema` line the libraries add. That check found and fixed real differences: integers get zod's
+safe-integer range, string formats get zod's patterns, a union of plain types becomes a type list, and `z.date()`
+and `z.bigint()` are refused, because zod itself can't write them as JSON Schema (so the app can't send that tool
+either).
 
 **Python tools** are read from the code the same way: a function marked `@tool` (LangChain) or `@function_tool` /
 `@tool` from the OpenAI Agents SDK, and Pydantic models the app gives the model as tools (`bind_tools([...])`,
