@@ -56,8 +56,11 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   its own constant (scan prints this line). Tools made with `tool({ description, inputSchema: z.object(...) })`
   (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
   returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`). regressly turns the zod
-  schema into the JSON Schema the model sees and names each tool after its constant or key, like the AI SDK does
-  (`name:` inside the call wins). In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
+  schema into the JSON Schema the library really sends (the AI SDK and LangChain JS close every object; LangChain
+  requires fields with a `.default()`) and names each tool after its constant or key, like the AI SDK does
+  (`name:` inside the call wins). `z.date()` and `z.bigint()` are refused because zod can't write them as JSON
+  Schema, so the app can't send that tool either: tell the user. For the OpenAI Agents SDK, regressly sends zod's
+  own schema, not the SDK's strict version (optional fields nullable and required); say so if a test depends on it. In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
   SDK's `@tool` / `@function_tool`) or a Pydantic model the app gives the model as a tool (`bind_tools([...])`,
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
   A list constant may wrap them: `TOOLS = [pydantic_function_tool(Lookup), convert_to_openai_tool(search)]` is read
