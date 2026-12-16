@@ -87,7 +87,7 @@ describe("reading tool() and zod schemas from code", () => {
           unit: { type: "string", enum: ["celsius", "fahrenheit"] },
           tags: { type: "array", items: { type: "string", pattern: "^[a-z]+$" }, maxItems: 5 },
           note: { type: ["string", "null"] },
-          exact: { anyOf: [{ const: "yes" }, { type: "boolean" }] },
+          exact: { anyOf: [{ type: "string", const: "yes" }, { type: "boolean" }] },
         },
         required: ["unit", "tags", "note", "exact"],
       },
@@ -153,11 +153,56 @@ describe("tests that point at tool() tools", () => {
     expect(suite("{ file: ../lib/tools.ts, name: [getWeather, createDocument] }").tools.map((t) => t.name)).toEqual(["getWeather", "createDocument"]);
     const all = suite("{ file: ../lib/tools.ts, name: tools }").tools;
     expect(all.map((t) => t.name)).toEqual(["getWeather", "search", "lookup"]);
-    expect(all[2].schema).toEqual({ type: "object", properties: { id: { type: "string", format: "uuid" } }, required: ["id"] });
+    // zod 4 adds its uuid pattern next to the format
+    expect(all[2].schema).toEqual({ type: "object", properties: { id: { type: "string", format: "uuid", pattern: expect.stringMatching(/^\^\(\[0-9a-fA-F\]\{8\}-/) } }, required: ["id"] });
   });
 
   it("keeps a name the tool gives itself", () => {
     const names = parseSuite(`model: echo\nprompt: hi\ntools: { file: ../lib/agents.ts, name: [refund, multiply] }\ncases:\n  - name: a\n    expect:\n      - tool-call: multiply\n`, join("tests", "t.yaml"), { read }).tools.map((t) => t.name);
     expect(names).toEqual(["refund_order", "multiply"]);
+  });
+});
+
+describe("zod schemas come out as zod 4's toJSONSchema() writes them", () => {
+  const field = (zod: string) => (json(extractData(`const s = z.object({ x: ${zod} });`, "s", "a.ts").value) as any).properties.x;
+  const SAFE = Number.MAX_SAFE_INTEGER;
+
+  it("gives integers the safe-integer range unless the code sets a limit", () => {
+    expect(field("z.int()")).toEqual({ type: "integer", minimum: -SAFE, maximum: SAFE });
+    expect(field("z.number().int().min(0)")).toEqual({ type: "integer", minimum: 0, maximum: SAFE });
+    expect(field("z.number().min(0).int()")).toEqual({ type: "integer", minimum: 0, maximum: SAFE });
+    expect(field("z.number().int().positive()")).toEqual({ type: "integer", exclusiveMinimum: 0, maximum: SAFE });
+    expect(field("z.number().int().gt(0).lt(9)")).toEqual({ type: "integer", exclusiveMinimum: 0, exclusiveMaximum: 9 });
+  });
+
+  it("types literals, and writes unions of bare types as a type list", () => {
+    expect(field('z.literal("a")')).toEqual({ type: "string", const: "a" });
+    expect(field("z.literal(3)")).toEqual({ type: "number", const: 3 });
+    expect(field("z.literal(null)")).toEqual({ type: "null", const: null });
+    expect(field("z.union([z.string(), z.number(), z.boolean()])")).toEqual({ type: ["string", "number", "boolean"] });
+    expect(field("z.string().nullable()")).toEqual({ type: ["string", "null"] });
+    expect(field('z.string().nullable().describe("d")')).toEqual({ type: ["string", "null"], description: "d" });
+    // a branch with more than a type keeps the anyOf
+    expect(field("z.string().min(1).nullable()")).toEqual({ anyOf: [{ type: "string", minLength: 1 }, { type: "null" }] });
+    expect(field("z.int().nullable()")).toEqual({ anyOf: [{ type: "integer", minimum: -SAFE, maximum: SAFE }, { type: "null" }] });
+    expect(field('z.union([z.string().describe("a"), z.number()])')).toEqual({ anyOf: [{ type: "string", description: "a" }, { type: "number" }] });
+  });
+
+  it("writes discriminated unions as oneOf, records with their keys, and loose objects as open", () => {
+    expect(field('z.discriminatedUnion("k", [z.object({ k: z.literal("a") }), z.object({ k: z.literal("b") })])').oneOf).toHaveLength(2);
+    expect(field("z.record(z.string(), z.number())")).toEqual({ type: "object", propertyNames: { type: "string" }, additionalProperties: { type: "number" } });
+    expect(field('z.record(z.enum(["a", "b"]), z.number())')).toEqual({ type: "object", propertyNames: { type: "string", enum: ["a", "b"] }, additionalProperties: { type: "number" }, required: ["a", "b"] });
+    expect(field("z.looseObject({})")).toEqual({ type: "object", properties: {}, additionalProperties: {} });
+    expect(field("z.object({}).passthrough()")).toEqual({ type: "object", properties: {}, additionalProperties: {} });
+  });
+
+  it("adds zod's patterns to string formats, and refuses what zod can't write", () => {
+    expect(field("z.string().time()")).toEqual({ type: "string", pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$" });
+    expect(field("z.string().url()")).toEqual({ type: "string", format: "uri" });
+    expect(field('z.string().email("Bad email")')).toMatchObject({ format: "email", pattern: expect.stringContaining("@") });
+    expect(field("z.ipv4()")).toMatchObject({ type: "string", format: "ipv4" });
+    expect(() => field("z.string().datetime({ offset: true })")).toThrow(/\.datetime\(\) with options regressly can't copy yet/);
+    expect(() => field("z.date()")).toThrow(/z\.date\(\) has no JSON Schema form/);
+    expect(() => field("z.bigint()")).toThrow(/z\.bigint\(\) has no JSON Schema form/);
   });
 });

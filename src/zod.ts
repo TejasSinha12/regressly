@@ -21,6 +21,8 @@ export class ZodSchema {
   constructor(
     public schema: Record<string, unknown>,
     public optional = false,
+    /** Written out with the AI SDK's jsonSchema(), not zod: sent as it is. */
+    public plain = false,
   ) {}
 }
 
@@ -32,7 +34,20 @@ export class RegexLiteral {
   ) {}
 }
 
-const FORMATS: Record<string, string> = { email: "email", url: "uri", uuid: "uuid", datetime: "date-time", date: "date", time: "time", ipv4: "ipv4", ipv6: "ipv6" };
+const FORMATS: Record<string, string> = { email: "email", url: "uri", uuid: "uuid", datetime: "date-time", date: "date", ipv4: "ipv4", ipv6: "ipv6" };
+/** The patterns zod 4's toJSONSchema() puts next to a format (copied from zod 4.6; `time` gets a pattern only). */
+const PATTERNS: Record<string, string> = {
+  email: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+  uuid: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  datetime:
+    "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+  date: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+  time: "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+  ipv4: "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$",
+  ipv6: "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$",
+};
+/** zod 4 gives every integer the safe-integer range unless the code sets its own limits. */
+const SAFE = Number.MAX_SAFE_INTEGER;
 /** Methods that change nothing the model sees. */
 const NO_SCHEMA = new Set(["trim", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "readonly", "catch", "startsWith", "endsWith", "includes", "finite", "safe"]);
 
@@ -42,7 +57,61 @@ export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): Zo
   if (!base || !base.args) fail(`zod schema without a type`);
   let out = baseSchema(base.method, base.args!, fail);
   for (const call of rest) out = modify(out, call, fail);
+  return new ZodSchema(compact(out.schema), out.optional);
+}
+
+/**
+ * zod 4 writes a union of bare types (`anyOf: [{ type: "string" }, { type: "null" }]`) as `type: ["string", "null"]`.
+ * A branch with anything more than a type (a limit, a description) keeps the anyOf, as in zod.
+ */
+function compact(schema: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" && value && typeof value === "object") out[key] = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, compact(v as Record<string, unknown>)]));
+    else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out[key] = value.map((v) => compact(v as Record<string, unknown>));
+    else if (["items", "additionalProperties", "propertyNames"].includes(key) && value && typeof value === "object" && !Array.isArray(value)) out[key] = compact(value as Record<string, unknown>);
+    else out[key] = value;
+  }
+  const options = out.anyOf;
+  if (!Array.isArray(options) || !options.length || out.type !== undefined) return out;
+  const types: string[] = [];
+  for (const option of options as Record<string, unknown>[]) {
+    const keys = Object.keys(option);
+    if (keys.length !== 1 || keys[0] !== "type") return out;
+    for (const t of ([] as unknown[]).concat(option.type)) {
+      if (typeof t !== "string") return out;
+      if (!types.includes(t)) types.push(t);
+    }
+  }
+  const { anyOf: _, ...rest } = out;
+  return { ...rest, type: types.length === 1 ? types[0] : types };
+}
+
+/**
+ * What the Vercel AI SDK adds before it sends a zod schema: every object without its own `additionalProperties`
+ * gets `additionalProperties: false` (its addAdditionalPropertiesToJsonSchema). Not done for jsonSchema().
+ */
+export function closeObjects(schema: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...schema };
+  const types = ([] as unknown[]).concat(out.type);
+  if (types.includes("object")) {
+    const extra = out.additionalProperties;
+    out.additionalProperties = extra != null && typeof extra === "object" ? closeObjects(extra as Record<string, unknown>) : false;
+    if (out.properties && typeof out.properties === "object")
+      out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, typeof v === "object" && v ? closeObjects(v as Record<string, unknown>) : v]));
+  }
+  if (out.items && typeof out.items === "object") out.items = Array.isArray(out.items) ? out.items.map(closeObjects) : closeObjects(out.items as Record<string, unknown>);
+  for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(closeObjects);
   return out;
+}
+
+/** A string format: `.email()`, `z.uuid()`. Only an error message may be passed, as other options change zod's pattern. */
+function format(schema: Record<string, unknown>, method: string, args: unknown[], fail: (what: string) => never): Record<string, unknown> {
+  for (const arg of args) {
+    const message = typeof arg === "string" || (arg && typeof arg === "object" && !Array.isArray(arg) && Object.keys(arg).every((k) => k === "message" || k === "error"));
+    if (!message) fail(`.${method}() with options regressly can't copy yet (only an error message)`);
+  }
+  return { ...schema, type: "string", ...(FORMATS[method] ? { format: FORMATS[method] } : {}), ...(PATTERNS[method] ? { pattern: PATTERNS[method] } : {}) };
 }
 
 function schemaArg(value: unknown, what: string, fail: (what: string) => never): ZodSchema {
@@ -58,9 +127,10 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "number":
       return new ZodSchema({ type: "number" });
     case "int":
-      return new ZodSchema({ type: "integer" });
+      return new ZodSchema({ type: "integer", minimum: -SAFE, maximum: SAFE });
     case "bigint":
-      return new ZodSchema({ type: "integer" });
+    case "date":
+      return fail(`z.${method}() has no JSON Schema form (zod's toJSONSchema() refuses it, so the app can't send this tool either)`);
     case "boolean":
       return new ZodSchema({ type: "boolean" });
     case "null":
@@ -68,14 +138,17 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "any":
     case "unknown":
       return new ZodSchema({});
-    case "date":
-      return new ZodSchema({ type: "string", format: "date-time" });
     case "email":
     case "url":
     case "uuid":
-      return new ZodSchema({ type: "string", format: FORMATS[method] });
-    case "literal":
-      return new ZodSchema({ const: first });
+    case "ipv4":
+    case "ipv6":
+      return new ZodSchema(format({}, method, args, fail));
+    case "literal": {
+      const type = first === null ? "null" : typeof first;
+      if (!["string", "number", "boolean", "null"].includes(type)) fail("z.literal() needs a text, number, true/false or null written out in the file");
+      return new ZodSchema({ type, const: first });
+    }
     case "enum":
       if (!Array.isArray(first) || !first.length || !first.every((v) => typeof v === "string")) fail("z.enum() needs a list of texts written out in the file");
       return new ZodSchema({ type: "string", enum: first });
@@ -84,6 +157,7 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "looseObject": {
       const schema = objectSchema(first, fail);
       if (method === "strictObject") schema.schema.additionalProperties = false;
+      if (method === "looseObject") schema.schema.additionalProperties = {};
       return schema;
     }
     case "array":
@@ -93,9 +167,16 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
       return new ZodSchema({ anyOf: (first as unknown[]).map((s) => schemaArg(s, "each z.union() option", fail).schema) });
     case "discriminatedUnion":
       if (!Array.isArray(args[1])) fail("z.discriminatedUnion() needs a list of schemas");
-      return new ZodSchema({ anyOf: (args[1] as unknown[]).map((s) => schemaArg(s, "each z.discriminatedUnion() option", fail).schema) });
-    case "record":
-      return new ZodSchema({ type: "object", additionalProperties: schemaArg(args[args.length - 1], "z.record()'s value", fail).schema });
+      // zod writes these as oneOf: exactly one option matches
+      return new ZodSchema({ oneOf: (args[1] as unknown[]).map((s) => schemaArg(s, "each z.discriminatedUnion() option", fail).schema) });
+    case "record": {
+      const value = schemaArg(args[args.length - 1], "z.record()'s value", fail).schema;
+      if (args.length < 2) return new ZodSchema({ type: "object", additionalProperties: value });
+      // zod 4: the key schema becomes propertyNames, and a record keyed by an enum needs every key
+      const key = schemaArg(first, "z.record()'s key", fail).schema;
+      const required = Array.isArray(key.enum) ? { required: key.enum.map(String) } : {};
+      return new ZodSchema({ type: "object", propertyNames: key, additionalProperties: value, ...required });
+    }
     case "optional":
       return new ZodSchema(schemaArg(first, "z.optional()'s argument", fail).schema, true);
     case "nullable":
@@ -117,9 +198,8 @@ function objectSchema(shape: unknown, fail: (what: string) => never): ZodSchema 
   return new ZodSchema({ type: "object", properties, ...(required.length ? { required } : {}) });
 }
 
+/** zod writes `.nullable()` as anyOf [schema, null]; compact() turns a bare type into `type: [t, "null"]`, as zod does. */
 function nullable(s: ZodSchema): ZodSchema {
-  const { type, ...rest } = s.schema;
-  if (typeof type === "string") return new ZodSchema({ type: [type, "null"], ...rest }, s.optional);
   return new ZodSchema({ anyOf: [s.schema, { type: "null" }] }, s.optional);
 }
 
@@ -147,8 +227,11 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       return new ZodSchema({ type: "array", items: schema }, false);
     case "or":
       return new ZodSchema({ anyOf: [schema, schemaArg(n, ".or()'s argument", fail).schema] });
-    case "int":
-      return set("type", "integer");
+    case "int": {
+      const low = "minimum" in schema || "exclusiveMinimum" in schema ? {} : { minimum: -SAFE };
+      const high = "maximum" in schema || "exclusiveMaximum" in schema ? {} : { maximum: SAFE };
+      return new ZodSchema({ ...schema, type: "integer", ...low, ...high }, s.optional);
+    }
     case "email":
     case "url":
     case "uuid":
@@ -157,14 +240,14 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "time":
     case "ipv4":
     case "ipv6":
-      return set("format", FORMATS[method]);
+      return new ZodSchema(format(schema, method, args, fail), s.optional);
     case "regex":
       if (!(n instanceof RegexLiteral)) fail(".regex() needs a /regex/ written out in the file");
       return set("pattern", (n as RegexLiteral).source);
     case "strict":
       return set("additionalProperties", false);
     case "passthrough":
-      return set("additionalProperties", true);
+      return set("additionalProperties", {});
     case "partial":
       if (type !== "object") break;
       delete schema.required;
@@ -192,23 +275,30 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       if (type === "string") return set(low ? "minLength" : "maxLength", num());
       if (type === "array") return set(low ? "minItems" : "maxItems", num());
       if (type === "number" || type === "integer") {
-        if (method === "gt") return set("exclusiveMinimum", num());
-        if (method === "lt") return set("exclusiveMaximum", num());
-        return set(low ? "minimum" : "maximum", num());
+        if (method === "gt") return bound(s, "exclusiveMinimum", num());
+        if (method === "lt") return bound(s, "exclusiveMaximum", num());
+        return bound(s, low ? "minimum" : "maximum", num());
       }
       break;
     }
     case "positive":
-      return set("exclusiveMinimum", 0);
+      return bound(s, "exclusiveMinimum", 0);
     case "nonnegative":
-      return set("minimum", 0);
+      return bound(s, "minimum", 0);
     case "negative":
-      return set("exclusiveMaximum", 0);
+      return bound(s, "exclusiveMaximum", 0);
     case "nonpositive":
-      return set("maximum", 0);
+      return bound(s, "maximum", 0);
     case "multipleOf":
     case "step":
       return set("multipleOf", num());
   }
   return fail(`.${method}() is a zod method regressly can't copy yet${type ? ` (on a ${type})` : ""}`);
+}
+
+/** A number limit. It replaces the other kind on the same side (`.gt(0)` on an int drops the safe-integer minimum). */
+function bound(s: ZodSchema, key: string, value: number): ZodSchema {
+  const other: Record<string, string> = { minimum: "exclusiveMinimum", exclusiveMinimum: "minimum", maximum: "exclusiveMaximum", exclusiveMaximum: "maximum" };
+  const { [other[key]]: _, ...rest } = s.schema;
+  return new ZodSchema({ ...rest, [key]: value }, s.optional);
 }
