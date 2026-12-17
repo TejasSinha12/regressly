@@ -53,14 +53,20 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `tools:`. If the app keeps them in a JSON or YAML file, point at it: `tools: { file: ../app/tools.json }` (a list,
   or a request body with a `tools` list). If they are a constant written out in Python or JS/TS code, point at it
   by name: `tools: { file: ../app/agent.py, name: TOOLS }`, or `name: [SEARCH_TOOL, BOOK_TOOL]` when each tool is
-  its own constant (scan prints this line). Tools made with `tool({ description, inputSchema: z.object(...) })`
+  its own constant (scan prints this line). When the tools live in several files, make `tools:` a list of these
+  references (it may also hold tools written out): `tools: [{ file: ../lib/orders.ts, name: getOrder }, { file:
+  ../app/agent.py, name: TOOLS }]`. Tools made with `tool({ description, inputSchema: z.object(...) })`
   (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
   returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`). regressly turns the zod
   schema into the JSON Schema the library really sends (the AI SDK and LangChain JS close every object; LangChain
   requires fields with a `.default()`) and names each tool after its constant or key, like the AI SDK does
   (`name:` inside the call wins). `z.date()` and `z.bigint()` are refused because zod can't write them as JSON
-  Schema, so the app can't send that tool either: tell the user. For the OpenAI Agents SDK, regressly sends zod's
-  own schema, not the SDK's strict version (optional fields nullable and required); say so if a test depends on it. In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
+  Schema, so the app can't send that tool either: tell the user. OpenAI Agents SDK tools (`import { tool } from
+  "@openai/agents"`) get the SDK's strict schema (every field required, optional ones nullable; with a plain
+  `.optional()`, a record or a loose object the SDK also drops limits and formats and sends integers as numbers),
+  plain JSON Schema `parameters` work too, and the tool is named as the SDK names it: `name:` with dashes and spaces
+  turned into `_`, or with no `name:` the `execute` function's name (`execute` for an arrow function). Use that
+  name in `tool-call:` checks (`test --list` shows it). In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
   SDK's `@tool` / `@function_tool`) or a Pydantic model the app gives the model as a tool (`bind_tools([...])`,
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
   A list constant may wrap them: `TOOLS = [pydantic_function_tool(Lookup), convert_to_openai_tool(search)]` is read

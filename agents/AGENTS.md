@@ -14,12 +14,16 @@ For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking t
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a
 file, or `tools: { file: ../app/agent.py, name: TOOLS }` for a constant written out in code, `name: [A, B]` for
-several; Claude's `input_schema` and OpenAI's `parameters` shapes both work). Tools made with `tool()` and zod
+several; Claude's `input_schema` and OpenAI's `parameters` shapes both work; tools from several files go in a list
+of these references, which may also hold tools written out). Tools made with `tool()` and zod
 (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: name the constant, a function returning
 `tool(...)`, or a map of tools; each is named after its constant or key. The schema is the one the AI SDK or
 LangChain JS really sends (objects closed; LangChain requires fields with a default). `z.date()` / `z.bigint()` are
-refused: zod can't write them, so the app can't send that tool either. For the OpenAI Agents SDK the schema is zod's
-own, not the SDK's strict version (optional fields nullable and required). In Python, name a `@tool` /
+refused: zod can't write them, so the app can't send that tool either. OpenAI Agents SDK tools (`tool` imported from
+`@openai/agents`) get the SDK's strict schema (every field required, optional ones nullable; with a plain
+`.optional()`, a record or a loose object, no limits or formats and integers as numbers), plain JSON Schema
+`parameters` work too, and the name is the SDK's: `name:` with dashes/spaces as `_`, or the `execute` function's name
+(`execute` for an arrow function); use it in `tool-call:` checks. In Python, name a `@tool` /
 `@function_tool` function or a Pydantic model the app gives the model as a tool (type hints, `Field(...)` and the
 docstring are read; injected parameters like `RunnableConfig` are left out). A list such as
 `TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list.
