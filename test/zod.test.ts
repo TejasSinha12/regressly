@@ -273,6 +273,23 @@ describe("the OpenAI Agents SDK makes every zod tool strict, one of two ways", (
     expect(() => plain(`{ properties: { s: { type: "string" } } }`)).toThrow(/open object that has no type/);
   });
 
+  it("names a tool the way the Agents SDK does (found on openai-agents-js's examples)", () => {
+    const name = (settings: string, before = "") => (extractData(`import { tool } from "@openai/agents";\n${before}export const t = tool({ ${settings}, parameters: { type: "object", properties: {} } });`, "t", "a.ts").value as any).name;
+    // checked against real @openai/agents 0.23: an unnamed tool is named after its execute function
+    expect(name(`execute: async () => ""`)).toBe("execute");
+    expect(name(`async execute() { return ""; }`)).toBe("execute");
+    expect(name(`execute: lookupOrder`, `async function lookupOrder() { return ""; }\n`)).toBe("lookupOrder");
+    expect(name(`execute: async function findIt() { return ""; }`)).toBe("findIt");
+    expect(name(`name: "get-weather now", execute: async () => ""`)).toBe("get_weather_now");
+    expect(() => name(`description: "no execute"`)).toThrow(/no name and no execute function/);
+  });
+
+  it("goes by the import: tool from @openai/agents (or /realtime) is the Agents SDK, tool from ai the AI SDK", () => {
+    const code = (from: string) => `import { tool } from "${from}";\nexport const t = tool({ name: "w", parameters: z.object({ a: z.string().optional() }), execute: async () => "" });`;
+    expect((json(extractData(code("@openai/agents/realtime"), "t", "a.ts").value) as any).input_schema.properties.a).toEqual({ anyOf: [{ type: "string" }, { type: "null" }] });
+    expect((json(extractData(code("ai"), "t", "a.ts").value) as any).input_schema.properties.a).toEqual({ type: "string" });
+  });
+
   it("refuses zod parameters with strict: false, as the Agents SDK does", () => {
     expect(() => extractData(`export const t = tool({ name: "t", parameters: z.object({ a: z.string() }), strict: false, execute: async () => "" });`, "t", "a.ts")).toThrow(/strict: false \(the Agents SDK refuses it\)/);
   });

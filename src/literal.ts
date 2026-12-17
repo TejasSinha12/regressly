@@ -25,6 +25,21 @@ export const AI_TOOL = Symbol("tool()");
 const PY_WRAPPERS = new Set(["pydantic_function_tool", "convert_to_openai_tool"]);
 
 /** The tool keys a test needs; the rest of a tool() call (execute, needsApproval, ...) is code, skipped. */
+/** The name the OpenAI Agents SDK gives a function tool (its toFunctionToolName): spaces and other characters become _. */
+function agentsToolName(name: string): string {
+  return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
+}
+
+/**
+ * The name of a tool()'s execute function, which the OpenAI Agents SDK uses when the tool has no name: `execute: lookup`
+ * or `execute: async function lookup() {}` give "lookup"; an arrow function or a method is named "execute".
+ */
+function executeName(settings: string): string | undefined {
+  const named = /\bexecute\s*:\s*(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(settings) ?? /\bexecute\s*:\s*(?!async\b|function\b)([A-Za-z_$][\w$]*)\s*[,}\n]/.exec(settings);
+  if (named) return named[1];
+  return /\bexecute\s*[:(]/.test(settings) ? "execute" : undefined;
+}
+
 const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema", "strict"]);
 
 /**
@@ -400,22 +415,26 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       skip();
     }
     if (source[i] !== "{") fail(at, "a tool() call without its settings written out");
+    const settingsFrom = i;
     const settings = map(TOOL_KEYS);
+    const settingsText = source.slice(settingsFrom, i);
     skip();
     if (source[i] === ",") i++;
     skip();
     if (source[i] !== ")") fail(i, "expected )");
     i++;
     const schema = settings.inputSchema ?? settings.parameters ?? settings.schema;
-    const library = langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "agents";
+    const library = langchain ? "langchain" : importsTool(/^@openai\/agents(?:-[\w]+)?(?:\/[\w-]+)?$/) ? "agents" : importsTool(/^ai$/) ? "ai-sdk" : settings.name === undefined ? "ai-sdk" : "agents";
     // the OpenAI Agents SDK also takes plain JSON Schema, made strict unless the tool says strict: false
     const agentsPlain = library === "agents" && settings.parameters !== undefined && isPlainJson(schema);
     if (schema !== undefined && !(schema instanceof ZodSchema) && !agentsPlain) fail(at, "a tool() whose input schema isn't zod or jsonSchema()");
     if (library === "agents" && settings.strict === false && schema instanceof ZodSchema && !schema.plain) fail(at, "an OpenAI Agents SDK tool with zod parameters and strict: false (the Agents SDK refuses it)");
     if (settings.name !== undefined && typeof settings.name !== "string") fail(at, "a tool() whose name isn't text");
     if (settings.description !== undefined && typeof settings.description !== "string") fail(at, "a tool() whose description isn't text");
+    // the Agents SDK names a tool after its execute function when it has no name, and turns other characters into _
+    const name = library === "agents" ? agentsToolName((settings.name as string | undefined) ?? executeName(settingsText) ?? fail(at, "an OpenAI Agents SDK tool with no name and no execute function")) : settings.name;
     const tool: Record<string | symbol, unknown> = {
-      ...(settings.name !== undefined ? { name: settings.name } : {}),
+      ...(name !== undefined ? { name } : {}),
       ...(settings.description !== undefined ? { description: settings.description } : {}),
       ...(agentsPlain
         ? { input_schema: settings.strict === false ? plainJson(schema as Record<string, unknown>) : plainJson(agentsPlainSchema(schema as Record<string, unknown>, (what) => fail(at, what))) }
@@ -437,6 +456,12 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
     if (library === "langchain") return plainJson(langchainSchema(schema.schema));
     return plainJson(agentsSchema(schema.schema));
+  }
+
+  /** Whether this file imports tool from a package whose name matches. */
+  function importsTool(pkg: RegExp): boolean {
+    for (const m of source.matchAll(/^\s*import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/gm)) if (/(?:^|[\s,])tool(?:$|[\s,])/.test(m[1]) && pkg.test(m[2])) return true;
+    return false;
   }
 
   /** A JSON Schema written out in full: plain objects, lists, text, numbers, true/false and null, nothing made by code. */
