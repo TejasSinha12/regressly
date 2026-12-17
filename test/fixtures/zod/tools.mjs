@@ -101,3 +101,17 @@ export const discriminated = tool({
     ]),
   }),
 });
+
+const sku = z.string().min(3);
+const maybe = z.string().nullable();
+const Base = z.object({ id: z.string(), note: z.string(), kind: z.enum(["a", "b"]) });
+
+export const fromConstants = tool({
+  description: "Fields built from zod constants, and partial() with a list of fields.",
+  inputSchema: Base.partial({ note: true, kind: true }).extend({
+    sku: sku.describe("SKU"),
+    why: maybe.describe("Why").optional(),
+    tags: sku.array().max(3),
+    limit: z.int().default(5),
+  }),
+});

@@ -1,6 +1,6 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
 import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
-import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
+import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -236,6 +236,14 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       const call = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\(/.exec(source.slice(i, i + 200));
       if (call && PY_WRAPPERS.has(call[1])) return pythonWrapper(call[1], call[0].length);
     }
+    // a zod schema kept in a constant, with more calls on it: sku.describe("SKU")
+    if (word && language === "js" && /^\s*\./.test(source.slice(i + word.length))) {
+      const found = constant(word, at);
+      if (found?.value instanceof ZodSchema) {
+        i += word.length;
+        return zodContinue(found.value, zodChain(), (what) => fail(at, what));
+      }
+    }
     if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
       const found = constant(word, at);
       if (found !== undefined) {
@@ -338,6 +346,11 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   function zod(): ZodSchema {
     const at = i;
     i++; // z
+    return zodToSchema(zodChain(), (what) => fail(at, what));
+  }
+
+  /** The calls after a zod value: `.object({...}).describe("...")`. */
+  function zodChain(): ZodCall[] {
     const chain: ZodCall[] = [];
     for (;;) {
       const before = i;
@@ -368,7 +381,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       }
       chain.push({ method: method!, args: list(")") });
     }
-    return zodToSchema(chain, (what) => fail(at, what));
+    return chain;
   }
 
   /** `tool({ description, inputSchema, execute })` or LangChain's `tool(fn, { name, description, schema })`. */

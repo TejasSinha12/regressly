@@ -288,6 +288,26 @@ describe("the OpenAI Agents SDK makes every zod tool strict, one of two ways", (
   });
 });
 
+describe("zod schemas kept in constants", () => {
+  const schema = (code: string) => (json(extractData(code, "t", "a.ts").value) as any).input_schema;
+
+  it("reads more calls on a zod constant (found on openai-agents-js's examples)", () => {
+    const code = `const sku = z.string().min(3);\nconst params = z.object({ sku: sku.describe("SKU"), many: sku.array().optional() });\nexport const t = tool({ inputSchema: params });`;
+    expect(schema(code)).toEqual({
+      type: "object",
+      properties: { sku: { type: "string", minLength: 3, description: "SKU" }, many: { type: "array", items: { type: "string", minLength: 3 } } },
+      required: ["sku"],
+      additionalProperties: false,
+    });
+  });
+
+  it("makes only the listed fields optional with .partial({ field: true })", () => {
+    const code = `const Base = z.object({ a: z.string(), b: z.string(), c: z.int().default(1) });\nexport const t = tool({ inputSchema: Base.partial({ b: true }) });`;
+    expect(schema(code).required).toEqual(["a"]);
+    expect(() => schema(`export const t = tool({ inputSchema: z.object({ a: z.string() }).partial(["a"]) });`)).toThrow(/partial\(\) needs its fields written out/);
+  });
+});
+
 describe("LangChain JS sends zod's output schema, made strict", () => {
   it("requires fields with a default and closes every object, loose ones too", () => {
     const code = `export const t = tool(async () => "", { name: "t", schema: z.object({ a: z.string(), n: z.int().default(3), o: z.string().optional(), later: z.string().default("x").optional(), loose: z.looseObject({ b: z.string().default("y") }) }) });`;

@@ -215,6 +215,59 @@
         "additionalProperties": false
       }
     },
+    "fromConstants": {
+      "description": "Fields built from zod constants, and partial() with a list of fields.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "a",
+              "b"
+            ]
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 3,
+            "description": "SKU"
+          },
+          "why": {
+            "description": "Why",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 3
+            }
+          },
+          "limit": {
+            "default": 5,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "tags"
+        ],
+        "additionalProperties": false
+      }
+    },
     "numbers": {
       "description": "Numbers and their limits.",
       "input_schema": {

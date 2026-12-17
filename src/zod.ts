@@ -65,6 +65,14 @@ export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): Zo
   return new ZodSchema(compact(out.schema), out.optional, false, out.defaulted);
 }
 
+/** More calls on a zod schema kept in a constant: `const sku = z.string(); ... sku.describe("SKU")`. */
+export function zodContinue(start: ZodSchema, chain: ZodCall[], fail: (what: string) => never): ZodSchema {
+  if (start.plain) fail("a method called on a jsonSchema() value");
+  let out = start;
+  for (const call of chain.filter((c) => c.method !== "coerce")) out = modify(out, call, fail);
+  return new ZodSchema(compact(out.schema), out.optional, false, out.defaulted);
+}
+
 /**
  * zod 4 writes a union of bare types (`anyOf: [{ type: "string" }, { type: "null" }]`) as `type: ["string", "null"]`.
  * A branch with anything more than a type (a limit, a description) keeps the anyOf, as in zod.
@@ -413,11 +421,20 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       return set("additionalProperties", false);
     case "passthrough":
       return set("additionalProperties", {});
-    case "partial":
+    case "partial": {
       if (type !== "object") break;
+      // .partial({ a: true }) makes only those fields optional
+      if (n !== undefined && (!n || typeof n !== "object" || Array.isArray(n) || n instanceof ZodSchema)) fail(".partial() needs its fields written out in the file, like { name: true }");
+      const which = n === undefined ? undefined : Object.keys(n as object).filter((k) => (n as Record<string, unknown>)[k] === true);
+      const keep = (list: unknown) => (which ? ((list as string[] | undefined) ?? []).filter((k) => !which.includes(k)) : []);
+      const required = keep(schema.required);
+      const defaulted = keep((schema as Record<symbol, unknown>)[DEFAULTED]);
       delete schema.required;
       delete (schema as Record<symbol, unknown>)[DEFAULTED];
+      if (required.length) schema.required = required;
+      if (defaulted.length) (schema as Record<symbol, unknown>)[DEFAULTED] = defaulted;
       return new ZodSchema(schema, s.optional, false, s.defaulted);
+    }
     case "extend": {
       if (type !== "object") break;
       const more = objectSchema(n, fail).schema;
