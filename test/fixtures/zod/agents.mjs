@@ -153,3 +153,33 @@ export const ownRoute = tool({
   }),
   execute: async (input) => JSON.stringify(input),
 });
+
+// The Agents SDK also takes plain JSON Schema. Strict tools (the default) get every field required and objects
+// closed, with optional fields made nullable; strict: false sends it as written.
+export const plainStrict = tool({
+  name: "plainStrict",
+  description: "Plain JSON Schema in a strict tool.",
+  parameters: {
+    type: "object",
+    properties: {
+      query: { type: "string", minLength: 2, description: "What to look for" },
+      limit: { type: "integer", minimum: 1, default: 10, description: "How many" },
+      unit: { enum: ["c", "f"] },
+      note: { type: ["string", "null"] },
+      either: { anyOf: [{ type: "string" }, { type: "number" }] },
+      filters: { type: "object", properties: { from: { type: "string", format: "date" }, tags: { type: "array", items: { type: "object", properties: { name: { type: "string" } } } } } },
+      extra: { type: "object", additionalProperties: { type: "string" } },
+      anything: {},
+    },
+    required: ["query"],
+  },
+  execute: async (input) => JSON.stringify(input),
+});
+
+export const plainLoose = tool({
+  name: "plainLoose",
+  description: "Plain JSON Schema with strict: false.",
+  parameters: { type: "object", properties: { query: { type: "string" }, page: { type: "integer" } }, required: ["query"] },
+  strict: false,
+  execute: async (input) => JSON.stringify(input),
+});

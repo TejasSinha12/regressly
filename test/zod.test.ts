@@ -258,6 +258,25 @@ describe("the OpenAI Agents SDK makes every zod tool strict, one of two ways", (
     });
   });
 
+  it("reads plain JSON Schema parameters, made strict unless the tool says strict: false", () => {
+    const plain = (params: string, more = "") => (json(extractData(`export const t = tool({ name: "t", parameters: ${params},${more} execute: async () => "" });`, "t", "a.ts").value) as any).input_schema;
+    const params = `{ type: "object", properties: { q: { type: "string", description: "Q" }, n: { type: ["number", "null"] } } }`;
+    expect(plain(params)).toEqual({
+      type: "object",
+      properties: { q: { description: "Q", anyOf: [{ type: "string", description: "Q" }, { type: "null" }] }, n: { type: ["number", "null"] } },
+      required: ["q", "n"],
+      additionalProperties: false,
+    });
+    expect(plain(params, " strict: false,")).toEqual({ type: "object", properties: { q: { type: "string", description: "Q" }, n: { type: ["number", "null"] } } });
+    expect(() => plain(`{ type: "object", properties: { s: { oneOf: [{ type: "string" }] } } }`)).toThrow(/using "oneOf" \(the Agents SDK refuses it/);
+    expect(() => plain(`{ type: "object", properties: { s: { $ref: "#/$defs/s" } } }`)).toThrow(/\$ref/);
+    expect(() => plain(`{ properties: { s: { type: "string" } } }`)).toThrow(/open object that has no type/);
+  });
+
+  it("refuses zod parameters with strict: false, as the Agents SDK does", () => {
+    expect(() => extractData(`export const t = tool({ name: "t", parameters: z.object({ a: z.string() }), strict: false, execute: async () => "" });`, "t", "a.ts")).toThrow(/strict: false \(the Agents SDK refuses it\)/);
+  });
+
   it("also does for records and loose objects, anywhere in the schema", () => {
     expect(schema(`r: z.record(z.enum(["a"]), z.int())`).properties.r).toEqual({ type: "object", additionalProperties: { type: "number" } });
     expect(schema(`x: z.array(z.object({ y: z.looseObject({ z: z.string().nullable() }) }))`).properties.x.items.properties.y).toEqual({

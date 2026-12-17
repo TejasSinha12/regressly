@@ -1,6 +1,6 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
 import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
-import { agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
+import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -25,7 +25,7 @@ export const AI_TOOL = Symbol("tool()");
 const PY_WRAPPERS = new Set(["pydantic_function_tool", "convert_to_openai_tool"]);
 
 /** The tool keys a test needs; the rest of a tool() call (execute, needsApproval, ...) is code, skipped. */
-const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema"]);
+const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "schema", "strict"]);
 
 /**
  * Keys that hold a tool's code next to its definition ({ name, parameters, handler: fn }). In JS/TS their value is
@@ -394,13 +394,21 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     if (source[i] !== ")") fail(i, "expected )");
     i++;
     const schema = settings.inputSchema ?? settings.parameters ?? settings.schema;
-    if (schema !== undefined && !(schema instanceof ZodSchema)) fail(at, "a tool() whose input schema isn't zod or jsonSchema()");
+    const library = langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "agents";
+    // the OpenAI Agents SDK also takes plain JSON Schema, made strict unless the tool says strict: false
+    const agentsPlain = library === "agents" && settings.parameters !== undefined && isPlainJson(schema);
+    if (schema !== undefined && !(schema instanceof ZodSchema) && !agentsPlain) fail(at, "a tool() whose input schema isn't zod or jsonSchema()");
+    if (library === "agents" && settings.strict === false && schema instanceof ZodSchema && !schema.plain) fail(at, "an OpenAI Agents SDK tool with zod parameters and strict: false (the Agents SDK refuses it)");
     if (settings.name !== undefined && typeof settings.name !== "string") fail(at, "a tool() whose name isn't text");
     if (settings.description !== undefined && typeof settings.description !== "string") fail(at, "a tool() whose description isn't text");
     const tool: Record<string | symbol, unknown> = {
       ...(settings.name !== undefined ? { name: settings.name } : {}),
       ...(settings.description !== undefined ? { description: settings.description } : {}),
-      ...(schema ? { input_schema: sentSchema(schema as ZodSchema, langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "agents") } : {}),
+      ...(agentsPlain
+        ? { input_schema: settings.strict === false ? plainJson(schema as Record<string, unknown>) : plainJson(agentsPlainSchema(schema as Record<string, unknown>, (what) => fail(at, what))) }
+        : schema
+          ? { input_schema: sentSchema(schema as ZodSchema, library) }
+          : {}),
     };
     tool[AI_TOOL] = true;
     return tool;
@@ -416,6 +424,13 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
     if (library === "langchain") return plainJson(langchainSchema(schema.schema));
     return plainJson(agentsSchema(schema.schema));
+  }
+
+  /** A JSON Schema written out in full: plain objects, lists, text, numbers, true/false and null, nothing made by code. */
+  function isPlainJson(value: unknown): value is Record<string, unknown> {
+    const plain = (v: unknown): boolean =>
+      v === null || ["string", "number", "boolean"].includes(typeof v) || (Array.isArray(v) ? v.every(plain) : !!v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype && Object.values(v).every(plain));
+    return !!value && typeof value === "object" && !Array.isArray(value) && plain(value);
   }
 
   /** A function that returns a value directly: `({ session }) => tool({...})`, `async x => (...)`. */

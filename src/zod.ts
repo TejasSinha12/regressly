@@ -209,6 +209,63 @@ function agentsFallback(schema: Json): Json {
   return out;
 }
 
+/** JSON Schema keywords the OpenAI Agents SDK can't make strict: a tool using one throws when it's made. */
+const AGENTS_UNSUPPORTED = ["$dynamicRef", "$recursiveRef", "additionalItems", "allOf", "contains", "contentSchema", "dependencies", "dependentRequired", "dependentSchemas", "else", "if", "maxContains", "minContains", "not", "oneOf", "patternProperties", "prefixItems", "propertyNames", "then", "unevaluatedItems", "unevaluatedProperties"];
+
+/** Whether a JSON Schema lets null through, as the Agents SDK decides it ("unknown" when it can't tell). */
+function agentsNullability(schema: Json): "allows" | "disallows" | "unknown" {
+  if ("type" in schema) {
+    if (typeof schema.type !== "string" && !Array.isArray(schema.type)) return "unknown";
+    if (schema.type !== "null" && !(Array.isArray(schema.type) && schema.type.includes("null"))) return "disallows";
+  }
+  if ("enum" in schema) {
+    if (!Array.isArray(schema.enum)) return "unknown";
+    if (!schema.enum.includes(null)) return "disallows";
+  }
+  if ("const" in schema && schema.const !== null) return "disallows";
+  if ("anyOf" in schema) {
+    if (!Array.isArray(schema.anyOf)) return "unknown";
+    const each = (schema.anyOf as unknown[]).map((s) => (isMap(s) ? agentsNullability(s) : "unknown"));
+    if (each.includes("allows")) return "allows";
+    return each.every((n) => n === "disallows") ? "disallows" : "unknown";
+  }
+  if (!("type" in schema) && isMap(schema.properties)) return "disallows";
+  return "allows";
+}
+
+/**
+ * What the OpenAI Agents SDK sends for parameters written as plain JSON Schema in a strict tool (the default): every
+ * object with properties is closed and requires all of them, and an optional field that doesn't allow null becomes
+ * anyOf [field, null]. Limits and formats stay. Checked against real @openai/agents 0.23 output. Keywords it can't
+ * make strict, and $ref, are refused by name.
+ */
+export function agentsPlainSchema(schema: Json, fail: (what: string) => never, root = true): Json {
+  for (const key of AGENTS_UNSUPPORTED) if (key in schema) fail(`a strict OpenAI Agents SDK tool using "${key}" (the Agents SDK refuses it; set strict: false to send it as written)`);
+  if ("$ref" in schema || "$defs" in schema || "definitions" in schema) fail("a strict OpenAI Agents SDK tool using $ref, which regressly can't copy yet");
+  const out: Json = { ...schema };
+  const props = isMap(out.properties) ? (out.properties as Record<string, unknown>) : undefined;
+  if (out.type === undefined && (props || "additionalProperties" in out) && out.additionalProperties !== false) fail("a strict OpenAI Agents SDK tool with an open object that has no type (the Agents SDK refuses it)");
+  if (!root && out.type === undefined && props) out.type = "object";
+  const types = ([] as unknown[]).concat(out.type);
+  if (props && (out.type === undefined || types.includes("object"))) {
+    const required = new Set(Array.isArray(schema.required) ? (schema.required as unknown[]).map(String) : []);
+    out.properties = Object.fromEntries(
+      Object.entries(props).map(([k, v]) => {
+        if (!isMap(v)) return [k, v];
+        const field = agentsPlainSchema(v, fail, false);
+        if (required.has(k) || agentsNullability(v) !== "disallows") return [k, field];
+        return [k, { ...(typeof field.description === "string" ? { description: field.description } : {}), anyOf: [field, { type: "null" }] }];
+      }),
+    );
+    out.required = Object.keys(props);
+    out.additionalProperties = false;
+  }
+  if (Array.isArray(out.anyOf)) out.anyOf = (out.anyOf as unknown[]).map((s) => (isMap(s) ? agentsPlainSchema(s, fail, false) : s));
+  if (isMap(out.items)) out.items = agentsPlainSchema(out.items, fail, false);
+  else if (Array.isArray(out.items)) out.items = (out.items as unknown[]).map((s) => (isMap(s) ? agentsPlainSchema(s, fail, false) : s));
+  return out;
+}
+
 /** A string format: `.email()`, `z.uuid()`. Only an error message may be passed, as other options change zod's pattern. */
 function format(schema: Record<string, unknown>, method: string, args: unknown[], fail: (what: string) => never): Record<string, unknown> {
   for (const arg of args) {
