@@ -1,7 +1,8 @@
 {
   "zod": "4.6.7",
-  "ai": "7.1.7",
-  "@langchain/core": "1.5.5",
+  "ai": "7.1.10",
+  "@langchain/core": "1.5.6",
+  "@openai/agents": "0.23.2",
   "tools": {
     "choices": {
       "description": "Enums, literals, booleans and unions.",
@@ -739,6 +740,708 @@
         "required": [
           "note",
           "days"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "strictness": {
+      "description": "Closed and open objects.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a"
+            ],
+            "additionalProperties": false
+          },
+          "strictObj": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "b"
+            ],
+            "additionalProperties": false
+          },
+          "open": {
+            "type": "object",
+            "properties": {
+              "c": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "c"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "closed",
+          "strictObj",
+          "open"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "textFields": {
+      "description": "Strings with limits and formats.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Full name"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 6
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z-]+$"
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "site": {
+            "type": "string",
+            "format": "uri"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "clean": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code",
+          "slug",
+          "tag",
+          "email",
+          "site",
+          "id",
+          "at",
+          "day",
+          "clean"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "topLevelFormats": {
+      "description": "zod 4's top-level string formats.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "site": {
+            "type": "string",
+            "format": "uri"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "email",
+          "site",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "agents": {
+    "choices": {
+      "description": "Enums, literals, booleans and unions.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string",
+            "enum": [
+              "celsius",
+              "fahrenheit"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "const": "fast"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "either": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "or": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "unit",
+          "mode",
+          "on",
+          "either",
+          "or"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "collections": {
+      "description": "Arrays, records and nested objects.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "scores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "street": {
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "street",
+              "zip"
+            ],
+            "additionalProperties": false,
+            "description": "Where to ship"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sku": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "sku",
+                "qty"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "tags",
+          "ids",
+          "scores",
+          "address",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "discriminated": {
+      "description": "A discriminated union.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "circle"
+                  },
+                  "radius": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "radius"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "square"
+                  },
+                  "side": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "side"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "shape"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extended": {
+      "description": "An object built with extend() and partial().",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              },
+              "page": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "query",
+              "page"
+            ],
+            "additionalProperties": false
+          },
+          "patch": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "body": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "body"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "search",
+          "patch"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "helperRoute": {
+      "description": "Nullable, nullish and default fields: openai's helper accepts these.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "A note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maybe": {
+            "description": "Maybe",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "days": {
+            "default": 3,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "nested": {
+            "type": "object",
+            "properties": {
+              "deep": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "n": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "deep",
+              "n"
+            ],
+            "additionalProperties": false
+          },
+          "list": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "minLength": 2
+                }
+              },
+              "required": [
+                "tag"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "note",
+          "maybe",
+          "days",
+          "nested",
+          "list"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "numbers": {
+      "description": "Numbers and their limits.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "whole": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "above": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 10
+          },
+          "stock": {
+            "type": "number",
+            "minimum": 0
+          },
+          "loss": {
+            "type": "number",
+            "exclusiveMaximum": 0
+          },
+          "step": {
+            "type": "number",
+            "multipleOf": 5
+          }
+        },
+        "required": [
+          "price",
+          "count",
+          "whole",
+          "above",
+          "stock",
+          "loss",
+          "step"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "optionals": {
+      "description": "Fields a model may leave out or set to null.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maybe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "type": "number"
+          },
+          "wrapped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "city",
+          "note",
+          "maybe",
+          "days",
+          "wrapped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ownRoute": {
+      "description": "Optional fields and records: the Agents SDK converts these itself.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "description": "City",
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "City"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "c",
+                  "f"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "either": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Note"
+          },
+          "raw": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Raw"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maybe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "later": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "box": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "w": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "w"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "byKey": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "By key"
+          },
+          "mode": {
+            "const": "fast",
+            "type": "string"
+          },
+          "count": {
+            "type": "number",
+            "description": "How many"
+          }
+        },
+        "required": [
+          "city",
+          "unit",
+          "either",
+          "note",
+          "raw",
+          "maybe",
+          "later",
+          "box",
+          "byKey",
+          "mode",
+          "count"
         ],
         "additionalProperties": false
       }

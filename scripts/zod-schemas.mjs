@@ -1,11 +1,12 @@
 // Write the JSON Schema real libraries send for the zod tools in test/fixtures/zod/: the Vercel AI SDK's tool()
-// (tools.mjs) and LangChain JS's tool(fn, { schema }) (langchain.mjs).
+// (tools.mjs), LangChain JS's tool(fn, { schema }) (langchain.mjs) and the OpenAI Agents SDK's tool({ name,
+// parameters }) (agents.mjs).
 //
 // test/zod-real.test.ts compares regressly's schemas with this file, so regressly's zod reader is checked against
 // real library output, not against what their docs say. CI has none of these packages, so the output is saved.
 // Run it from any folder where they are installed:
 //
-//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core
+//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents
 //   node /path/to/regressly/scripts/zod-schemas.mjs > /path/to/regressly/test/fixtures/zod/schemas.json
 //
 // The fixtures are copied next to that folder's node_modules so their imports resolve. The "$schema" line the
@@ -39,4 +40,12 @@ for (const [name, tool] of Object.entries(await load("langchain.mjs"))) {
   langchain[name] = { description: f.description, input_schema: withoutSchemaLine(f.parameters) };
 }
 
-console.log(JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), tools: ai, langchain }, null, 2));
+// the Agents SDK works out the strict schema when the tool is made; it's the parameters it sends
+const agents = {};
+for (const [name, tool] of Object.entries(await load("agents.mjs"))) {
+  agents[name] = { description: tool.description, input_schema: withoutSchemaLine(tool.parameters) };
+}
+
+console.log(
+  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), tools: ai, langchain, agents }, null, 2),
+);
