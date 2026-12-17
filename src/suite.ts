@@ -153,24 +153,29 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
     return toolsOf(list, `${where} (tools from ${value.file})`, read);
   }
   if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: "tools" must be a list; ${TOOL_SHAPE}`);
+  // a list may mix tools written out with references to the app's files: [{ file: a.ts, name: x }, { name: y }]
+  const tools = value.flatMap((entry, i): Tool[] => (isToolsRef(entry) ? toolsOf(entry, where, read) : [oneTool(entry, `${where}: tool ${i + 1}`)]));
   const names = new Set<string>();
-  return value.map((entry, i): Tool => {
-    let t = entry as Record<string, unknown>;
-    if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
-    const at = `${where}: tool ${i + 1}`;
-    if (!t || typeof t !== "object" || Array.isArray(t) || typeof t.name !== "string") throw new SuiteError(`${at}: ${TOOL_SHAPE}`);
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new SuiteError(`${at}: tool name "${t.name}" may only use letters, digits, _ and -, up to 64 characters`);
+  for (const t of tools) {
     if (names.has(t.name)) throw new SuiteError(`${where}: two tools are called "${t.name}"`);
     names.add(t.name);
-    const extra = Object.keys(t).filter((k) => !["name", "description", "input_schema", "parameters", "strict"].includes(k));
-    if (extra.length) throw new SuiteError(`${at} ("${t.name}"): unknown field ${extra.map((k) => `"${k}"`).join(", ")}; ${TOOL_SHAPE}`);
-    if (t.description !== undefined && typeof t.description !== "string") throw new SuiteError(`${at} ("${t.name}"): "description" must be text`);
-    const schema = t.input_schema ?? t.parameters ?? { type: "object", properties: {} };
-    if (!schema || typeof schema !== "object" || Array.isArray(schema) || (schema as Record<string, unknown>).type !== "object") {
-      throw new SuiteError(`${at} ("${t.name}"): its input_schema must be a JSON Schema with type: object`);
-    }
-    return { name: t.name, ...(typeof t.description === "string" ? { description: t.description } : {}), schema: schema as Record<string, unknown> };
-  });
+  }
+  return tools;
+}
+
+function oneTool(entry: unknown, at: string): Tool {
+  let t = entry as Record<string, unknown>;
+  if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
+  if (!t || typeof t !== "object" || Array.isArray(t) || typeof t.name !== "string") throw new SuiteError(`${at}: ${TOOL_SHAPE}`);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new SuiteError(`${at}: tool name "${t.name}" may only use letters, digits, _ and -, up to 64 characters`);
+  const extra = Object.keys(t).filter((k) => !["name", "description", "input_schema", "parameters", "strict"].includes(k));
+  if (extra.length) throw new SuiteError(`${at} ("${t.name}"): unknown field ${extra.map((k) => `"${k}"`).join(", ")}; ${TOOL_SHAPE}`);
+  if (t.description !== undefined && typeof t.description !== "string") throw new SuiteError(`${at} ("${t.name}"): "description" must be text`);
+  const schema = t.input_schema ?? t.parameters ?? { type: "object", properties: {} };
+  if (!schema || typeof schema !== "object" || Array.isArray(schema) || (schema as Record<string, unknown>).type !== "object") {
+    throw new SuiteError(`${at} ("${t.name}"): its input_schema must be a JSON Schema with type: object`);
+  }
+  return { name: t.name, ...(typeof t.description === "string" ? { description: t.description } : {}), schema: schema as Record<string, unknown> };
 }
 
 /**

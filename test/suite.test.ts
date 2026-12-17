@@ -209,6 +209,22 @@ cases:
     expect(() => at("../../outside.json")).toThrow(/outside the project/);
   });
 
+  it("mixes tools from several files and tools written out in one list", () => {
+    const files: Record<string, string> = {
+      [join("app", "tools.py")]: 'TOOLS = [{"name": "get_order", "input_schema": {"type": "object", "properties": {}}}]\n',
+      [join("app", "agents.ts")]: 'import { tool } from "@openai/agents";\nexport const refund = tool({ name: "refund", parameters: { type: "object", properties: {} }, execute: async () => "" });\n',
+      [join("app", "tools.json")]: JSON.stringify([{ name: "escalate" }]),
+    };
+    const read = (p: string) => {
+      if (!(p in files)) throw new Error("missing");
+      return files[p];
+    };
+    const at = (list: string) => parseSuite(withTools(list), join("tests", "t.yaml"), { read });
+    const list = "  - { file: ../app/tools.py, name: TOOLS }\n  - { file: ../app/agents.ts, name: refund }\n  - { file: ../app/tools.json }\n  - { name: wait, description: Wait a bit }";
+    expect(at(list).tools.map((t) => t.name)).toEqual(["get_order", "refund", "escalate", "wait"]);
+    expect(() => at("  - { file: ../app/tools.json }\n  - { name: escalate }")).toThrow(/two tools are called "escalate"/);
+  });
+
   it("reads tools kept in the app's code with { file, name }, one constant or several", () => {
     const files: Record<string, string> = {
       [join("app", "tools.py")]: 'TOOLS = [{"name": "get_order", "input_schema": {"type": "object", "properties": {}}}]\nESCALATE = {"type": "function", "function": {"name": "escalate"}}\nREQUEST = {"model": "m", "tools": [{"name": "cancel"}]}\nBUILT = [tool("x")]\nN = 3\n',
