@@ -1,6 +1,6 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
 import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
-import { closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
+import { agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -400,7 +400,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     const tool: Record<string | symbol, unknown> = {
       ...(settings.name !== undefined ? { name: settings.name } : {}),
       ...(settings.description !== undefined ? { description: settings.description } : {}),
-      ...(schema ? { input_schema: sentSchema(schema as ZodSchema, langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "other") } : {}),
+      ...(schema ? { input_schema: sentSchema(schema as ZodSchema, langchain ? "langchain" : settings.name === undefined ? "ai-sdk" : "agents") } : {}),
     };
     tool[AI_TOOL] = true;
     return tool;
@@ -408,13 +408,14 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
 
   /**
    * A zod schema as the library sends it: the AI SDK (a tool() with no name of its own) closes every object;
-   * LangChain sends zod's "output" schema, made strict. jsonSchema() is sent as written.
+   * LangChain sends zod's "output" schema, made strict; the OpenAI Agents SDK (a tool() with a name) makes it strict
+   * its own way. jsonSchema() is sent as written.
    */
-  function sentSchema(schema: ZodSchema, library: "ai-sdk" | "langchain" | "other"): Record<string, unknown> {
+  function sentSchema(schema: ZodSchema, library: "ai-sdk" | "langchain" | "agents"): Record<string, unknown> {
     if (schema.plain) return schema.schema;
     if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
     if (library === "langchain") return plainJson(langchainSchema(schema.schema));
-    return plainJson(schema.schema);
+    return plainJson(agentsSchema(schema.schema));
   }
 
   /** A function that returns a value directly: `({ session }) => tool({...})`, `async x => (...)`. */

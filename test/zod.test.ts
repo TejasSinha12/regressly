@@ -115,7 +115,7 @@ describe("reading tool() and zod schemas from code", () => {
     expect(json(extractData(agents, "refund", "a.ts").value)).toEqual({
       name: "refund_order",
       description: "Refund an order",
-      input_schema: { type: "object", properties: { order: { type: "string" }, amount: { type: "number", exclusiveMinimum: 0 } }, required: ["order", "amount"] },
+      input_schema: { type: "object", properties: { order: { type: "string" }, amount: { type: "number", exclusiveMinimum: 0 } }, required: ["order", "amount"], additionalProperties: false },
     });
     expect((extractData(agents, "multiply", "a.ts").value as any).name).toBe("multiply");
   });
@@ -226,8 +226,46 @@ describe("the AI SDK closes objects", () => {
     });
   });
 
-  it("leaves OpenAI Agents SDK tools as zod writes them", () => {
-    expect((json(extractData(agents, "refund", "a.ts").value) as any).input_schema.additionalProperties).toBeUndefined();
+});
+
+describe("the OpenAI Agents SDK makes every zod tool strict, one of two ways", () => {
+  const schema = (fields: string) => (json(extractData(`export const t = tool({ name: "t", parameters: z.object({ ${fields} }), execute: async () => "" });`, "t", "a.ts").value) as any).input_schema;
+
+  it("keeps zod's schema when openai's helper accepts it: all required, closed, oneOf as anyOf", () => {
+    expect(schema(`n: z.int().default(3), m: z.string().nullish(), s: z.discriminatedUnion("k", [z.object({ k: z.literal("a") })])`)).toEqual({
+      type: "object",
+      properties: {
+        n: { type: "integer", minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER, default: 3 },
+        m: { type: ["string", "null"] },
+        s: { anyOf: [{ type: "object", properties: { k: { type: "string", const: "a" } }, required: ["k"], additionalProperties: false }] },
+      },
+      required: ["n", "m", "s"],
+      additionalProperties: false,
+    });
+  });
+
+  it("converts the whole tool its own way when a field is optional but not nullable", () => {
+    expect(schema(`o: z.string().min(2).describe("O").optional(), n: z.int().min(1), e: z.email(), l: z.array(z.string()).max(3)`)).toEqual({
+      type: "object",
+      properties: {
+        o: { description: "O", anyOf: [{ type: "string", description: "O" }, { type: "null" }] },
+        n: { type: "number" },
+        e: { type: "string" },
+        l: { type: "array", items: { type: "string" } },
+      },
+      required: ["o", "n", "e", "l"],
+      additionalProperties: false,
+    });
+  });
+
+  it("also does for records and loose objects, anywhere in the schema", () => {
+    expect(schema(`r: z.record(z.enum(["a"]), z.int())`).properties.r).toEqual({ type: "object", additionalProperties: { type: "number" } });
+    expect(schema(`x: z.array(z.object({ y: z.looseObject({ z: z.string().nullable() }) }))`).properties.x.items.properties.y).toEqual({
+      type: "object",
+      properties: { z: { anyOf: [{ type: "string" }, { type: "null" }] } },
+      required: ["z"],
+      additionalProperties: false,
+    });
   });
 });
 

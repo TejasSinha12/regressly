@@ -133,6 +133,82 @@ export function langchainSchema(schema: Record<string, unknown>): Record<string,
   return out;
 }
 
+/** Limits and formats the OpenAI Agents SDK's own zod converter leaves out (it keeps only types, enums and consts). */
+const AGENTS_DROPPED = ["minLength", "maxLength", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "default", "propertyNames"];
+
+type Json = Record<string, unknown>;
+const isMap = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+const acceptsNull = (s: Json): boolean =>
+  ([] as unknown[]).concat(s.type).includes("null") || (Array.isArray(s.anyOf) && (s.anyOf as Json[]).some(acceptsNull));
+
+/**
+ * What the OpenAI Agents SDK (JS) sends for a zod schema in tool({ name, parameters }). Its tools are always strict,
+ * and it takes one of two routes, checked against real @openai/agents 0.23 output:
+ * - openai's zod helper, when every optional field is also nullable and there are no records or loose objects: zod's
+ *   own schema with every field required, every object closed, and oneOf written as anyOf;
+ * - otherwise its own converter, for the whole tool: types, enums, consts and descriptions only (no limits, formats or
+ *   defaults; integers become numbers), every field required, optional ones as anyOf [schema, null].
+ */
+export function agentsSchema(schema: Json): Json {
+  return needsAgentsFallback(schema) ? agentsFallback(schema) : agentsStrict(schema);
+}
+
+function needsAgentsFallback(schema: Json): boolean {
+  const props = isMap(schema.properties) ? (schema.properties as Record<string, Json>) : undefined;
+  if (([] as unknown[]).concat(schema.type).includes("object")) {
+    if (!props || isMap(schema.additionalProperties)) return true; // a record, or a loose object
+    const required = new Set([...((schema.required as string[]) ?? []), ...(((schema as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? [])]);
+    if (Object.entries(props).some(([k, v]) => !required.has(k) && !acceptsNull(v))) return true; // .optional() without .nullable()
+  }
+  const children = [...Object.values(props ?? {}), ...(isMap(schema.items) ? [schema.items] : []), ...["anyOf", "oneOf", "allOf"].flatMap((k) => (Array.isArray(schema[k]) ? (schema[k] as Json[]) : []))];
+  return children.some(needsAgentsFallback);
+}
+
+/** zod's schema made strict the way openai's helper does: every field required, objects closed, oneOf as anyOf. */
+function agentsStrict(schema: Json): Json {
+  const out: Json = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" && isMap(value)) out.properties = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, agentsStrict(v as Json)]));
+    else if (key === "items" && isMap(value)) out.items = agentsStrict(value);
+    else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out.anyOf = (value as Json[]).map(agentsStrict);
+    else out[key] = value;
+  }
+  if (isMap(out.properties)) {
+    out.required = Object.keys(out.properties);
+    out.additionalProperties = false;
+  }
+  return out;
+}
+
+/** The Agents SDK's own converter (zodJsonSchemaCompat), used when openai's helper refuses the schema. */
+function agentsFallback(schema: Json): Json {
+  const out: Json = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (AGENTS_DROPPED.includes(key)) continue;
+    if (key === "type" && Array.isArray(value)) out.anyOf = value.map((t) => ({ type: t === "integer" ? "number" : t }));
+    else if (key === "type") out.type = value === "integer" ? "number" : value;
+    else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out.anyOf = (value as Json[]).map(agentsFallback);
+    else if (key === "items" && isMap(value)) out.items = agentsFallback(value);
+    else if (key === "additionalProperties" && isMap(value) && !isMap(schema.properties)) out.additionalProperties = agentsFallback(value);
+    else if (key === "properties" || key === "required" || key === "additionalProperties") continue;
+    else out[key] = value;
+  }
+  if (isMap(schema.properties)) {
+    const required = new Set([...((schema.required as string[]) ?? []), ...(((schema as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? [])]);
+    out.properties = Object.fromEntries(
+      Object.entries(schema.properties as Record<string, Json>).map(([k, v]) => {
+        const field = agentsFallback(v);
+        if (required.has(k) || acceptsNull(field)) return [k, field];
+        // an optional field becomes nullable and required; its description is copied onto the wrapper
+        return [k, { ...(field.description !== undefined ? { description: field.description } : {}), anyOf: [field, { type: "null" }] }];
+      }),
+    );
+    out.required = Object.keys(schema.properties);
+    out.additionalProperties = false;
+  }
+  return out;
+}
+
 /** A string format: `.email()`, `z.uuid()`. Only an error message may be passed, as other options change zod's pattern. */
 function format(schema: Record<string, unknown>, method: string, args: unknown[], fail: (what: string) => never): Record<string, unknown> {
   for (const arg of args) {
