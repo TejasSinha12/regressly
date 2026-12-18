@@ -1,8 +1,8 @@
 {
   "zod": "4.6.7",
-  "ai": "7.1.10",
+  "ai": "7.1.14",
   "@langchain/core": "1.5.6",
-  "@openai/agents": "0.23.2",
+  "@openai/agents": "0.24.0",
   "tools": {
     "choices": {
       "description": "Enums, literals, booleans and unions.",
@@ -618,6 +618,22 @@
         "additionalProperties": false
       }
     },
+    "describedSchema": {
+      "description": "Uses the schema's description.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false,
+        "description": "Uses the schema's description."
+      }
+    },
     "discriminated": {
       "description": "A discriminated union.",
       "input_schema": {
@@ -711,6 +727,33 @@
         "additionalProperties": false
       }
     },
+    "noDescription": {
+      "description": "noDescription tool",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "noSchema": {
+      "description": "Takes plain text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "numbers": {
       "description": "Numbers and their limits.",
       "input_schema": {
@@ -797,6 +840,24 @@
         "additionalProperties": false
       }
     },
+    "plainSchema": {
+      "description": "A JSON Schema written out.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 1
+          },
+          "n": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "q"
+        ]
+      }
+    },
     "strictness": {
       "description": "Closed and open objects.",
       "input_schema": {
@@ -844,6 +905,84 @@
           "strictObj",
           "open"
         ],
+        "additionalProperties": false
+      }
+    },
+    "stringSchema": {
+      "description": "A z.string() schema.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "structuredClass": {
+      "description": "new DynamicStructuredTool().",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "q",
+          "page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "structuredNoDescription": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false,
+        "description": "not used as the description"
+      }
+    },
+    "structuredPlain": {
+      "description": "A DynamicStructuredTool with a JSON Schema.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "textClass": {
+      "description": "new DynamicTool().",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
         "additionalProperties": false
       }
     },
