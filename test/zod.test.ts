@@ -341,3 +341,29 @@ describe("LangChain JS sends zod's output schema, made strict", () => {
     expect((json(extractData(extended, "t", "a.ts").value) as any).input_schema.required).toEqual(["a", "c"]);
   });
 });
+
+describe("LangChain JS tool() defaults, as convertToOpenAITool() sends them", () => {
+  const read = (settings: string) => json(extractData(`export const t = tool(async () => "", { name: "t"${settings} });`, "t", "a.ts").value) as any;
+  const textInput = { type: "object", properties: { input: { type: "string" } }, additionalProperties: false };
+
+  it("names a tool with no description after itself, or after its schema's description", () => {
+    expect(read(`, schema: z.object({ q: z.string() })`).description).toBe("t tool");
+    expect(read(`, schema: z.object({ q: z.string() }).describe("Looks things up")`).description).toBe("Looks things up");
+    expect(read(`, description: "Mine", schema: z.object({ q: z.string() }).describe("Looks things up")`).description).toBe("Mine");
+  });
+
+  it("gives a tool with no schema, or a z.string() one, a single text field called input", () => {
+    expect(read(`, description: "d"`).input_schema).toEqual(textInput);
+    expect(read(`, description: "d", schema: z.string().describe("the query")`).input_schema).toEqual(textInput);
+    expect(read(`, description: "d", schema: { type: "string" }`).input_schema).toEqual(textInput);
+  });
+
+  it("sends a JSON Schema written out as it is", () => {
+    const schema = { type: "object", properties: { q: { type: "string" } }, required: ["q"] };
+    expect(read(`, description: "d", schema: ${JSON.stringify(schema)}`).input_schema).toEqual(schema);
+  });
+
+  it("refuses a tool with no name, as it would reach the model nameless", () => {
+    expect(() => extractData(`export const t = tool(async () => "", { description: "d", schema: z.object({}) });`, "t", "a.ts")).toThrow(/LangChain tool\(\) with no name/);
+  });
+});

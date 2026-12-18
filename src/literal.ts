@@ -427,6 +427,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     const library = langchain ? "langchain" : importsTool(/^@openai\/agents(?:-[\w]+)?(?:\/[\w-]+)?$/) ? "agents" : importsTool(/^ai$/) ? "ai-sdk" : settings.name === undefined ? "ai-sdk" : "agents";
     // the OpenAI Agents SDK also takes plain JSON Schema, made strict unless the tool says strict: false
     const agentsPlain = library === "agents" && settings.parameters !== undefined && isPlainJson(schema);
+    if (library === "langchain") return langchainTool(at, settings, schema);
     if (schema !== undefined && !(schema instanceof ZodSchema) && !agentsPlain) fail(at, "a tool() whose input schema isn't zod or jsonSchema()");
     if (library === "agents" && settings.strict === false && schema instanceof ZodSchema && !schema.plain) fail(at, "an OpenAI Agents SDK tool with zod parameters and strict: false (the Agents SDK refuses it)");
     if (settings.name !== undefined && typeof settings.name !== "string") fail(at, "a tool() whose name isn't text");
@@ -447,14 +448,48 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   }
 
   /**
-   * A zod schema as the library sends it: the AI SDK (a tool() with no name of its own) closes every object;
-   * LangChain sends zod's "output" schema, made strict; the OpenAI Agents SDK (a tool() with a name) makes it strict
-   * its own way. jsonSchema() is sent as written.
+   * A LangChain JS tool, as convertToOpenAITool() (what bindTools() calls) sends it. tool(fn, { ... }) and
+   * new DynamicTool / DynamicStructuredTool({ ... }) share it:
+   *   - no schema, a z.string() or a JSON Schema of type string: a DynamicTool, which takes one text field, `input`
+   *   - zod: zod's output schema made strict (langchainSchema); a JSON Schema written out: sent as written
+   *   - tool() with no description uses the schema's description, then "<name> tool"; the classes keep none.
    */
-  function sentSchema(schema: ZodSchema, library: "ai-sdk" | "langchain" | "agents"): Record<string, unknown> {
+  function langchainTool(
+    at: number,
+    settings: Record<string, unknown>,
+    schema: unknown,
+    kind: "tool" | "DynamicTool" | "DynamicStructuredTool" = "tool",
+  ): Record<string | symbol, unknown> {
+    const what = kind === "tool" ? "a LangChain tool()" : `a ${kind}`;
+    if (typeof settings.name !== "string") fail(at, settings.name === undefined ? `${what} with no name` : `${what} whose name isn't text`);
+    if (settings.description !== undefined && typeof settings.description !== "string") fail(at, `${what} whose description isn't text`);
+    const zod = schema instanceof ZodSchema && !schema.plain;
+    if (schema !== undefined && !zod && !isPlainJson(schema)) fail(at, `${what} whose schema isn't zod or a JSON Schema written out`);
+    if (kind === "DynamicStructuredTool" && schema === undefined) fail(at, "a DynamicStructuredTool with no schema");
+    const json = (zod ? (schema as ZodSchema).schema : schema) as Record<string, unknown> | undefined;
+    const textInput = kind === "DynamicTool" || json === undefined || (kind === "tool" && json.type === "string");
+    const description =
+      (settings.description as string | undefined) ?? (kind === "tool" ? ((typeof json?.description === "string" ? json.description : undefined) ?? `${settings.name} tool`) : undefined);
+    const tool: Record<string | symbol, unknown> = {
+      name: settings.name,
+      ...(description !== undefined ? { description } : {}),
+      input_schema: textInput
+        ? { type: "object", properties: { input: { type: "string" } }, additionalProperties: false }
+        : zod
+          ? plainJson(langchainSchema(json!))
+          : plainJson(json!),
+    };
+    tool[AI_TOOL] = true;
+    return tool;
+  }
+
+  /**
+   * A zod schema as the library sends it: the AI SDK (a tool() with no name of its own) closes every object; the
+   * OpenAI Agents SDK (a tool() with a name) makes it strict its own way. jsonSchema() is sent as written.
+   */
+  function sentSchema(schema: ZodSchema, library: "ai-sdk" | "agents"): Record<string, unknown> {
     if (schema.plain) return schema.schema;
     if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
-    if (library === "langchain") return plainJson(langchainSchema(schema.schema));
     return plainJson(agentsSchema(schema.schema));
   }
 
