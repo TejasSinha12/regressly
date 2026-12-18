@@ -388,7 +388,7 @@ STOCK = StructuredTool.from_function(func=lookup_stock, return_direct=True)
       description: "Look up stock for a SKU.\n\nArgs:\n    sku: The SKU.",
       input_schema: { type: "object", properties: { sku: { type: "string" }, warehouse: { type: "string", default: "main" } }, required: ["sku"] },
     });
-    const named = read('StructuredTool.from_function(lookup_stock, "stock", "Stock levels", parse_docstring=True)');
+    const named = read('StructuredTool.from_function(lookup_stock, None, "stock", "Stock levels", parse_docstring=True)');
     expect([named.name, named.description, named.input_schema.properties.sku]).toEqual(["stock", "Stock levels", { type: "string", description: "The SKU." }]);
     // an async function given as coroutine=, and args_schema= in place of the parameters
     const async = read("StructuredTool.from_function(coroutine=refund, args_schema=RefundInput)");

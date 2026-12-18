@@ -372,13 +372,18 @@ export function pythonToolCall(source: string, at: number, path: string, label: 
   const types = new Types(source, reader, fail, constant);
   const structured = head[1] === "StructuredTool.from_function";
   const tool = structured ? "StructuredTool.from_function()" : `${head[1]}()`;
-  // positional arguments: from_function(func, name, description, ...); Tool(name, func, description)
-  const order = head[1] === "Tool" ? ["name", "func", "description"] : ["func", "name", "description"];
+  // positional arguments, in LangChain's order
+  const order = {
+    "StructuredTool.from_function": ["func", "coroutine", "name", "description", "return_direct", "args_schema", "infer_schema"],
+    "Tool.from_function": ["func", "name", "description", "return_direct", "args_schema", "coroutine"],
+    Tool: ["name", "func", "description"],
+  }[head[1]]!;
   const kwargs: Record<string, Expr> = { ...call.kwargs };
   call.args.forEach((arg, n) => {
     if (n >= order.length || order[n] in kwargs) fail(arg.at, `${tool} with arguments regressly doesn't read`);
     kwargs[order[n]] = arg;
   });
+  for (const key of ["func", "coroutine", "args_schema"]) if (kwargs[key]?.k === "const" && (kwargs[key] as { value: unknown }).value === null) delete kwargs[key];
   const known = structured ? ["func", "coroutine", "name", "description", "args_schema", "parse_docstring"] : ["func", "coroutine", "name", "description"];
   for (const [key, v] of Object.entries(kwargs)) {
     if (key === "infer_schema" && types.plain(v, "infer_schema=") !== true) fail(v.at, "infer_schema=False, which regressly doesn't read");

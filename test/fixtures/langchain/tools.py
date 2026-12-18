@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Annotated, Literal, Optional
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolArg, tool
+from langchain_core.tools import InjectedToolArg, StructuredTool, Tool, tool
 from pydantic import BaseModel, Field
 
 
@@ -96,3 +96,29 @@ class HandOff(BaseModel):
 
     reason: str = Field(description="Why")
     urgent: bool = False
+
+
+def lookup_stock(sku: str, warehouse: str = "main") -> str:
+    """Look up stock for a SKU.
+
+    Args:
+        sku: The SKU.
+    """
+    return "3"
+
+
+async def refund_order(order_id: str, amount: float) -> str:
+    """Refund an order."""
+    return "refunded"
+
+
+def calculate(expression: str) -> str:
+    return "4"
+
+
+stock = StructuredTool.from_function(func=lookup_stock)
+stock_levels = StructuredTool.from_function(lookup_stock, None, "stock_levels", "Stock levels", True)
+stock_parsed = StructuredTool.from_function(func=lookup_stock, parse_docstring=True)
+refund_async = StructuredTool.from_function(coroutine=refund_order, args_schema=RefundInput)
+calculator = Tool(name="calculator", func=calculate, description="Do math")
+calc_from = Tool.from_function(calculate, "calc", "Math")

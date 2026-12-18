@@ -1,0 +1,318 @@
+{
+  "langchain-core": "1.9.5",
+  "pydantic": "2.14.4",
+  "tools": {
+    "get_weather": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.\n\nUse it before planning anything outdoors.",
+      "input_schema": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "units": {
+            "description": "Temperature units.",
+            "enum": [
+              "c",
+              "f"
+            ],
+            "type": "string",
+            "default": "c"
+          }
+        },
+        "required": [
+          "city"
+        ],
+        "type": "object"
+      }
+    },
+    "search": {
+      "name": "search_docs",
+      "description": "Search the help center.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "description": "What to look for.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "description": "How many results to return.",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "book_table": {
+      "name": "book_table",
+      "description": "Book a table.",
+      "input_schema": {
+        "properties": {
+          "name": {
+            "description": "Who the table is for",
+            "type": "string"
+          },
+          "party": {
+            "type": "integer"
+          },
+          "when": {
+            "format": "date",
+            "type": "string"
+          },
+          "seating": {
+            "default": "inside",
+            "enum": [
+              "inside",
+              "outside"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "extras": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "party",
+          "when"
+        ],
+        "type": "object"
+      }
+    },
+    "ship": {
+      "name": "ship",
+      "description": "Ship an order to an address.",
+      "input_schema": {
+        "properties": {
+          "to": {
+            "description": "A postal address.",
+            "properties": {
+              "street": {
+                "type": "string"
+              },
+              "city": {
+                "description": "City name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "street",
+              "city"
+            ],
+            "type": "object"
+          },
+          "express": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "type": "object"
+      }
+    },
+    "cancel": {
+      "name": "cancel",
+      "description": "Cancel an order by id.",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "type": "object"
+      }
+    },
+    "refund": {
+      "name": "refund",
+      "description": "Refund an order.",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "description": "The order",
+            "type": "string"
+          },
+          "amount": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "amount"
+        ],
+        "type": "object"
+      }
+    },
+    "HandOff": {
+      "name": "HandOff",
+      "description": "Pass the chat to a person.",
+      "input_schema": {
+        "properties": {
+          "reason": {
+            "description": "Why",
+            "type": "string"
+          },
+          "urgent": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    "stock": {
+      "name": "lookup_stock",
+      "description": "Look up stock for a SKU.\n\nArgs:\n    sku: The SKU.",
+      "input_schema": {
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "warehouse": {
+            "default": "main",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "type": "object"
+      }
+    },
+    "stock_levels": {
+      "name": "stock_levels",
+      "description": "Stock levels",
+      "input_schema": {
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "warehouse": {
+            "default": "main",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "type": "object"
+      }
+    },
+    "stock_parsed": {
+      "name": "lookup_stock",
+      "description": "Look up stock for a SKU.",
+      "input_schema": {
+        "properties": {
+          "sku": {
+            "description": "The SKU.",
+            "type": "string"
+          },
+          "warehouse": {
+            "default": "main",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "type": "object"
+      }
+    },
+    "refund_async": {
+      "name": "refund_order",
+      "description": "Refund an order.",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "description": "The order",
+            "type": "string"
+          },
+          "amount": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "order_id",
+          "amount"
+        ],
+        "type": "object"
+      }
+    },
+    "calculator": {
+      "name": "calculator",
+      "description": "Do math",
+      "input_schema": {
+        "properties": {
+          "__arg1": {
+            "title": "__arg1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "__arg1"
+        ],
+        "type": "object"
+      }
+    },
+    "calc_from": {
+      "name": "calc",
+      "description": "Math",
+      "input_schema": {
+        "properties": {
+          "__arg1": {
+            "title": "__arg1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "__arg1"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}
