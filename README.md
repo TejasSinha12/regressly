@@ -408,7 +408,8 @@ The schema is the one each library really sends, not just what zod would write:
 | Library | What it sends | Checked against |
 | --- | --- | --- |
 | Vercel AI SDK `tool({ inputSchema })` | zod 4's input schema, with `additionalProperties: false` added to every object | real `ai` 7.1 + zod 4.6 output |
-| LangChain JS `tool(fn, { schema })` | zod 4's output schema made strict: a field with a `.default()` is required, every object is closed | real `@langchain/core` 1.5 + zod 4.6 output |
+| LangChain JS `tool(fn, { schema })` and `new DynamicStructuredTool({ schema })` | zod 4's output schema made strict: a field with a `.default()` is required, every object is closed. A JSON Schema written out is sent as it is | real `@langchain/core` 1.5 + zod 4.6 output |
+| LangChain JS `tool(fn, {...})` with parts left out, `new DynamicTool({...})` | no `schema`, or a `z.string()` one: one text field called `input`. `tool()` with no description sends the schema's description, or "`<name>` tool" | real `@langchain/core` 1.5 output |
 | OpenAI Agents SDK `tool({ name, parameters })` | always strict. zod 4's schema with every field required and every object closed, when every optional field is also nullable; otherwise (a plain `.optional()`, a record, a loose object) the SDK's own converter for the whole tool: no limits, formats or defaults, integers as numbers, optional fields as `anyOf [field, null]` | real `@openai/agents` 0.23 + zod 4.6 output, both routes |
 | OpenAI Agents SDK, plain JSON Schema `parameters` | strict unless `strict: false`: every object with properties closed and fully required, optional fields made nullable, limits kept. `oneOf`, `allOf` and other keywords the SDK refuses in strict mode are refused | real `@openai/agents` 0.23 output |
 
@@ -418,6 +419,15 @@ apart from the `$schema` line the libraries add. That check found and fixed real
 safe-integer range, string formats get zod's patterns, a union of plain types becomes a type list, `.partial({ a:
 true })` makes only the fields it lists optional, and `z.date()` and `z.bigint()` are refused, because zod itself
 can't write them as JSON Schema (so the app can't send that tool either).
+
+On [OctagonAI/kalshi-trading-bot-cli](https://github.com/OctagonAI/kalshi-trading-bot-cli), whose tools are made
+with `new DynamicStructuredTool({...})`, scan reads all 9 in the four files tried, and a test using three of them
+from two files loads and runs:
+
+```
+  src/tools/kalshi/markets.ts:6  getMarkets  (1 tool: get_markets)
+    tools: { file: ../src/tools/kalshi/markets.ts, name: getMarkets }
+```
 
 On openai/openai-agents-js's `examples` folder, `regressly scan` reads 71 tool lists and names 6 it can't, with the reason
 (three are built with `toolNamespace(...)`, two use a schema imported from another file, one uses valibot). The tool
@@ -465,6 +475,18 @@ Two small differences from pydantic's own output: nested models are written in p
 the `title` labels pydantic adds are left out. Apart from those, the schemas are tested against real pydantic 2.12
 output for models that use every type above ([test/fixtures/pydantic](test/fixtures/pydantic); rerun
 `scripts/pydantic-schemas.py` with another pydantic version to check it).
+
+LangChain tools made with a call are read too. `StructuredTool.from_function(func=lookup_stock)` is read like
+`@tool` on `lookup_stock` (its name, docstring and parameters), with `name=`, `description=`, `args_schema=` (a
+Pydantic model in the file) and `parse_docstring=` on top; `coroutine=` works for an async function. `Tool(name=...,
+func=..., description=...)` and `Tool.from_function(...)` always take one text input, which LangChain calls
+`__arg1`. Point at the constant, or at a list holding it. A function imported from another file, or one with no
+docstring and no `description=` (LangChain refuses it), is refused by name.
+
+These Python LangChain tools (`@tool` with every option above, a bound Pydantic model, `from_function()` and
+`Tool()`) are tested against what real langchain-core 1.9 sends from `bind_tools()`: 13 tools, identical
+([test/fixtures/langchain](test/fixtures/langchain); rerun `scripts/langchain-schemas.py` in a virtualenv with
+another langchain-core to check it).
 
 A tools list may wrap its tools in the call that sends them:
 
