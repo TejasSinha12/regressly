@@ -122,6 +122,26 @@ agent_tools = [make_tool("x")]
     expect(text).toContain("1 tool list is built with code regressly can't read");
   });
 
+  it("lists Python tools made with StructuredTool.from_function() and Tool() that the app binds", () => {
+    const source = [
+      "from langchain_core.tools import StructuredTool, Tool",
+      "",
+      "def lookup_stock(sku: str) -> str:",
+      '    """Look up stock."""',
+      "",
+      "def calc(expression: str) -> str:",
+      '    return ""',
+      "",
+      "stock_tool = StructuredTool.from_function(func=lookup_stock)",
+      'calc_tool = Tool(name="calculator", func=calc, description="Do math")',
+      "llm = model.bind_tools([stock_tool, calc_tool])",
+    ].join("\n");
+    expect(scanSource(source, "app/agent.py").map((f) => [f.name, f.line, f.tools])).toEqual([
+      ["stock_tool", 9, ["lookup_stock"]],
+      ["calc_tool", 10, ["calculator"]],
+    ]);
+  });
+
   it("lists LangChain JS tools made with new DynamicStructuredTool() and new DynamicTool()", () => {
     const source = [
       'import { DynamicStructuredTool, DynamicTool } from "@langchain/core/tools";',

@@ -1,5 +1,5 @@
 import { CodeError, languageOf, unescape, type Language } from "./code.js";
-import { pythonDefinition, pythonTool, strictSchema } from "./pytools.js";
+import { pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -252,6 +252,13 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     if (language === "python") {
       const call = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\(/.exec(source.slice(i, i + 200));
       if (call && PY_WRAPPERS.has(call[1])) return pythonWrapper(call[1], call[0].length);
+      // LangChain's StructuredTool.from_function(...) and Tool(...): read by src/pytools.ts
+      const made = call && pythonToolCall(source, i, path, name, (word) => (valueStart(source, word, "python") !== undefined && !seen.has(word) ? { value: plain(readConstant(source, word, path, seen).value) } : undefined));
+      if (made) {
+        i = made.end;
+        (made.tool as Record<string | symbol, unknown>)[AI_TOOL] = true;
+        return made.tool;
+      }
     }
     // a zod schema kept in a constant, with more calls on it: sku.describe("SKU")
     if (word && language === "js" && /^\s*\./.test(source.slice(i + word.length))) {

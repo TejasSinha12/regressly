@@ -347,3 +347,70 @@ def get_inventory(ctx: ToolContext[Any], sku: Sku, warehouse: str = "main") -> i
     expect(langchain.input_schema.additionalProperties).toBeUndefined();
   });
 });
+
+describe("LangChain StructuredTool.from_function() and Tool()", () => {
+  const app = `from langchain_core.tools import StructuredTool, Tool
+from pydantic import BaseModel, Field
+from .math import calculate
+
+
+class RefundInput(BaseModel):
+    order_id: str = Field(description="The order")
+
+
+def lookup_stock(sku: str, warehouse: str = "main") -> str:
+    """Look up stock for a SKU.
+
+    Args:
+        sku: The SKU.
+    """
+
+
+async def refund(order_id: str) -> str:
+    """Refund an order."""
+
+
+def undocumented(x: int) -> int:
+    return x
+
+
+def calc(expression: str) -> str:
+    return ""
+
+
+STOCK = StructuredTool.from_function(func=lookup_stock, return_direct=True)
+`;
+  const read = (line: string) => JSON.parse(JSON.stringify(extractData(`${app}\nT = ${line}\n`, "T", "agent.py").value));
+
+  it("reads from_function() as @tool reads the function, with name=, description= and parse_docstring= on top", () => {
+    expect(read("StructuredTool.from_function(func=lookup_stock)")).toEqual({
+      name: "lookup_stock",
+      description: "Look up stock for a SKU.\n\nArgs:\n    sku: The SKU.",
+      input_schema: { type: "object", properties: { sku: { type: "string" }, warehouse: { type: "string", default: "main" } }, required: ["sku"] },
+    });
+    const named = read('StructuredTool.from_function(lookup_stock, "stock", "Stock levels", parse_docstring=True)');
+    expect([named.name, named.description, named.input_schema.properties.sku]).toEqual(["stock", "Stock levels", { type: "string", description: "The SKU." }]);
+    // an async function given as coroutine=, and args_schema= in place of the parameters
+    const async = read("StructuredTool.from_function(coroutine=refund, args_schema=RefundInput)");
+    expect([async.name, async.description, async.input_schema.properties]).toEqual(["refund", "Refund an order.", { order_id: { type: "string", description: "The order" } }]);
+  });
+
+  it("gives Tool() and Tool.from_function() LangChain's one text input, __arg1", () => {
+    const input = { type: "object", properties: { __arg1: { title: "__arg1", type: "string" } }, required: ["__arg1"] };
+    expect(read('Tool(name="calculator", func=calc, description="Do math")')).toEqual({ name: "calculator", description: "Do math", input_schema: input });
+    expect(read('Tool.from_function(calculate, "calc", "Math")')).toEqual({ name: "calc", description: "Math", input_schema: input });
+  });
+
+  it("reads them inside a tools list", () => {
+    const tools = JSON.parse(JSON.stringify(extractData(`${app}\nTOOLS = [STOCK, Tool("calculator", calc, "Do math")]\n`, "TOOLS", "agent.py").value));
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["lookup_stock", "calculator"]);
+  });
+
+  it("refuses what it can't read, by name", () => {
+    expect(() => read("StructuredTool.from_function(func=calculate)")).toThrow(/"calculate" is imported from another file/);
+    expect(() => read("StructuredTool.from_function(func=undocumented)")).toThrow(/no docstring and no description=/);
+    expect(() => read('StructuredTool.from_function(func=lookup_stock, args_schema={"type": "object"})')).toThrow(/args_schema that isn't a Pydantic model/);
+    expect(() => read("StructuredTool.from_function(func=lookup_stock, infer_schema=False)")).toThrow(/infer_schema=False/);
+    expect(() => read('Tool(name="calculator", func=calc)')).toThrow(/Tool\(\) with no description/);
+  });
+});

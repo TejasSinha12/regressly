@@ -340,6 +340,78 @@ export function pythonTool(source: string, name: string, path: string, constant?
   return types.functionTool(name, found.header, dec);
 }
 
+/** Settings of StructuredTool.from_function() / Tool() that change how the tool runs, not what the model sees. */
+const RUN_ONLY = new Set(["return_direct", "handle_tool_error", "handle_validation_error", "response_format", "metadata", "tags", "verbose", "callbacks", "error_on_invalid_docstring", "infer_schema"]);
+
+/** `Tool(...)`'s one input, as LangChain sends it (pydantic's title label is kept here: LangChain writes it itself). */
+const TOOL_INPUT: Schema = { type: "object", properties: { __arg1: { title: "__arg1", type: "string" } }, required: ["__arg1"] };
+
+/**
+ * A LangChain tool made by a call at `at`, as convert_to_openai_tool() (what bind_tools() calls) sends it:
+ *
+ *   lookup = StructuredTool.from_function(func=lookup_stock, name="stock", args_schema=StockInput)
+ *   calc = Tool(name="calculator", func=calculate, description="Do math")   # or Tool.from_function(...)
+ *
+ * from_function() reads its function as @tool does (the name, the docstring, the parameters or args_schema), with
+ * name=, description= and parse_docstring= on top. Tool() always takes one text input, `__arg1`. Returns undefined
+ * when the call isn't one of these, and where the call ends.
+ */
+export function pythonToolCall(source: string, at: number, path: string, label: string, constant?: Constant): { tool: Schema; end: number } | undefined {
+  const head = /^(?:[A-Za-z_]\w*\.)*?(StructuredTool\.from_function|Tool\.from_function|Tool)\s*\(/.exec(source.slice(at, at + 200));
+  if (!head) return undefined;
+  const fail: Fail = (where, what) => {
+    const snippet = source.slice(where, where + 40).split("\n")[0];
+    throw new CodeError(
+      `${label} in ${path} is built with code at line ${lineOf(source, where)} (${what}: \`${snippet}\`), so regressly can't read it. Point at a tool written out in full, or copy it into the test file`,
+    );
+  };
+  const reader = (where: number) => new Reader(source, where, fail);
+  const r = reader(at);
+  const call = r.expr();
+  if (call.k !== "call") return fail(at, "not a call");
+  const types = new Types(source, reader, fail, constant);
+  const structured = head[1] === "StructuredTool.from_function";
+  const tool = structured ? "StructuredTool.from_function()" : `${head[1]}()`;
+  // positional arguments: from_function(func, name, description, ...); Tool(name, func, description)
+  const order = head[1] === "Tool" ? ["name", "func", "description"] : ["func", "name", "description"];
+  const kwargs: Record<string, Expr> = { ...call.kwargs };
+  call.args.forEach((arg, n) => {
+    if (n >= order.length || order[n] in kwargs) fail(arg.at, `${tool} with arguments regressly doesn't read`);
+    kwargs[order[n]] = arg;
+  });
+  const known = structured ? ["func", "coroutine", "name", "description", "args_schema", "parse_docstring"] : ["func", "coroutine", "name", "description"];
+  for (const [key, v] of Object.entries(kwargs)) {
+    if (key === "infer_schema" && types.plain(v, "infer_schema=") !== true) fail(v.at, "infer_schema=False, which regressly doesn't read");
+    if (!known.includes(key) && !RUN_ONLY.has(key)) fail(v.at, `${tool} with ${key}=, which regressly doesn't read`);
+  }
+  const text = (key: string) => {
+    const v = kwargs[key];
+    if (!v) return undefined;
+    const s = types.plain(v, `${key}=`);
+    if (typeof s !== "string") fail(v.at, `${key}= that isn't text`);
+    return s as string;
+  };
+  if (!structured) {
+    const name = text("name") ?? fail(at, `${tool} with no name`);
+    const description = text("description") ?? fail(at, `${tool} with no description`);
+    return { tool: { name, description, input_schema: TOOL_INPUT }, end: r.i };
+  }
+  const fn = kwargs.func ?? kwargs.coroutine;
+  if (!fn) return fail(at, `${tool} with no func=`);
+  if (fn.k !== "name") return fail(fn.at, "a func= that isn't a function of this file");
+  const found = definition(source, fn.name);
+  if (!found || found.kind !== "def") {
+    if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${fn.name}\\b`, "m").test(source)) fail(fn.at, `"${fn.name}" is imported from another file`);
+    fail(fn.at, `"${fn.name}" isn't a function defined at the top of this file`);
+  }
+  // the same as @tool(name=..., description=..., args_schema=..., parse_docstring=...) on the function
+  const settings: Record<string, Expr> = {};
+  for (const key of ["name", "description", "args_schema", "parse_docstring"]) if (kwargs[key]) settings[key] = kwargs[key];
+  const made = types.functionTool(fn.name, found!.header, { k: "call", fn: { k: "name", name: "tool", at }, args: [], kwargs: settings, at });
+  if (made.description === undefined) fail(at, `${tool} of a function with no docstring and no description= (LangChain refuses it)`);
+  return { tool: made, end: r.i };
+}
+
 interface Model {
   schema: Schema;
   doc?: string;
