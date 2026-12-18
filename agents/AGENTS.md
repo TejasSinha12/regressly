@@ -17,7 +17,8 @@ file, or `tools: { file: ../app/agent.py, name: TOOLS }` for a constant written 
 several; Claude's `input_schema` and OpenAI's `parameters` shapes both work; tools from several files go in a list
 of these references, which may also hold tools written out). Tools made with `tool()` and zod
 (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: name the constant, a function returning
-`tool(...)`, or a map of tools; each is named after its constant or key. The schema is the one the AI SDK or
+`tool(...)`, or a map of tools; each is named after its constant or key. LangChain JS's `new DynamicStructuredTool({...})`
+and `new DynamicTool({...})` constants work too (a tool with no schema gets one text field, `input`). The schema is the one the AI SDK or
 LangChain JS really sends (objects closed; LangChain requires fields with a default). `z.date()` / `z.bigint()` are
 refused: zod can't write them, so the app can't send that tool either. OpenAI Agents SDK tools (`tool` imported from
 `@openai/agents`) get the SDK's strict schema (every field required, optional ones nullable; with a plain
@@ -25,7 +26,9 @@ refused: zod can't write them, so the app can't send that tool either. OpenAI Ag
 `parameters` work too, and the name is the SDK's: `name:` with dashes/spaces as `_`, or the `execute` function's name
 (`execute` for an arrow function); use it in `tool-call:` checks. In Python, name a `@tool` /
 `@function_tool` function or a Pydantic model the app gives the model as a tool (type hints, `Field(...)` and the
-docstring are read; injected parameters like `RunnableConfig` are left out). A list such as
+docstring are read; injected parameters like `RunnableConfig` are left out), or a top-level LangChain
+`StructuredTool.from_function(func=...)` (read like `@tool` on that function) or `Tool(...)` constant (one text
+input, `__arg1`). A list such as
 `TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list.
 When the call is made inside the request, point at the model with `strict: true` (scan prints it). regressly never runs the tools; it checks
 which ones the model asked to call.

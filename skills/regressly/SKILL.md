@@ -57,7 +57,8 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   references (it may also hold tools written out): `tools: [{ file: ../lib/orders.ts, name: getOrder }, { file:
   ../app/agent.py, name: TOOLS }]`. Tools made with `tool({ description, inputSchema: z.object(...) })`
   (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
-  returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`). regressly turns the zod
+  returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`); LangChain JS's
+  `new DynamicStructuredTool({...})` and `new DynamicTool({...})` too. regressly turns the zod
   schema into the JSON Schema the library really sends (the AI SDK and LangChain JS close every object; LangChain
   requires fields with a `.default()`) and names each tool after its constant or key, like the AI SDK does
   (`name:` inside the call wins). `z.date()` and `z.bigint()` are refused because zod can't write them as JSON
@@ -69,6 +70,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   name in `tool-call:` checks (`test --list` shows it). In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
   SDK's `@tool` / `@function_tool`) or a Pydantic model the app gives the model as a tool (`bind_tools([...])`,
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
+  LangChain constants made with `StructuredTool.from_function(func=...)` (read like `@tool` on that function) or
+  `Tool(name=, func=, description=)` (one text input, `__arg1`) work too; they must be top-level, with the function
+  defined in the same file.
   A list constant may wrap them: `TOOLS = [pydantic_function_tool(Lookup), convert_to_openai_tool(search)]` is read
   with the strict schema openai-python sends for the first, so point at that list rather than at the model alone.
   When the call is made inside the request (`tools=[openai.pydantic_function_tool(Query)]`), add `strict: true`:
