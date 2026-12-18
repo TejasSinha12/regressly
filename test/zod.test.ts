@@ -367,3 +367,27 @@ describe("LangChain JS tool() defaults, as convertToOpenAITool() sends them", ()
     expect(() => extractData(`export const t = tool(async () => "", { description: "d", schema: z.object({}) });`, "t", "a.ts")).toThrow(/LangChain tool\(\) with no name/);
   });
 });
+
+describe("LangChain JS new DynamicStructuredTool() and new DynamicTool()", () => {
+  it("reads a DynamicStructuredTool like tool(fn, {...}), without the made-up description", () => {
+    const code = `export const t = new DynamicStructuredTool({ name: "search", schema: z.object({ q: z.string(), n: z.int().default(3) }), func: async ({ q }) => q, returnDirect: true });`;
+    expect(json(extractData(code, "t", "a.ts").value)).toEqual({
+      name: "search",
+      input_schema: { type: "object", properties: { q: { type: "string" }, n: { type: "integer", minimum: -9007199254740991, maximum: 9007199254740991, default: 3 } }, required: ["q", "n"], additionalProperties: false },
+    });
+  });
+
+  it("gives a DynamicTool its single input text field", () => {
+    const code = `export const t = new DynamicTool({\n  name: "calculator",\n  description: "Do math",\n  async func(input) { return eval(input); },\n});`;
+    expect(json(extractData(code, "t", "a.ts").value)).toEqual({
+      name: "calculator",
+      description: "Do math",
+      input_schema: { type: "object", properties: { input: { type: "string" } }, additionalProperties: false },
+    });
+  });
+
+  it("refuses a DynamicStructuredTool with no schema or no name", () => {
+    expect(() => extractData(`export const t = new DynamicStructuredTool({ name: "x", func: async () => "" });`, "t", "a.ts")).toThrow(/DynamicStructuredTool with no schema/);
+    expect(() => extractData(`export const t = new DynamicTool({ description: "d", func: async () => "" });`, "t", "a.ts")).toThrow(/DynamicTool with no name/);
+  });
+});

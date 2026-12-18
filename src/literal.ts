@@ -235,6 +235,8 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       const after = source.slice(i + word.length).match(/^\s*([.(])/)?.[1];
       if (word === "z" && after === ".") return zod();
       if (word === "tool" && after === "(") return toolCall();
+      const made = /^new\s+(DynamicStructuredTool|DynamicTool)\s*\(/.exec(source.slice(i, i + 60));
+      if (made) return langchainClass(made[1] as "DynamicTool" | "DynamicStructuredTool", made[0].length);
       if (word === "jsonSchema" && after === "(") {
         i += word.length;
         skip();
@@ -445,6 +447,21 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     };
     tool[AI_TOOL] = true;
     return tool;
+  }
+
+  /** LangChain JS's `new DynamicStructuredTool({ name, description, schema, func })` or `new DynamicTool({ name, description, func })`. */
+  function langchainClass(kind: "DynamicTool" | "DynamicStructuredTool", length: number): Record<string | symbol, unknown> {
+    const at = i;
+    i += length;
+    skip();
+    if (source[i] !== "{") fail(at, `a ${kind} without its settings written out`);
+    const settings = map(TOOL_KEYS);
+    skip();
+    if (source[i] === ",") i++;
+    skip();
+    if (source[i] !== ")") fail(i, "expected )");
+    i++;
+    return langchainTool(at, settings, kind === "DynamicTool" ? undefined : settings.schema, kind);
   }
 
   /**

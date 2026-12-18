@@ -47,9 +47,12 @@ function toolNames(value: unknown, name: string): string[] | undefined {
   return names.length && names.every((n) => n) ? (names as string[]) : undefined;
 }
 
-/** `const getWeather = tool({...})`, or a function returning one: `const createDocument = ({ session }) => tool({...})`. */
+/**
+ * `const getWeather = tool({...})`, `const search = new DynamicStructuredTool({...})` (or DynamicTool), or a function
+ * returning one: `const createDocument = ({ session }) => tool({...})`.
+ */
 function makesTool(source: string, name: string): boolean {
-  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*tool\\s*\\(`, "m").test(source);
+  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
 /**

@@ -122,6 +122,24 @@ agent_tools = [make_tool("x")]
     expect(text).toContain("1 tool list is built with code regressly can't read");
   });
 
+  it("lists LangChain JS tools made with new DynamicStructuredTool() and new DynamicTool()", () => {
+    const source = [
+      'import { DynamicStructuredTool, DynamicTool } from "@langchain/core/tools";',
+      "export const search = new DynamicStructuredTool({",
+      '  name: "search",',
+      '  description: "Search the docs",',
+      "  schema: z.object({ query: z.string() }),",
+      "  func: async ({ query }) => lookup(query),",
+      "});",
+      'const calculator = new DynamicTool({ name: "calculator", description: "Do math", func: async (input) => run(input) });',
+    ].join("\n");
+    const found = scanSource(source, "src/tools.ts");
+    expect(found.map((f) => [f.name, f.line, f.tools])).toEqual([
+      ["search", 2, ["search"]],
+      ["calculator", 8, ["calculator"]],
+    ]);
+  });
+
   it("doesn't list a tool's description as a prompt of its own (found on vercel/ai-chatbot)", () => {
     const description = "Make a targeted edit to an existing artifact by finding and replacing an exact string. You must use the exact text from the document, and the old string must match exactly, including spaces, so include three to five surrounding lines for uniqueness.";
     const source = `export const editDocument = tool({\n  description:\n    "${description}",\n  inputSchema: z.object({ id: z.string() }),\n});\n`;
