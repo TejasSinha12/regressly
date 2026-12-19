@@ -483,10 +483,44 @@ func=..., description=...)` and `Tool.from_function(...)` always take one text i
 `__arg1`. Point at the constant, or at a list holding it. A function imported from another file, or one with no
 docstring and no `description=` (LangChain refuses it), is refused by name.
 
-These Python LangChain tools (`@tool` with every option above, a bound Pydantic model, `from_function()` and
-`Tool()`) are tested against what real langchain-core 1.9 sends from `bind_tools()`: 13 tools, identical
-([test/fixtures/langchain](test/fixtures/langchain); rerun `scripts/langchain-schemas.py` in a virtualenv with
-another langchain-core to check it).
+So are LangChain tools written as a class. Point at the class, or at a constant or list holding an instance:
+
+```python
+class ResumeExtractorTool(BaseTool):
+    name: str = "resume_extractor"
+    description: str = "Pull the text out of a resume"
+    args_schema: Type[BaseModel] = ResumeInput      # left out: _run's parameters are the input
+
+    def _run(self, path: str, run_manager: Optional[CallbackManagerForToolRun] = None) -> str: ...
+
+TOOLS = [ResumeExtractorTool(), SearchTool(name="docs_search")]
+```
+
+The model sees `name`, `description` and `args_schema` (a Pydantic model in the file, or a JSON Schema written out),
+with fields from a parent tool class in the same file and settings given to the instance on top. With no
+`args_schema`, LangChain builds the input from `_run`'s parameters (leaving out `run_manager`, `callbacks` and
+injected arguments; `*args` and `**kwargs` become an optional list and object), and so does regressly. The class's
+and `_run`'s docstrings are not sent. Refused by name: a field written without a type (`name = "x"`, which pydantic
+refuses), a missing `name` or `description` (LangChain refuses it), and a `config: RunnableConfig` parameter in
+`_run` with no `args_schema` (LangChain would send the whole RunnableConfig to the model as a field). A parent
+class imported from another file is not read, so a `name` or `args_schema` set there is missed.
+
+On six tool files of [langchain-ai/langchain-community](https://github.com/langchain-ai/langchain-community)
+(DuckDuckGo, Wikipedia, Tavily, file read/write, shell), `regressly scan` reads 7 of the 8 tool classes; the shell
+tool's description is an f-string built with code:
+
+```
+  ddg_search_tool.py:77  DuckDuckGoSearchResults  (1 tool: duckduckgo_results_json)
+    tools: { file: ../ddg_search_tool.py, name: DuckDuckGoSearchResults }
+
+  file_management_write.py:24  WriteFileTool  (1 tool: write_file)
+    tools: { file: ../file_management_write.py, name: WriteFileTool }
+```
+
+These Python LangChain tools (`@tool` with every option above, a bound Pydantic model, `from_function()`, `Tool()`,
+and tool classes and their instances) are tested against what real langchain-core 1.9 sends from `bind_tools()`: 21
+tools, identical ([test/fixtures/langchain](test/fixtures/langchain); rerun `scripts/langchain-schemas.py` in a
+virtualenv with another langchain-core to check it).
 
 A tools list may wrap its tools in the call that sends them:
 
