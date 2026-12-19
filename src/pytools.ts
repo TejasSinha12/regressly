@@ -359,6 +359,8 @@ const TOOL_INPUT: Schema = { type: "object", properties: { __arg1: { title: "__a
  */
 export function pythonToolCall(source: string, at: number, path: string, label: string, constant?: Constant): { tool: Schema; end: number } | undefined {
   const head = /^(?:[A-Za-z_]\w*\.)*?(StructuredTool\.from_function|Tool\.from_function|Tool)\s*\(/.exec(source.slice(at, at + 200));
+  const instance = !head && /^([A-Za-z_]\w*)\s*\(/.exec(source.slice(at, at + 200));
+  if (instance) return toolInstance(source, at, instance[1], path, label, constant);
   if (!head) return undefined;
   const fail: Fail = (where, what) => {
     const snippet = source.slice(where, where + 40).split("\n")[0];
@@ -416,6 +418,29 @@ export function pythonToolCall(source: string, at: number, path: string, label: 
   const made = types.functionTool(fn.name, found!.header, { k: "call", fn: { k: "name", name: "tool", at }, args: [], kwargs: settings, at });
   if (made.description === undefined) fail(at, `${tool} of a function with no docstring and no description= (LangChain refuses it)`);
   return { tool: made, end: r.i };
+}
+
+/**
+ * An instance of one of the file's own LangChain tool classes, `SearchTool()` or `SearchTool(name="docs")`, as it is
+ * sent: the class's fields with the settings given here on top. Undefined when `cls` isn't such a class.
+ */
+function toolInstance(source: string, at: number, cls: string, path: string, label: string, constant?: Constant): { tool: Schema; end: number } | undefined {
+  const fail: Fail = (where, what) => {
+    const snippet = source.slice(where, where + 40).split("\n")[0];
+    throw new CodeError(
+      `${label} in ${path} is built with code at line ${lineOf(source, where)} (${what}: \`${snippet}\`), so regressly can't read it. Point at a tool written out in full, or copy it into the test file`,
+    );
+  };
+  const reader = (where: number) => new Reader(source, where, fail);
+  const types = new Types(source, reader, fail, constant);
+  if (!types.isToolClass(cls)) return undefined;
+  const r = reader(at);
+  const call = r.expr();
+  if (call.k !== "call") return fail(at, "not a call");
+  if (call.args.length) fail(call.args[0].at, `${cls}() with positional arguments, which regressly doesn't read`);
+  // other settings (an API client, return_direct=) change how the tool runs, not what the model sees
+  const given = Object.fromEntries(Object.entries(call.kwargs).filter(([key]) => ["name", "description", "args_schema"].includes(key)));
+  return { tool: types.toolClass(cls, at, given), end: r.i };
 }
 
 interface Model {

@@ -522,6 +522,19 @@ class WithConfig(BaseTool):
     });
   });
 
+  it("reads instances, with settings given to the instance on top, alone or in a tools list", () => {
+    const line = (code: string) => JSON.parse(JSON.stringify(extractData(`${app}\nT = ${code}\n`, "T", "tools.py").value));
+    expect(line("ResumeExtractorTool()")).toEqual(read("ResumeExtractorTool"));
+    const renamed = line('SearchTool(name="docs", description="Docs only", return_direct=True)');
+    expect([renamed.name, renamed.description, renamed.input_schema]).toEqual(["docs", "Docs only", read("SearchTool").input_schema]);
+    expect(line("NoDescription(description=DESCRIPTION)").description).toBe("Pull the text out of a resume");
+    expect(line("SearchTool(args_schema=ResumeInput)").input_schema.required).toEqual(["path"]);
+    expect(line("[ResumeExtractorTool(), SearchTool()]").map((t: { name: string }) => t.name)).toEqual(["resume_extractor", "search"]);
+    expect(() => line('SearchTool("docs")')).toThrow(/positional arguments/);
+    // settings that don't change what the model sees are allowed, even when they're code
+    expect(line("SearchTool(client=make_client(), return_direct=True)")).toEqual(read("SearchTool"));
+  });
+
   it("refuses what LangChain or pydantic would refuse, or would send oddly, by name", () => {
     expect(() => read("NoType")).toThrow(/name = with no type/);
     expect(() => read("NoDescription")).toThrow(/no description \(LangChain refuses it\)/);
