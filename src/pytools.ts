@@ -1015,10 +1015,7 @@ class Types {
       for (const p of this.signature(run).params) {
         if (p.name === "run_manager" || p.name === "callbacks") continue;
         if (p.star) {
-          // LangChain sends *args and **kwargs as an optional list and object
-          const loose = !p.annotation || short(p.annotation) === "Any";
-          if (!loose) this.fail(p.at, `a typed ${p.star}${p.name} in _run`);
-          properties[p.name] = p.star === "*" ? { type: "array", items: {}, default: null } : { type: "object", additionalProperties: true, default: null };
+          properties[p.name] = this.starParam(p, "_run");
           continue;
         }
         const config = (e?: Expr): boolean =>
@@ -1032,6 +1029,12 @@ class Types {
       input = { type: "object", properties, ...(required.length ? { required } : {}) };
     }
     return { name: toolName, description, input_schema: input };
+  }
+
+  /** LangChain sends *args and **kwargs as an optional list and object. */
+  private starParam(p: { name: string; annotation?: Expr; star?: "*" | "**"; at: number }, where: string): Schema {
+    if (p.annotation && short(p.annotation) !== "Any") this.fail(p.at, `a typed ${p.star}${p.name} in ${where}`);
+    return p.star === "*" ? { type: "array", items: {}, default: null } : { type: "object", additionalProperties: true, default: null };
   }
 
   /** A function marked @tool / @function_tool: its parameters become the input schema. */
@@ -1054,7 +1057,8 @@ class Types {
     const toolName = (first?.k === "str" ? first.value : undefined) ?? text("name_override") ?? text("name") ?? name;
 
     const sig = this.signature(header);
-    const params = sig.params.filter((p) => !p.star);
+    // LangChain keeps *args and **kwargs (as an optional list and object); the Agents SDK isn't checked for them
+    const params = sig.params.filter((p) => !p.star || !agents);
     const body = this.block(sig.end);
     const doc =
       body && /^[rRuU]?['"]/.test(this.source.slice(body.start + body.indent.length, body.start + body.indent.length + 2))
@@ -1074,6 +1078,10 @@ class Types {
       const properties: Schema = {};
       const required: string[] = [];
       params.forEach((p, n) => {
+        if (p.star) {
+          properties[p.name] = this.starParam(p, name);
+          return;
+        }
         if (this.injected(p.annotation)) return;
         // the Agents SDK passes a run context first when the function takes one
         if (agents && n === 0 && p.annotation && /Context/.test(short(p.annotation.k === "sub" ? p.annotation.base : p.annotation) ?? "")) return;

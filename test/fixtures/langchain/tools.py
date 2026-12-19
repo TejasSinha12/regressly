@@ -79,6 +79,12 @@ def cancel(order_id: str) -> str:
     return "cancelled"
 
 
+@tool
+def flexible(query: str, *args: Any, **kwargs: Any) -> str:
+    """Search with any extra options."""
+    return ""
+
+
 class RefundInput(BaseModel):
     """Refund input."""
 

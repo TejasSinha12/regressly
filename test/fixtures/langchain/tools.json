@@ -162,6 +162,31 @@
         "type": "object"
       }
     },
+    "flexible": {
+      "name": "flexible",
+      "description": "Search with any extra options.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "args": {
+            "default": null,
+            "items": {},
+            "type": "array"
+          },
+          "kwargs": {
+            "additionalProperties": true,
+            "default": null,
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
     "refund": {
       "name": "refund",
       "description": "Refund an order.",

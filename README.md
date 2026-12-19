@@ -481,7 +481,8 @@ LangChain tools made with a call are read too. `StructuredTool.from_function(fun
 Pydantic model in the file) and `parse_docstring=` on top; `coroutine=` works for an async function. `Tool(name=...,
 func=..., description=...)` and `Tool.from_function(...)` always take one text input, which LangChain calls
 `__arg1`. Point at the constant, or at a list holding it. A function imported from another file, or one with no
-docstring and no `description=` (LangChain refuses it), is refused by name.
+docstring and no `description=` (LangChain refuses it), is refused by name. A function's `*args` and `**kwargs`
+are sent as LangChain sends them, as an optional list and object.
 
 So are LangChain tools written as a class. Point at the class, or at a constant or list holding an instance:
 
@@ -518,7 +519,7 @@ tool's description is an f-string built with code:
 ```
 
 These Python LangChain tools (`@tool` with every option above, a bound Pydantic model, `from_function()`, `Tool()`,
-and tool classes and their instances) are tested against what real langchain-core 1.9 sends from `bind_tools()`: 21
+and tool classes and their instances) are tested against what real langchain-core 1.9 sends from `bind_tools()`: 22
 tools, identical ([test/fixtures/langchain](test/fixtures/langchain); rerun `scripts/langchain-schemas.py` in a
 virtualenv with another langchain-core to check it).
 

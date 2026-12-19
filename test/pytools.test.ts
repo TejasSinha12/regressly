@@ -522,6 +522,15 @@ class WithConfig(BaseTool):
     });
   });
 
+  it("keeps a @tool function's *args and **kwargs as LangChain does, and refuses typed ones", () => {
+    const src = (sig: string) => `from langchain_core.tools import tool\n\n\n@tool\ndef f(${sig}) -> str:\n    """Doc."""\n`;
+    expect(JSON.parse(JSON.stringify(extractData(src("q: str, **options"), "f", "t.py").value)).input_schema.properties).toEqual({
+      q: { type: "string" },
+      options: { type: "object", additionalProperties: true, default: null },
+    });
+    expect(() => extractData(src("q: str, *rest: int"), "f", "t.py")).toThrow(/a typed \*rest in f/);
+  });
+
   it("reads instances, with settings given to the instance on top, alone or in a tools list", () => {
     const line = (code: string) => JSON.parse(JSON.stringify(extractData(`${app}\nT = ${code}\n`, "T", "tools.py").value));
     expect(line("ResumeExtractorTool()")).toEqual(read("ResumeExtractorTool"));
