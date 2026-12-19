@@ -220,4 +220,32 @@ agent_tools = [make_tool("x")]
     const source = 'class Lookup(BaseModel):\n    """Look up an order."""\n    order_id: str\n\n\nTOOLS = [openai.pydantic_function_tool(Lookup)]\n';
     expect(scanSource(source, "app/agent.py", toolUses(source)).map((f) => [f.name, f.tools])).toEqual([["TOOLS", ["Lookup"]]]);
   });
+  it("lists LangChain tool classes (class X(BaseTool)) even where no list uses them, and names an unreadable one", () => {
+    const source = [
+      "class ResumeInput(BaseModel):",
+      "    path: str",
+      "",
+      "class ResumeExtractorTool(BaseTool):",
+      '    name: str = "resume_extractor"',
+      '    description: str = "Pull the text out of a resume"',
+      "    args_schema: Type[BaseModel] = ResumeInput",
+      "",
+      "class WebSearch(BaseTool):",
+      '    name: str = "web_search"',
+      "    description: str = load_description()",
+      "",
+      "    def _run(self, query: str) -> str:",
+      "        return ''",
+      "",
+      "class Helper:",
+      "    pass",
+    ].join("\n");
+    const found = scanSource(source, "app/tools.py");
+    expect(found.map((f) => [f.name, f.line, f.tools])).toEqual([
+      ["ResumeExtractorTool", 4, ["resume_extractor"]],
+      ["WebSearch", 9, []],
+    ]);
+    expect(found[1].unreadable).toBe("built with code (a description that is code)");
+    expect(formatScan(found)).toContain("tools: { file: ../app/tools.py, name: ResumeExtractorTool }");
+  });
 });

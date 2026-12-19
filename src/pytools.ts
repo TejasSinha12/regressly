@@ -285,11 +285,22 @@ function decorators(source: string, index: number, reader: (at: number) => Reade
   return out;
 }
 
-/** Is `name` a top-level function marked @tool / @function_tool, or a class? Used by scan to decide what to list. */
+/** Is `name` a top-level function marked @tool / @function_tool or a LangChain tool class ("tool"), or another class? Used by scan to decide what to list. */
 export function pythonDefinition(source: string, name: string): "tool" | "class" | "function" | undefined {
   const found = definition(source, name);
   if (!found) return undefined;
-  if (found.kind === "class") return "class";
+  if (found.kind === "class") {
+    // a LangChain tool class is a tool wherever it's used; a Pydantic model only when it's given to the model
+    const fail: Fail = () => {
+      throw new CodeError("x");
+    };
+    try {
+      if (new Types(source, (at) => new Reader(source, at, fail), fail).isToolClass(name)) return "tool";
+    } catch {
+      // not readable as a tool class
+    }
+    return "class";
+  }
   try {
     const decs = decorators(
       source,
@@ -984,7 +995,7 @@ class Types {
     const text = (key: string) => {
       const v = fields[key];
       if (!v) return this.fail(at, `a LangChain tool class with no ${key} (LangChain refuses it)`);
-      const s = this.plain(v, `${key}`);
+      const s = this.plain(v, `a ${key}`);
       if (typeof s !== "string") this.fail(v.at, `a ${key} that isn't text`);
       return s as string;
     };
