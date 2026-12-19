@@ -3,10 +3,11 @@ for them (convert_to_openai_tool, what bind_tools() calls) in tools.json; test/l
 
 from datetime import date
 from enum import Enum
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional, Type
 
+from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolArg, StructuredTool, Tool, tool
+from langchain_core.tools import BaseTool, InjectedToolArg, StructuredTool, Tool, tool
 from pydantic import BaseModel, Field
 
 
@@ -122,3 +123,78 @@ stock_parsed = StructuredTool.from_function(func=lookup_stock, parse_docstring=T
 refund_async = StructuredTool.from_function(coroutine=refund_order, args_schema=RefundInput)
 calculator = Tool(name="calculator", func=calculate, description="Do math")
 calc_from = Tool.from_function(calculate, "calc", "Math")
+
+
+class ResumeInput(BaseModel):
+    """Not sent: the tool's description is."""
+
+    path: str = Field(description="Where the PDF is")
+    pages: Annotated[int, Field(ge=1)] = 1
+
+
+class ResumeExtractorTool(BaseTool):
+    """Not sent either."""
+
+    name: str = "resume_extractor"
+    description: str = "Pull the text out of a resume"
+    args_schema: Type[BaseModel] = ResumeInput
+    return_direct: bool = False
+
+    def _run(self, path: str, pages: int = 1) -> str:
+        return ""
+
+
+class SearchTool(BaseTool):
+    name: str = "search_kb"
+    description: str = (
+        "Search the knowledge base. "
+        "Use it first."
+    )
+
+    def _run(
+        self,
+        query: str,
+        limit: Annotated[int, Field(le=20)] = 3,
+        units: Units = Units.CELSIUS,
+        user_id: Annotated[str, InjectedToolArg] = "",
+        run_manager: Optional[CallbackManagerForToolRun] = None,
+    ) -> str:
+        """Not sent."""
+        return ""
+
+    async def _arun(self, other: str) -> str:
+        return ""
+
+
+class NarrowSearch(SearchTool):
+    name: str = "narrow_search"
+
+
+class Loose(BaseTool):
+    name: str = "loose"
+    description: str = "Anything goes"
+
+    def _run(self, q, n=2, *args: Any, **kwargs: Any) -> str:
+        return ""
+
+
+class RawSchema(StructuredTool):
+    name: str = "raw_schema"
+    description: str = "JSON Schema as written"
+    args_schema: dict = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+
+    def _run(self, x: str) -> str:
+        return ""
+
+
+class Typeless(BaseTool):
+    name: str = "typeless"
+    description: Optional[str] = None
+
+    def _run(self) -> str:
+        return ""
+
+
+resume_tool = ResumeExtractorTool()
+docs_search = SearchTool(name="docs_search", description="Search the docs only", return_direct=True)
+typeless_tool = Typeless(description="No inputs at all")

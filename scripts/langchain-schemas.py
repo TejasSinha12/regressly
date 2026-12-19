@@ -1,8 +1,8 @@
 """Write what real LangChain sends for the tools in test/fixtures/langchain/tools.py.
 
 test/langchain-real.test.ts compares regressly's tools with this file, so regressly's reading of LangChain's
-@tool functions, Pydantic models, StructuredTool.from_function() and Tool() is checked against real langchain-core
-output, not against its docs. CI has no LangChain, so the output is saved. In a scratch virtualenv:
+@tool functions, Pydantic models, StructuredTool.from_function(), Tool(), and tool classes (class X(BaseTool)) and
+their instances is checked against real langchain-core output, not against its docs. CI has no LangChain, so the output is saved. In a scratch virtualenv:
 
     python3 -m venv /tmp/lc && /tmp/lc/bin/pip install langchain-core
     /tmp/lc/bin/python scripts/langchain-schemas.py > test/fixtures/langchain/tools.json
@@ -39,8 +39,10 @@ sent = {}
 for name, value in vars(tools).items():
     is_model = isinstance(value, type) and issubclass(value, pydantic.BaseModel) and value.__module__ == "lctools"
     # models are tools only when given to bind_tools(); HandOff is the one the fixture sends that way
-    if isinstance(value, BaseTool) or (is_model and name == "HandOff"):
-        function = convert_to_openai_tool(value)["function"]
+    # a tool class of the file is sent as an instance made with no settings: SearchTool()
+    is_tool_class = isinstance(value, type) and issubclass(value, BaseTool) and value.__module__ == "lctools" and name != "Typeless"
+    if isinstance(value, BaseTool) or (is_model and name == "HandOff") or is_tool_class:
+        function = convert_to_openai_tool(value() if is_tool_class else value)["function"]
         sent[name] = {"name": function["name"], "description": function.get("description"), "input_schema": untitled(function["parameters"])}
 
 print(json.dumps({"langchain-core": langchain_core.__version__, "pydantic": pydantic.VERSION, "tools": sent}, indent=2))

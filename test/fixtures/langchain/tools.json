@@ -313,6 +313,184 @@
         ],
         "type": "object"
       }
+    },
+    "ResumeExtractorTool": {
+      "name": "resume_extractor",
+      "description": "Pull the text out of a resume",
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": "Where the PDF is",
+            "type": "string"
+          },
+          "pages": {
+            "default": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    "SearchTool": {
+      "name": "search_kb",
+      "description": "Search the knowledge base. Use it first.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 20,
+            "type": "integer"
+          },
+          "units": {
+            "description": "Temperature units.",
+            "enum": [
+              "c",
+              "f"
+            ],
+            "type": "string",
+            "default": "c"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "NarrowSearch": {
+      "name": "narrow_search",
+      "description": "Search the knowledge base. Use it first.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 20,
+            "type": "integer"
+          },
+          "units": {
+            "description": "Temperature units.",
+            "enum": [
+              "c",
+              "f"
+            ],
+            "type": "string",
+            "default": "c"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "Loose": {
+      "name": "loose",
+      "description": "Anything goes",
+      "input_schema": {
+        "properties": {
+          "q": {},
+          "n": {
+            "default": 2
+          },
+          "args": {
+            "default": null,
+            "items": {},
+            "type": "array"
+          },
+          "kwargs": {
+            "additionalProperties": true,
+            "default": null,
+            "type": "object"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      }
+    },
+    "RawSchema": {
+      "name": "raw_schema",
+      "description": "JSON Schema as written",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    },
+    "resume_tool": {
+      "name": "resume_extractor",
+      "description": "Pull the text out of a resume",
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": "Where the PDF is",
+            "type": "string"
+          },
+          "pages": {
+            "default": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    "docs_search": {
+      "name": "docs_search",
+      "description": "Search the docs only",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 20,
+            "type": "integer"
+          },
+          "units": {
+            "description": "Temperature units.",
+            "enum": [
+              "c",
+              "f"
+            ],
+            "type": "string",
+            "default": "c"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "typeless_tool": {
+      "name": "typeless",
+      "description": "No inputs at all",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      }
     }
   }
 }

@@ -20,6 +20,6 @@ describe(`Python LangChain tools match what langchain-core ${saved["langchain-co
   }
 
   it("covers every way of making a tool regressly reads", () => {
-    expect(Object.keys(saved.tools)).toEqual(expect.arrayContaining(["get_weather", "search", "refund", "HandOff", "stock", "refund_async", "calculator", "calc_from"]));
+    expect(Object.keys(saved.tools)).toEqual(expect.arrayContaining(["get_weather", "search", "refund", "HandOff", "stock", "refund_async", "calculator", "calc_from", "ResumeExtractorTool", "SearchTool", "NarrowSearch", "Loose", "RawSchema", "resume_tool", "docs_search", "typeless_tool"]));
   });
 });
