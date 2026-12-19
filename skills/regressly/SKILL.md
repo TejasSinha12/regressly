@@ -72,7 +72,10 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
   LangChain constants made with `StructuredTool.from_function(func=...)` (read like `@tool` on that function) or
   `Tool(name=, func=, description=)` (one text input, `__arg1`) work too; they must be top-level, with the function
-  defined in the same file.
+  defined in the same file. So do LangChain tool classes (`class SearchTool(BaseTool)` with `name: str = ...`,
+  `description: str = ...` and an `args_schema` model or `_run`'s parameters): point at the class, or at a constant
+  or list holding an instance (`SearchTool(name="docs")`); the model sees the `name:` field, so use it in
+  `tool-call:` checks.
   A list constant may wrap them: `TOOLS = [pydantic_function_tool(Lookup), convert_to_openai_tool(search)]` is read
   with the strict schema openai-python sends for the first, so point at that list rather than at the model alone.
   When the call is made inside the request (`tools=[openai.pydantic_function_tool(Query)]`), add `strict: true`:

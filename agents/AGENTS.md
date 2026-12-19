@@ -28,7 +28,9 @@ refused: zod can't write them, so the app can't send that tool either. OpenAI Ag
 `@function_tool` function or a Pydantic model the app gives the model as a tool (type hints, `Field(...)` and the
 docstring are read; injected parameters like `RunnableConfig` are left out), or a top-level LangChain
 `StructuredTool.from_function(func=...)` (read like `@tool` on that function) or `Tool(...)` constant (one text
-input, `__arg1`). A list such as
+input, `__arg1`), or a LangChain tool class (`class SearchTool(BaseTool)`: its `name`, `description` and
+`args_schema`, or `_run`'s parameters) or an instance of one (`SearchTool(name="docs")`); checks use the `name:`
+field. A list such as
 `TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list.
 When the call is made inside the request, point at the model with `strict: true` (scan prints it). regressly never runs the tools; it checks
 which ones the model asked to call.
