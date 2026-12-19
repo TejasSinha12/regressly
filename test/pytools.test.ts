@@ -269,7 +269,7 @@ def find(q: str) -> str:
     expect(() => read("Lookup")).toThrow(/Lookup in app\/agent.py is built with code at line 70 \("Customer" is imported from another file/);
     expect(() => read("Seen")).toThrow(/a default that is code/);
     expect(() => read("helper")).toThrow(/a function without @tool or @function_tool/);
-    expect(() => read("Units")).toThrow(/not a Pydantic model/);
+    expect(() => read("Units")).toThrow(/neither a Pydantic model/);
     expect(() => extractData("class A(BaseModel):\n    x: str = Field(json_schema_extra={})\n", "A", "a.py")).toThrow(
       /Field\(json_schema_extra=...\), which regressly doesn't know/,
     );
@@ -412,5 +412,120 @@ STOCK = StructuredTool.from_function(func=lookup_stock, return_direct=True)
     expect(() => read('StructuredTool.from_function(func=lookup_stock, args_schema={"type": "object"})')).toThrow(/args_schema that isn't a Pydantic model/);
     expect(() => read("StructuredTool.from_function(func=lookup_stock, infer_schema=False)")).toThrow(/infer_schema=False/);
     expect(() => read('Tool(name="calculator", func=calc)')).toThrow(/Tool\(\) with no description/);
+  });
+});
+
+describe("LangChain tools written as a class (class X(BaseTool))", () => {
+  const app = `from typing import Any, Optional, Type
+from langchain_core.callbacks import CallbackManagerForToolRun
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import BaseModel, Field
+
+DESCRIPTION = "Pull the text out of a resume"
+
+
+class ResumeInput(BaseModel):
+    """Not sent: the tool's description is."""
+
+    path: str = Field(description="Where the PDF is")
+    pages: int = 1
+
+
+class ResumeExtractorTool(BaseTool):
+    """Not sent either."""
+
+    name: str = "resume_extractor"
+    description: str = DESCRIPTION
+    args_schema: Type[BaseModel] = ResumeInput
+    return_direct: bool = False
+
+    def _run(self, path: str, pages: int = 1) -> str:
+        return ""
+
+
+class SearchTool(BaseTool):
+    name: str = "search"
+    description: str = (
+        "Search the docs. "
+        "Use it first."
+    )
+
+    def _run(self, query: str, limit: int = 3, run_manager: Optional[CallbackManagerForToolRun] = None) -> str:
+        """Not sent."""
+        return ""
+
+    async def _arun(self, other: str) -> str:
+        return ""
+
+
+class NarrowSearch(SearchTool):
+    name: str = "narrow_search"
+
+
+class Loose(BaseTool):
+    name: str = "loose"
+    description: str = "Anything goes"
+
+    def _run(self, q, *args: Any, **kwargs: Any) -> str:
+        return ""
+
+
+class Raw(StructuredTool):
+    name: str = "raw"
+    description: str = "JSON Schema as written"
+    args_schema: dict = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+
+    def _run(self, x: str) -> str:
+        return ""
+
+
+class NoType(BaseTool):
+    name = "no_type"
+    description: str = "x"
+
+
+class NoDescription(BaseTool):
+    name: str = "no_description"
+
+    def _run(self, q: str) -> str:
+        return ""
+
+
+class WithConfig(BaseTool):
+    name: str = "with_config"
+    description: str = "x"
+
+    def _run(self, q: str, config: RunnableConfig) -> str:
+        return ""
+`;
+  const read = (name: string) => JSON.parse(JSON.stringify(extractData(app, name, "tools.py").value));
+
+  it("sends name, description and args_schema as LangChain does, not the class or model docstring", () => {
+    expect(read("ResumeExtractorTool")).toEqual({
+      name: "resume_extractor",
+      description: "Pull the text out of a resume",
+      input_schema: { type: "object", properties: { path: { type: "string", description: "Where the PDF is" }, pages: { type: "integer", default: 1 } }, required: ["path"] },
+    });
+    expect(read("Raw").input_schema).toEqual({ type: "object", properties: { x: { type: "string" } }, required: ["x"] });
+  });
+
+  it("builds the input from _run's parameters when there's no args_schema, leaving out run_manager", () => {
+    const search = { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", default: 3 } }, required: ["query"] };
+    expect(read("SearchTool")).toEqual({ name: "search", description: "Search the docs. Use it first.", input_schema: search });
+    // fields come from the parent tool class
+    expect(read("NarrowSearch")).toEqual({ name: "narrow_search", description: "Search the docs. Use it first.", input_schema: search });
+    expect(read("Loose").input_schema).toEqual({
+      type: "object",
+      properties: { q: {}, args: { type: "array", items: {}, default: null }, kwargs: { type: "object", additionalProperties: true, default: null } },
+      required: ["q"],
+    });
+  });
+
+  it("refuses what LangChain or pydantic would refuse, or would send oddly, by name", () => {
+    expect(() => read("NoType")).toThrow(/name = with no type/);
+    expect(() => read("NoDescription")).toThrow(/no description \(LangChain refuses it\)/);
+    expect(() => read("WithConfig")).toThrow(/RunnableConfig parameter in _run/);
+    expect(() => extractData("class Plain:\n    x = 1\n", "Plain", "tools.py")).toThrow(/nor a LangChain tool/);
   });
 });

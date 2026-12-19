@@ -326,8 +326,9 @@ export function pythonTool(source: string, name: string, path: string, constant?
   const reader = (at: number) => new Reader(source, at, fail);
   const types = new Types(source, reader, fail, constant);
   if (found.kind === "class") {
+    if (types.isToolClass(name)) return types.toolClass(name, found.index);
     const model = types.model(name, found.index);
-    if (!model) throw new CodeError(`${name} in ${path} is a class but not a Pydantic model (class ${name}(BaseModel)), so it isn't a tool regressly can read`);
+    if (!model) throw new CodeError(`${name} in ${path} is a class but neither a Pydantic model (class ${name}(BaseModel)) nor a LangChain tool (class ${name}(BaseTool)), so it isn't a tool regressly can read`);
     return {
       name,
       ...(model.doc ? { description: model.doc } : {}),
@@ -427,6 +428,9 @@ interface Field {
   required: boolean;
   alias?: string;
 }
+
+/** LangChain's tool classes an app's own tool class can extend. */
+const TOOL_BASES = new Set(["BaseTool", "StructuredTool"]);
 
 /** Names that hold a run's context, not something the model fills in. */
 const INJECTED = new Set([
@@ -863,6 +867,137 @@ class Types {
     return false;
   }
 
+  /** A def's parameters, from the ( at `header` (self and cls left out), and where the ) ends. */
+  private signature(header: number): { params: { name: string; annotation?: Expr; value?: Expr; star?: "*" | "**"; at: number }[]; end: number } {
+    const r = this.reader(header);
+    r.i++;
+    r.depth++;
+    const params: { name: string; annotation?: Expr; value?: Expr; star?: "*" | "**"; at: number }[] = [];
+    for (;;) {
+      if (r.peek() === ")") break;
+      const at = r.i;
+      const star = /^\*{1,2}|^\//.exec(this.source.slice(r.i, r.i + 2));
+      if (star) r.i += star[0].length;
+      const p = /^[A-Za-z_]\w*/.exec(this.source.slice(r.i, r.i + 100))?.[0];
+      let annotation: Expr | undefined;
+      let value: Expr | undefined;
+      if (p) {
+        r.i += p.length;
+        if (r.peek() === ":") {
+          r.i++;
+          annotation = r.expr();
+        }
+        if (r.peek() === "=") {
+          r.i++;
+          value = r.expr();
+        }
+        if (!["self", "cls"].includes(p)) params.push({ name: p, annotation, value, at, ...(star && star[0] !== "/" ? { star: star[0] as "*" | "**" } : {}) });
+      }
+      const sep = r.peek();
+      if (sep === ",") r.i++;
+      else if (sep !== ")") this.fail(r.i, "expected , or )");
+    }
+    return { params, end: r.i + 1 };
+  }
+
+  /** Is `name` a class of this file that extends LangChain's BaseTool or StructuredTool, directly or through another class here? */
+  isToolClass(name: string, depth = 0): boolean {
+    if (depth > 10) return false;
+    return !!this.bases(name)?.bases.some((b) => TOOL_BASES.has(short(b) ?? "") || (b.k === "name" && !b.name.includes(".") && this.isToolClass(b.name, depth + 1)));
+  }
+
+  /**
+   * A LangChain tool written as a class, as convert_to_openai_tool() sends it:
+   *
+   *   class SearchTool(BaseTool):
+   *       name: str = "search"
+   *       description: str = "Search the docs"
+   *       args_schema: Type[BaseModel] = SearchInput   # left out: _run's parameters are the input
+   *
+   *       def _run(self, query: str, run_manager: Optional[CallbackManagerForToolRun] = None) -> str: ...
+   *
+   * Fields come from parent tool classes in this file first. `given` holds the settings an instance is made with,
+   * SearchTool(name="docs"). The class's and _run's docstrings are not sent (LangChain doesn't send them).
+   */
+  toolClass(name: string, at: number, given: Record<string, Expr> = {}): Schema {
+    const fields: Record<string, Expr | undefined> = {};
+    let run: number | undefined;
+    const chain: string[] = [];
+    for (let cls: string | undefined = name; cls && chain.length < 10; ) {
+      chain.unshift(cls);
+      const parent: Expr | undefined = this.bases(cls)!.bases.find((b) => b.k === "name" && !b.name.includes(".") && this.isToolClass(b.name));
+      cls = parent?.k === "name" ? parent.name : undefined;
+    }
+    for (const cls of chain) {
+      const block = this.block(this.bases(cls)!.header);
+      if (!block) continue;
+      const it = this.statements(block);
+      for (let step = it.next(); !step.done;) {
+        const i = step.value;
+        const head = this.source.slice(i, i + 200);
+        let end: number | undefined;
+        const field = /^(name|description|args_schema)[ \t]*(:(?!=)|=(?!=))/.exec(head);
+        const def = /^(?:async[ \t]+)?def[ \t]+(_run)[ \t]*(?=\()/.exec(head);
+        if (field) {
+          // pydantic refuses `name = "x"` with no type on a field BaseTool already has
+          if (field[2] === "=") this.fail(i, `${field[1]} = with no type (pydantic refuses it; LangChain tools write ${field[1]}: str = ...)`);
+          const r = this.reader(i + field[0].length);
+          r.expr();
+          fields[field[1]] = undefined;
+          if (r.peek() === "=") {
+            r.i++;
+            fields[field[1]] = r.expr();
+          }
+          end = r.i;
+        } else if (def) {
+          run = i + def[0].length;
+        }
+        step = it.next(end);
+      }
+    }
+    Object.assign(fields, given);
+    const text = (key: string) => {
+      const v = fields[key];
+      if (!v) return this.fail(at, `a LangChain tool class with no ${key} (LangChain refuses it)`);
+      const s = this.plain(v, `${key}`);
+      if (typeof s !== "string") this.fail(v.at, `a ${key} that isn't text`);
+      return s as string;
+    };
+    const toolName = text("name");
+    const description = text("description");
+    const schema = fields.args_schema;
+    let input: Schema;
+    if (schema && !(schema.k === "const" && schema.value === null)) {
+      if (schema.k === "name" && this.isModel(schema.name)) input = this.model(schema.name, schema.at)!.schema;
+      else if (schema.k === "dict") input = this.plain(schema, "args_schema") as Schema;
+      else return this.fail(schema.at, "an args_schema that isn't a Pydantic model in this file or a JSON Schema written out");
+    } else {
+      if (run === undefined) return this.fail(at, "a LangChain tool class with no _run method and no args_schema");
+      // with no args_schema, LangChain builds the input from _run's parameters
+      const properties: Schema = {};
+      const required: string[] = [];
+      for (const p of this.signature(run).params) {
+        if (p.name === "run_manager" || p.name === "callbacks") continue;
+        if (p.star) {
+          // LangChain sends *args and **kwargs as an optional list and object
+          const loose = !p.annotation || short(p.annotation) === "Any";
+          if (!loose) this.fail(p.at, `a typed ${p.star}${p.name} in _run`);
+          properties[p.name] = p.star === "*" ? { type: "array", items: {}, default: null } : { type: "object", additionalProperties: true, default: null };
+          continue;
+        }
+        const config = (e?: Expr): boolean =>
+          !!e && (short(e) === "RunnableConfig" || (e.k === "sub" && short(e.base) === "Optional" && config(e.args[0])) || (e.k === "or" && e.items.some(config)));
+        if (config(p.annotation)) this.fail(p.at, "a RunnableConfig parameter in _run with no args_schema (LangChain sends the whole RunnableConfig to the model as a field); give the tool an args_schema");
+        if (this.injected(p.annotation)) continue;
+        const f = this.field(p.annotation, p.value);
+        properties[f.alias ?? p.name] = f.schema;
+        if (f.required) required.push(f.alias ?? p.name);
+      }
+      input = { type: "object", properties, ...(required.length ? { required } : {}) };
+    }
+    return { name: toolName, description, input_schema: input };
+  }
+
   /** A function marked @tool / @function_tool: its parameters become the input schema. */
   functionTool(name: string, header: number, dec: Expr): Schema {
     const settings = dec.k === "call" ? dec : undefined;
@@ -882,36 +1017,9 @@ class Types {
     const first = settings?.args[0];
     const toolName = (first?.k === "str" ? first.value : undefined) ?? text("name_override") ?? text("name") ?? name;
 
-    // the parameters
-    const r = this.reader(header);
-    r.i++;
-    r.depth++;
-    const params: { name: string; annotation?: Expr; value?: Expr }[] = [];
-    for (;;) {
-      if (r.peek() === ")") break;
-      const star = /^\*{1,2}|^\//.exec(this.source.slice(r.i, r.i + 2));
-      if (star) r.i += star[0].length;
-      const p = /^[A-Za-z_]\w*/.exec(this.source.slice(r.i, r.i + 100))?.[0];
-      let annotation: Expr | undefined;
-      let value: Expr | undefined;
-      if (p) {
-        r.i += p.length;
-        if (r.peek() === ":") {
-          r.i++;
-          annotation = r.expr();
-        }
-        if (r.peek() === "=") {
-          r.i++;
-          value = r.expr();
-        }
-        if (!star && !["self", "cls"].includes(p)) params.push({ name: p, annotation, value });
-      }
-      const sep = r.peek();
-      if (sep === ",") r.i++;
-      else if (sep !== ")") this.fail(r.i, "expected , or )");
-    }
-    r.i++; // )
-    const body = this.block(r.i);
+    const sig = this.signature(header);
+    const params = sig.params.filter((p) => !p.star);
+    const body = this.block(sig.end);
     const doc =
       body && /^[rRuU]?['"]/.test(this.source.slice(body.start + body.indent.length, body.start + body.indent.length + 2))
         ? this.docstring(body.start + body.indent.length)
