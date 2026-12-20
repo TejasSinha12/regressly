@@ -470,5 +470,7 @@ export const tools = [new LookupTool({ client: db }), new CalcTool()];
     expect(tool(`name = "t";`, "Tool")).not.toThrow();
     expect(tool(`name = "t"; schema = z.object({});`, "Tool")).toThrow(/a Tool with its own schema/);
     expect(tool(`name = "t";`, "Thing")).toThrow(/isn't a LangChain tool class regressly reads/);
+    // found on @langchain/tavily's TavilySearch: the constructor can rename the tool
+    expect(tool(`name = "t"; schema = z.object({});\nconstructor(params) {\n  super(params);\n  this.name = params?.name ?? this.name;\n}`)).toThrow(/T's constructor sets this\.name from code/);
   });
 });

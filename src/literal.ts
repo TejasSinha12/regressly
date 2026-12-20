@@ -650,7 +650,15 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       });
     }
     for (const f of cls.fields) settings = { ...settings, [f.key]: where(f.value, value) };
-    for (const f of cls.assigned) settings = { ...settings, [f.key]: where(f.value, value) };
+    for (const f of cls.assigned) {
+      // this.name = params.name ?? this.name: what the tool is called depends on how it's made
+      try {
+        settings = { ...settings, [f.key]: where(f.value, value) };
+      } catch (error) {
+        if (error instanceof CodeError) fail(f.value, `${className}'s constructor sets this.${f.key} from code`);
+        throw error;
+      }
+    }
     return { base, settings };
   }
 
