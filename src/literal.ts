@@ -1,4 +1,4 @@
-import { CodeError, languageOf, unescape, type Language } from "./code.js";
+import { CodeError, languageOf, tokenize, unescape, type Language, type Token } from "./code.js";
 import { pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
@@ -47,6 +47,120 @@ const TOOL_KEYS = new Set(["name", "description", "inputSchema", "parameters", "
  * skipped and left out; the model never sees it.
  */
 const HANDLER_KEYS = new Set(["handler", "execute", "run", "func", "fn", "callback", "invoke", "implementation"]);
+
+/** LangChain JS tool classes an app's own tool class can extend. */
+const LC_BASES = new Set(["StructuredTool", "Tool", "DynamicStructuredTool", "DynamicTool"]);
+type LcBase = "StructuredTool" | "Tool" | "DynamicStructuredTool" | "DynamicTool";
+
+/** The class fields that change what the model sees; the rest (clients, returnDirect, lc_name) are code. */
+const CLASS_FIELDS = new Set(["name", "description", "schema"]);
+const CLASS_MODIFIERS = new Set(["public", "private", "protected", "readonly", "override", "declare", "accessor", "static"]);
+
+/**
+ * A JS/TS class of this file that extends another, `class WeatherTool extends StructuredTool { name = "weather"; ... }`:
+ * where the values of its name/description/schema fields start, what its constructor sets (`this.description = ...`)
+ * and passes to `super({...})`, and getters for those fields (which run code).
+ */
+export interface JsClass {
+  at: number;
+  parent: string;
+  fields: { key: string; value: number }[];
+  /** `this.name = ...` in the constructor, in order; they run after the fields. */
+  assigned: { key: string; value: number }[];
+  /** Where super(...)'s first argument starts, when the constructor calls it. */
+  superArg?: number;
+  getters: string[];
+}
+
+function punct(t: Token | undefined, text: string): boolean {
+  return !!t && t.kind === "punct" && t.text === text;
+}
+
+function word(t: Token | undefined, text?: string): boolean {
+  return !!t && t.kind === "word" && (text === undefined || t.text === text);
+}
+
+/** The index of the bracket that closes tokens[open]. */
+function closing(tokens: Token[], open: number): number {
+  let depth = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.kind !== "punct") continue;
+    if ("([{".includes(t.text)) depth++;
+    else if (")]}".includes(t.text) && --depth === 0) return k;
+  }
+  return tokens.length - 1;
+}
+
+export function jsClass(source: string, name: string): JsClass | undefined {
+  const escaped = name.replace(/\$/g, "\\$");
+  const m = new RegExp(`^[ \\t]*(?:export[ \\t]+)?(?:default[ \\t]+)?(?:abstract[ \\t]+)?class[ \\t]+${escaped}[ \\t]+extends[ \\t]+([A-Za-z_$][\\w$]*)`, "m").exec(source);
+  if (!m) return undefined;
+  const tokens = tokenize(source, "js", m.index + m[0].length);
+  // past generics (StructuredTool<typeof schema>) and implements to the body
+  let k = 0;
+  for (let angle = 0; k < tokens.length && !(punct(tokens[k], "{") && angle === 0); k++) {
+    if (punct(tokens[k], "<")) angle++;
+    else if (punct(tokens[k], ">")) angle--;
+  }
+  const end = closing(tokens, k);
+  const cls: JsClass = { at: m.index, parent: m[1], fields: [], assigned: [], getters: [] };
+  let memberStart = true;
+  for (let j = k + 1; j < end; j++) {
+    const t = tokens[j];
+    const newLine = j > k + 1 && source.slice(tokens[j - 1].end, t.start).includes("\n");
+    if (newLine) memberStart = true;
+    if (t.kind === "punct") {
+      if ("([{".includes(t.text)) {
+        j = closing(tokens, j);
+        memberStart = true;
+      } else memberStart = t.text === ";";
+      continue;
+    }
+    if (!memberStart) continue;
+    // modifiers: static members belong to the class, not the tool
+    let s = j;
+    let isStatic = false;
+    while (word(tokens[s]) && CLASS_MODIFIERS.has((tokens[s] as { text: string }).text) && word(tokens[s + 1])) {
+      if ((tokens[s] as { text: string }).text === "static") isStatic = true;
+      s++;
+    }
+    const key = tokens[s] as { text: string };
+    if (word(tokens[s], "get") && word(tokens[s + 1]) && punct(tokens[s + 2], "(") && CLASS_FIELDS.has((tokens[s + 1] as { text: string }).text)) {
+      if (!isStatic) cls.getters.push((tokens[s + 1] as { text: string }).text);
+    } else if (word(tokens[s], "constructor") && punct(tokens[s + 1], "(")) {
+      const body = closing(tokens, s + 1) + 1;
+      if (punct(tokens[body], "{")) {
+        const bodyEnd = closing(tokens, body);
+        for (let b = body + 1; b < bodyEnd; b++) {
+          if (word(tokens[b], "super") && punct(tokens[b + 1], "(") && cls.superArg === undefined) cls.superArg = tokens[b + 2].start;
+          if (word(tokens[b], "this") && punct(tokens[b + 1], ".") && word(tokens[b + 2]) && CLASS_FIELDS.has((tokens[b + 2] as { text: string }).text) && punct(tokens[b + 3], "=") && !punct(tokens[b + 4], "=")) {
+            cls.assigned.push({ key: (tokens[b + 2] as { text: string }).text, value: tokens[b + 3].end });
+          }
+        }
+        j = bodyEnd;
+        memberStart = true;
+        continue;
+      }
+    } else if (word(tokens[s]) && CLASS_FIELDS.has(key.text) && !isStatic) {
+      // name = "x", name: string = "x", schema!: ZodObject<...> = z.object(...)
+      let v = s + 1;
+      if (punct(tokens[v], "?") || punct(tokens[v], "!")) v++;
+      if (punct(tokens[v], ":")) {
+        for (let angle = 0; v < end && !(punct(tokens[v], "=") && angle === 0 && !punct(tokens[v + 1], "=")); v++) {
+          if (punct(tokens[v], ";") && angle === 0) break;
+          if (punct(tokens[v], "<")) angle++;
+          else if (punct(tokens[v], ">")) angle--;
+          else if (tokens[v].kind === "punct" && "([{".includes((tokens[v] as { text: string }).text)) v = closing(tokens, v);
+        }
+      }
+      if (punct(tokens[v], "=") && !punct(tokens[v + 1], "=")) cls.fields.push({ key: key.text, value: tokens[v].end });
+      j = v;
+    }
+    memberStart = false;
+  }
+  return cls;
+}
 
 export interface CodeData {
   value: unknown;
@@ -99,9 +213,12 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
     }
   }
-  if (start === undefined) throw new CodeError(`${path} has no top-level constant called ${name}`);
+  // an app's own LangChain JS tool class: class WeatherTool extends StructuredTool { ... }
+  const ownClass = start === undefined && language === "js" ? jsClass(source, name) : undefined;
+  if (start === undefined && !ownClass) throw new CodeError(`${path} has no top-level constant called ${name}`);
   seen = new Set([...seen, name]);
-  let i = start;
+  let i = start ?? ownClass!.at;
+  const i0 = i;
 
   const fail = (at: number, what: string): never => {
     const snippet = source.slice(at, at + 40).split("\n")[0];
@@ -237,6 +354,8 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       if (word === "tool" && after === "(") return toolCall();
       const made = /^new\s+(DynamicStructuredTool|DynamicTool)\s*\(/.exec(source.slice(i, i + 60));
       if (made) return langchainClass(made[1] as "DynamicTool" | "DynamicStructuredTool", made[0].length);
+      const own = /^new\s+([A-Za-z_$][\w$]*)/.exec(source.slice(i, i + 200));
+      if (own && jsClass(source, own[1])) return classInstance(own[1], own[0].length);
       if (word === "jsonSchema" && after === "(") {
         i += word.length;
         skip();
@@ -472,6 +591,70 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   }
 
   /**
+   * `new WeatherTool(...)` of a tool class of this file. What the constructor is given (API keys, clients) doesn't
+   * change the tool: LangChain sets the class's fields after the constructor's fields, so even name/description
+   * given there are replaced by the class's own.
+   */
+  function classInstance(className: string, length: number): Record<string | symbol, unknown> {
+    const at = i;
+    i += length;
+    const tool = classTool(className, at);
+    const before = i;
+    skip();
+    if (source[i] === "(") {
+      i++;
+      skipCode();
+      if (source[i] !== ")") fail(i, "expected )");
+      i++;
+    } else i = before;
+    return tool;
+  }
+
+  /** An app's own LangChain JS tool class, sent as convertToOpenAITool() sends an instance of it. */
+  function classTool(className: string, at: number): Record<string | symbol, unknown> {
+    const { base, settings } = classSettings(className, at, new Set());
+    const label = `the tool class ${className}`;
+    if (base === "Tool" && settings.schema !== undefined) fail(at, `${label}, a Tool with its own schema`);
+    const kind = base === "Tool" ? "DynamicTool" : base;
+    return langchainTool(at, settings, kind === "DynamicTool" ? undefined : settings.schema, kind, label);
+  }
+
+  /**
+   * What an instance of the class has as name, description and schema, in the order JS sets them: the parent class
+   * (its fields, then its constructor), then what this constructor passes to super({...}) for a Dynamic*Tool, then
+   * this class's fields, then `this.x = ...` in its constructor.
+   */
+  function classSettings(className: string, at: number, chain: Set<string>): { base: LcBase; settings: Record<string, unknown> } {
+    const cls = jsClass(source, className)!;
+    const where = (v: number, run: () => unknown): unknown => {
+      const save = i;
+      i = v;
+      try {
+        return run();
+      } finally {
+        i = save;
+      }
+    };
+    let base: LcBase;
+    let settings: Record<string, unknown> = {};
+    if (LC_BASES.has(cls.parent)) base = cls.parent as LcBase;
+    else if (!chain.has(cls.parent) && cls.parent !== className && jsClass(source, cls.parent)) ({ base, settings } = classSettings(cls.parent, at, new Set([...chain, className])));
+    else if (importedFrom(cls.parent)?.startsWith(".")) return fail(cls.at, `${className} extends ${cls.parent}, which is imported from another file`);
+    else return fail(cls.at, `${className} extends ${cls.parent}, which isn't a LangChain tool class regressly reads`);
+    for (const g of cls.getters) fail(cls.at, `a ${g} getter in ${className}, which runs code`);
+    if ((base === "DynamicStructuredTool" || base === "DynamicTool") && cls.parent === base) {
+      if (cls.superArg === undefined) fail(cls.at, `${className} extends ${base} without a constructor that calls super({...})`);
+      where(cls.superArg!, () => {
+        if (source[i] !== "{") fail(i, `${className} passes its settings to super() from code`);
+        settings = { ...settings, ...map(TOOL_KEYS) };
+      });
+    }
+    for (const f of cls.fields) settings = { ...settings, [f.key]: where(f.value, value) };
+    for (const f of cls.assigned) settings = { ...settings, [f.key]: where(f.value, value) };
+    return { base, settings };
+  }
+
+  /**
    * A LangChain JS tool, as convertToOpenAITool() (what bindTools() calls) sends it. tool(fn, { ... }) and
    * new DynamicTool / DynamicStructuredTool({ ... }) share it:
    *   - no schema, a z.string() or a JSON Schema of type string: a DynamicTool, which takes one text field, `input`
@@ -482,15 +665,18 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     at: number,
     settings: Record<string, unknown>,
     schema: unknown,
-    kind: "tool" | "DynamicTool" | "DynamicStructuredTool" = "tool",
+    kind: "tool" | "DynamicTool" | "DynamicStructuredTool" | "StructuredTool" = "tool",
+    label?: string,
   ): Record<string | symbol, unknown> {
-    const what = kind === "tool" ? "a LangChain tool()" : `a ${kind}`;
+    const what = label ?? (kind === "tool" ? "a LangChain tool()" : `a ${kind}`);
     if (typeof settings.name !== "string") fail(at, settings.name === undefined ? `${what} with no name` : `${what} whose name isn't text`);
     if (settings.description !== undefined && typeof settings.description !== "string") fail(at, `${what} whose description isn't text`);
     const zod = schema instanceof ZodSchema && !schema.plain;
     if (schema !== undefined && !zod && !isPlainJson(schema)) fail(at, `${what} whose schema isn't zod or a JSON Schema written out`);
-    if (kind === "DynamicStructuredTool" && schema === undefined) fail(at, "a DynamicStructuredTool with no schema");
+    if (kind === "DynamicStructuredTool" && schema === undefined) fail(at, `${label ?? "a DynamicStructuredTool"} with no schema`);
+    if (kind === "StructuredTool" && schema === undefined) fail(at, `${what}, a StructuredTool with no schema (LangChain sends it with no parameters)`);
     const json = (zod ? (schema as ZodSchema).schema : schema) as Record<string, unknown> | undefined;
+    if (kind === "StructuredTool" && json!.type !== "object") fail(at, `${what}, whose schema isn't an object (LangChain sends it as it is, and models take an object)`);
     const textInput = kind === "DynamicTool" || json === undefined || (kind === "tool" && json.type === "string");
     const description =
       (settings.description as string | undefined) ?? (kind === "tool" ? ((typeof json?.description === "string" ? json.description : undefined) ?? `${settings.name} tool`) : undefined);
@@ -515,6 +701,14 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     if (schema.plain) return schema.schema;
     if (library === "ai-sdk") return plainJson(closeObjects(schema.schema));
     return plainJson(agentsSchema(schema.schema));
+  }
+
+  /** The module a name is imported from with import { name } or import name, if it is. */
+  function importedFrom(name: string): string | undefined {
+    for (const m of source.matchAll(/^\s*import\s+(?:type\s+)?([^;]*?)\s+from\s*["']([^"']+)["']/gm)) {
+      if (new RegExp(`(?:^|[\\s,{])${name.replace(/\$/g, "\\$")}(?:$|[\\s,}])`).test(m[1])) return m[2];
+    }
+    return undefined;
   }
 
   /** Whether this file imports tool from a package whose name matches. */
@@ -668,6 +862,6 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     }
   }
 
-  const result = value();
-  return { value: result, line: lineOf(source, start) };
+  const result = ownClass ? classTool(name, ownClass.at) : value();
+  return { value: result, line: lineOf(source, i0) };
 }

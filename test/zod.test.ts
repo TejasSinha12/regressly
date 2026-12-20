@@ -391,3 +391,84 @@ describe("LangChain JS new DynamicStructuredTool() and new DynamicTool()", () =>
     expect(() => extractData(`export const t = new DynamicTool({ description: "d", func: async () => "" });`, "t", "a.ts")).toThrow(/DynamicTool with no name/);
   });
 });
+
+describe("LangChain JS tool classes (class X extends StructuredTool)", () => {
+  const ts = `
+import { StructuredTool, Tool } from "@langchain/core/tools";
+import { z } from "zod";
+import { db } from "./db";
+
+const lookupSchema = z.object({ sku: z.string().describe("Product SKU") });
+
+export class LookupTool extends StructuredTool<typeof lookupSchema> {
+  static lc_name(): string {
+    return "LookupTool";
+  }
+  static description = "static, not the tool's";
+
+  override name: string = "lookup";
+  public readonly description =
+    "Look up a product. " +
+    "Returns stock and price.";
+  schema = lookupSchema;
+  private client: typeof db;
+  returnDirect = false;
+
+  constructor(fields?: { client?: typeof db }) {
+    super();
+    this.client = fields?.client ?? db;
+  }
+
+  protected async _call(input: z.infer<typeof lookupSchema>): Promise<string> {
+    const name = "not a field";
+    return JSON.stringify(await this.client.get(input.sku, { name }));
+  }
+}
+
+class CalcTool extends Tool {
+  name = "calculator"
+  description = "Do math. Input is an expression."
+  async _call(input: string) { return String(input.length) }
+}
+
+export const tools = [new LookupTool({ client: db }), new CalcTool()];
+`;
+
+  it("reads the class's name, description and schema fields, with TypeScript types and modifiers", () => {
+    const lookup = {
+      name: "lookup",
+      description: "Look up a product. Returns stock and price.",
+      input_schema: { type: "object", properties: { sku: { type: "string", description: "Product SKU" } }, required: ["sku"], additionalProperties: false },
+    };
+    expect(json(extractData(ts, "LookupTool", "a.ts").value)).toEqual(lookup);
+    expect(json(extractData(ts, "tools", "a.ts").value)).toEqual([
+      lookup,
+      { name: "calculator", description: "Do math. Input is an expression.", input_schema: { type: "object", properties: { input: { type: "string" } }, additionalProperties: false } },
+    ]);
+  });
+
+  it("takes this.x = ... in the constructor and a parent tool class of the same file", () => {
+    const code = `class Base extends StructuredTool {\n  name = "base";\n  schema = z.object({ q: z.string() });\n}\nclass Child extends Base {\n  name = "child";\n  constructor() {\n    super();\n    this.description = "Set in the constructor.";\n  }\n}\nexport const t = new Child();`;
+    expect(json(extractData(code, "t", "a.ts").value)).toMatchObject({ name: "child", description: "Set in the constructor.", input_schema: { required: ["q"] } });
+  });
+
+  it("reads a DynamicStructuredTool subclass from what it passes to super({...})", () => {
+    const code = `class W extends DynamicStructuredTool {\n  constructor() {\n    super({ name: "w", description: "d", schema: z.object({ c: z.string() }), func: async () => "" });\n  }\n}`;
+    expect(json(extractData(code, "W", "a.ts").value)).toMatchObject({ name: "w", description: "d" });
+    expect(() => extractData(`class W extends DynamicStructuredTool {}`, "W", "a.ts")).toThrow(/without a constructor that calls super/);
+    expect(() => extractData(`class W extends DynamicTool {\n  constructor(f) { super(f); }\n}`, "W", "a.ts")).toThrow(/passes its settings to super\(\) from code/);
+  });
+
+  it("refuses what it can't read, naming why", () => {
+    const tool = (body: string, parent = "StructuredTool") => () => extractData(`import { Base } from "./base";\nclass T extends ${parent} {\n${body}\n}`, "T", "a.ts");
+    expect(tool(`name = "t"; description = "d";`)).toThrow(/a StructuredTool with no schema/);
+    expect(tool(`name = "t"; schema = z.string();`)).toThrow(/schema isn't an object/);
+    expect(tool(`description = "d"; schema = z.object({});`)).toThrow(/tool class T with no name/);
+    expect(tool(`name = "t"; description = "d"; schema = z.object({}); get description() { return "x"; }`)).toThrow(/description getter/);
+    expect(tool(`name = "t"; description = \`Today is \${new Date()}\`; schema = z.object({});`)).toThrow(/template that fills in code/);
+    expect(tool(`name = "t"; schema = z.object({});`, "Base")).toThrow(/extends Base, which is imported from another file/);
+    expect(tool(`name = "t";`, "Tool")).not.toThrow();
+    expect(tool(`name = "t"; schema = z.object({});`, "Tool")).toThrow(/a Tool with its own schema/);
+    expect(tool(`name = "t";`, "Thing")).toThrow(/isn't a LangChain tool class regressly reads/);
+  });
+});

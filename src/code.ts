@@ -49,7 +49,7 @@ interface Other {
   text: string;
 }
 
-type Token = Literal | Other;
+export type Token = Literal | Other;
 
 const IDENT = /^[A-Za-z_$][\w$]*$/;
 
