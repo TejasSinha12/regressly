@@ -410,6 +410,7 @@ The schema is the one each library really sends, not just what zod would write:
 | Vercel AI SDK `tool({ inputSchema })` | zod 4's input schema, with `additionalProperties: false` added to every object | real `ai` 7.1 + zod 4.6 output |
 | LangChain JS `tool(fn, { schema })` and `new DynamicStructuredTool({ schema })` | zod 4's output schema made strict: a field with a `.default()` is required, every object is closed. A JSON Schema written out is sent as it is | real `@langchain/core` 1.5 + zod 4.6 output |
 | LangChain JS `tool(fn, {...})` with parts left out, `new DynamicTool({...})` | no `schema`, or a `z.string()` one: one text field called `input`. `tool()` with no description sends the schema's description, or "`<name>` tool" | real `@langchain/core` 1.5 output |
+| LangChain JS tool classes: `class X extends StructuredTool` / `Tool`, a `DynamicStructuredTool` subclass | the class's `schema` field, sent like `tool(fn, { schema })`; a `Tool` subclass takes one text field, `input`. No description field means none is sent | real `@langchain/core` 1.5 + zod 4.6 output |
 | OpenAI Agents SDK `tool({ name, parameters })` | always strict. zod 4's schema with every field required and every object closed, when every optional field is also nullable; otherwise (a plain `.optional()`, a record, a loose object) the SDK's own converter for the whole tool: no limits, formats or defaults, integers as numbers, optional fields as `anyOf [field, null]` | real `@openai/agents` 0.23 + zod 4.6 output, both routes |
 | OpenAI Agents SDK, plain JSON Schema `parameters` | strict unless `strict: false`: every object with properties closed and fully required, optional fields made nullable, limits kept. `oneOf`, `allOf` and other keywords the SDK refuses in strict mode are refused | real `@openai/agents` 0.23 output |
 
@@ -427,6 +428,45 @@ from two files loads and runs:
 ```
   src/tools/kalshi/markets.ts:6  getMarkets  (1 tool: get_markets)
     tools: { file: ../src/tools/kalshi/markets.ts, name: getMarkets }
+```
+
+LangChain JS tools written as a class are read too. Point at the class, or at a constant or list holding an
+instance:
+
+```ts
+export class LookupTool extends StructuredTool<typeof lookupSchema> {
+  static lc_name() { return "LookupTool"; }
+  override name = "lookup";
+  description = "Look up a product. Returns stock and price.";
+  schema = lookupSchema;                  // a zod schema or a JSON Schema in the file
+  constructor(fields?: { client?: Db }) { super(); this.client = fields?.client ?? db; }
+  async _call({ sku }) { ... }
+}
+
+export const tools = [new LookupTool({ client: db }), new CalculatorTool()];
+```
+
+The model sees the class's `name`, `description` and `schema` fields (TypeScript types and `override`/`readonly`
+are fine), with what a parent tool class in the same file sets, and `this.description = "..."` in the constructor
+on top. What `new LookupTool({...})` is given doesn't change the tool: LangChain sets the class's own fields after
+the constructor's settings, so even a `name` given there is replaced (checked against real `@langchain/core`). A
+`Tool` subclass takes one text field, `input`; a `DynamicStructuredTool` subclass is read from what its constructor
+passes to `super({...})`. Refused by name: a constructor that sets `this.name` (or `description`, `schema`) from
+code, a getter for one of them, a `StructuredTool` with no `schema` or a schema that isn't an object, and a parent
+class imported from another file.
+
+On eight tool files of [langchain-ai/langchainjs](https://github.com/langchain-ai/langchainjs) (file read/write,
+JSON, HTTP requests, SQL, web browser, vector store, Tavily search), `regressly scan` reads 11 of the 13 tool classes.
+The two it names are `TavilySearch` and `VectorStoreQATool`, whose constructors set `this.name` from the settings
+they are given, so the name depends on how the app makes them:
+
+```
+  sql.ts:22  QuerySqlTool  (1 tool: query-sql)
+    tools: { file: ../sql.ts, name: QuerySqlTool }
+
+2 tool lists are built with code regressly can't read, so a test needs a copy in its tools: list:
+
+  tavily-search.ts:312  TavilySearch: built with code (TavilySearch's constructor sets this.name from code)
 ```
 
 On openai/openai-agents-js's `examples` folder, `regressly scan` reads 71 tool lists and names 6 it can't, with the reason
