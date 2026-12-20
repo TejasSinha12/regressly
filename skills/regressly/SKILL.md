@@ -72,6 +72,8 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   name in `tool-call:` checks (`test --list` shows it). In Python, point at a function marked `@tool` (LangChain, or the OpenAI Agents
   SDK's `@tool` / `@function_tool`) or a Pydantic model the app gives the model as a tool (`bind_tools([...])`,
   `pydantic_function_tool(...)`), or at a list of them: `tools: { file: ../app/tools.py, name: [search, CreateTicket] }`.
+  An Agents SDK `@function_tool` with `**kwargs` and no `strict_mode=False` is refused: the SDK itself refuses it when
+  the app makes the tool, so tell the user the app has a bug there.
   LangChain constants made with `StructuredTool.from_function(func=...)` (read like `@tool` on that function) or
   `Tool(name=, func=, description=)` (one text input, `__arg1`) work too; they must be top-level, with the function
   defined in the same file. So do LangChain tool classes (`class SearchTool(BaseTool)` with `name: str = ...`,

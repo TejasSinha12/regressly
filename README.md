@@ -516,6 +516,13 @@ the `title` labels pydantic adds are left out. Apart from those, the schemas are
 output for models that use every type above ([test/fixtures/pydantic](test/fixtures/pydantic); rerun
 `scripts/pydantic-schemas.py` with another pydantic version to check it).
 
+The Agents SDK's `@function_tool` is checked the same way, against real `openai-agents` 0.28 output
+([test/fixtures/agents](test/fixtures/agents), saved by `scripts/agents-schemas.py`): docstring `Args:`,
+`name_override=` / `description_override=`, a run context left out, a Pydantic model as a parameter, and
+`strict_mode=False`. A function's `*args` is sent as a list field (`*tags: str` as a list of strings). `**kwargs`
+is refused in a strict tool, because the SDK itself refuses it when the app makes the tool; with
+`strict_mode=False` it is sent as an object field.
+
 LangChain tools made with a call are read too. `StructuredTool.from_function(func=lookup_stock)` is read like
 `@tool` on `lookup_stock` (its name, docstring and parameters), with `name=`, `description=`, `args_schema=` (a
 Pydantic model in the file) and `parse_docstring=` on top; `coroutine=` works for an async function. `Tool(name=...,
