@@ -58,7 +58,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   ../app/agent.py, name: TOOLS }]`. Tools made with `tool({ description, inputSchema: z.object(...) })`
   (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) work the same way: point at the constant, at a function that
   returns `tool(...)`, or at a map of tools (`name: tools` for `{ getWeather, search }`); LangChain JS's
-  `new DynamicStructuredTool({...})` and `new DynamicTool({...})` too. regressly turns the zod
+  `new DynamicStructuredTool({...})` and `new DynamicTool({...})` too, and LangChain JS tool classes (`class
+  LookupTool extends StructuredTool` or `Tool`, with `name`, `description` and `schema` fields): point at the class
+  or at a constant or list holding `new LookupTool(...)`, and use its `name` field in `tool-call:` checks. regressly turns the zod
   schema into the JSON Schema the library really sends (the AI SDK and LangChain JS close every object; LangChain
   requires fields with a `.default()`) and names each tool after its constant or key, like the AI SDK does
   (`name:` inside the call wins). `z.date()` and `z.bigint()` are refused because zod can't write them as JSON
