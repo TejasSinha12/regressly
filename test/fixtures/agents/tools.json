@@ -1,0 +1,229 @@
+{
+  "openai-agents": "0.28.0",
+  "pydantic": "2.14.4",
+  "tools": {
+    "get_weather": {
+      "name": "get_weather",
+      "description": "Get the weather for a city.",
+      "input_schema": {
+        "properties": {
+          "city": {
+            "description": "The city to look up.",
+            "type": "string"
+          },
+          "units": {
+            "default": "c",
+            "description": "Celsius or Fahrenheit.",
+            "enum": [
+              "c",
+              "f"
+            ],
+            "type": "string"
+          },
+          "days": {
+            "default": 1,
+            "description": "How many days ahead.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "units",
+          "days"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "find_order": {
+      "name": "lookup_order",
+      "description": "Find an order by its number.",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "include_items": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order_id",
+          "include_items"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "ship_to": {
+      "name": "ship_to",
+      "description": "Ship to an address.",
+      "input_schema": {
+        "properties": {
+          "address": {
+            "properties": {
+              "street": {
+                "type": "string"
+              },
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "street",
+              "city",
+              "zip"
+            ],
+            "type": "object",
+            "additionalProperties": false
+          },
+          "express": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "express"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "tag_items": {
+      "name": "tag_items",
+      "description": "Search, with any number of tags.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "description": "The search text.",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "tags"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "any_args": {
+      "name": "any_args",
+      "description": "Untyped extra arguments.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "args": {
+            "items": {},
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "args"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "loose_options": {
+      "name": "loose_options",
+      "description": "Not strict, with any keyword options.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "type": "integer"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "loose_typed": {
+      "name": "loose_typed",
+      "description": "Not strict, with typed extras.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "loose_plain": {
+      "name": "loose_plain",
+      "description": "Not strict, no extras.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}
