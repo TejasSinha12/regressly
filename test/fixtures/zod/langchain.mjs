@@ -1,7 +1,7 @@
 // The same tools as tools.mjs, made with LangChain JS's tool(fn, { name, description, schema }), then tools with parts
-// left out and the DynamicStructuredTool / DynamicTool classes.
+// left out, the DynamicStructuredTool / DynamicTool classes, and an app's own tool classes (class X extends StructuredTool).
 // scripts/zod-schemas.mjs saves what LangChain really sends for them (convertToOpenAITool) in schemas.json.
-import { DynamicStructuredTool, DynamicTool, tool } from "@langchain/core/tools";
+import { DynamicStructuredTool, DynamicTool, StructuredTool, Tool, tool } from "@langchain/core/tools";
 import { z } from "zod";
 
 export const textFields = tool(async (input) => JSON.stringify(input), {
@@ -166,3 +166,96 @@ export const textClass = new DynamicTool({
   description: "new DynamicTool().",
   func: async (input) => input,
 });
+
+// an app's own tool classes: what the model sees is the class's name, description and schema fields
+const OrderInput = z.object({
+  orderId: z.string().describe("The order number"),
+  reason: z.enum(["damaged", "late", "other"]).optional(),
+});
+
+class RefundOrderTool extends StructuredTool {
+  static lc_name() {
+    return "RefundOrderTool";
+  }
+
+  name = "refundOrder";
+  description = "Refund an order. " + "Only for orders under 30 days old.";
+  schema = OrderInput;
+  returnDirect = false;
+
+  constructor(fields) {
+    super(fields);
+    this.client = fields?.client;
+  }
+
+  async _call({ orderId }) {
+    return `refunded ${orderId}`;
+  }
+}
+
+// settings given to new X({...}) don't change the tool: the class's fields are set after them
+export const refundOrder = new RefundOrderTool({ name: "ignored", description: "ignored", client: {} });
+
+class WebSearchTool extends Tool {
+  name = "webSearch";
+  description = "Search the web. Input is the search text.";
+  async _call(query) {
+    return query;
+  }
+}
+
+export const webSearch = new WebSearchTool({ verbose: false });
+
+class NoDescriptionTool extends StructuredTool {
+  name = "classNoDescription";
+  schema = z.object({ q: z.string(), limit: z.int().min(1).max(20).default(5) });
+  async _call(input) {
+    return JSON.stringify(input);
+  }
+}
+
+export const classNoDescription = new NoDescriptionTool();
+
+class PlainSchemaTool extends StructuredTool {
+  name = "classPlainSchema";
+  description = "A tool class with a JSON Schema.";
+  schema = { type: "object", properties: { city: { type: "string" }, units: { type: "string", enum: ["c", "f"] } }, required: ["city"] };
+  async _call(input) {
+    return JSON.stringify(input);
+  }
+}
+
+export const classPlainSchema = new PlainSchemaTool();
+
+// a parent tool class with the shared parts; the constructor's this.description replaces the field
+class InventoryBaseTool extends StructuredTool {
+  description = "Look up stock.";
+  schema = z.object({ sku: z.string(), warehouse: z.string().optional() });
+  async _call(input) {
+    return JSON.stringify(input);
+  }
+}
+
+class StockLookupTool extends InventoryBaseTool {
+  name = "stockLookup";
+  constructor(fields) {
+    super(fields);
+    this.description = "Look up stock for one SKU in one warehouse.";
+  }
+}
+
+export const stockLookup = new StockLookupTool();
+
+// a DynamicStructuredTool subclass that passes its settings to super({...})
+class WeatherTool extends DynamicStructuredTool {
+  constructor() {
+    super({
+      name: "classWeather",
+      description: "Get the weather for a city.",
+      schema: z.object({ city: z.string(), days: z.int().min(1).max(7).default(1) }),
+      func: async ({ city }) => city,
+    });
+  }
+}
+
+export const classWeather = new WeatherTool();

@@ -1,6 +1,6 @@
 {
   "zod": "4.6.7",
-  "ai": "7.1.14",
+  "ai": "7.1.15",
   "@langchain/core": "1.5.6",
   "@openai/agents": "0.24.0",
   "tools": {
@@ -542,6 +542,70 @@
         "additionalProperties": false
       }
     },
+    "classNoDescription": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 5,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "classPlainSchema": {
+      "description": "A tool class with a JSON Schema.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "units": {
+            "type": "string",
+            "enum": [
+              "c",
+              "f"
+            ]
+          }
+        },
+        "required": [
+          "city"
+        ]
+      }
+    },
+    "classWeather": {
+      "description": "Get the weather for a city.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          }
+        },
+        "required": [
+          "city",
+          "days"
+        ],
+        "additionalProperties": false
+      }
+    },
     "collections": {
       "description": "Arrays, records and nested objects.",
       "input_schema": {
@@ -858,6 +922,48 @@
         ]
       }
     },
+    "refundOrder": {
+      "description": "Refund an order. Only for orders under 30 days old.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "description": "The order number"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "damaged",
+              "late",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "orderId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stockLookup": {
+      "description": "Look up stock for one SKU in one warehouse.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "warehouse": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false
+      }
+    },
     "strictness": {
       "description": "Closed and open objects.",
       "input_schema": {
@@ -1078,6 +1184,18 @@
           "site",
           "id"
         ],
+        "additionalProperties": false
+      }
+    },
+    "webSearch": {
+      "description": "Search the web. Input is the search text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
         "additionalProperties": false
       }
     }
