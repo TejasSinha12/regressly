@@ -207,6 +207,17 @@ def order(items: list[Item], note: Optional[str] = None) -> str:
     expect(schema.required).toEqual(["items", "note"]);
   });
 
+  it("sends an Agents SDK tool's *args as a list field and **kwargs as an object field, and refuses **kwargs when strict", () => {
+    const tool = (decorator: string, params: string) => () => extractData(`from agents import function_tool\n\n${decorator}\ndef search(${params}) -> str:\n    """Search."""\n    return ""\n`, "search", "a.py").value;
+    expect(tool("@function_tool", "query: str, *tags: str")()).toMatchObject({
+      input_schema: { properties: { tags: { type: "array", items: { type: "string" } } }, required: ["query", "tags"], additionalProperties: false },
+    });
+    expect(tool("@function_tool(strict_mode=False)", "query: str, **weights: float")()).toMatchObject({
+      input_schema: { properties: { weights: { type: "object", additionalProperties: { type: "number" } } }, required: ["query"], additionalProperties: false },
+    });
+    expect(tool("@function_tool", "query: str, **options")).toThrow(/\*\*options in search, which the OpenAI Agents SDK refuses in strict mode/);
+  });
+
   it("reads pydantic_function_tool() and convert_to_openai_tool() inside a tools list", () => {
     const code = `class Lookup(BaseModel):
     """Look up an order."""

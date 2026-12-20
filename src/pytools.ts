@@ -1031,6 +1031,16 @@ class Types {
     return { name: toolName, description, input_schema: input };
   }
 
+  /**
+   * The OpenAI Agents SDK sends *args as a list field (of the annotated type) and **kwargs as an object field whose
+   * values have the annotated type; in strict mode (its default) it refuses **kwargs when the tool is made.
+   */
+  private agentsStarParam(p: { name: string; annotation?: Expr; star?: "*" | "**"; at: number }, where: string, strict: boolean): Schema {
+    if (p.star === "**" && strict) this.fail(p.at, `**${p.name} in ${where}, which the OpenAI Agents SDK refuses in strict mode (the app would fail when it makes the tool); give it strict_mode=False or name the parameters`);
+    const typed = p.annotation && short(p.annotation) !== "Any" ? this.field(p.annotation, undefined).schema : undefined;
+    return p.star === "*" ? { type: "array", items: typed ?? {} } : { type: "object", additionalProperties: typed ?? true };
+  }
+
   /** LangChain sends *args and **kwargs as an optional list and object. */
   private starParam(p: { name: string; annotation?: Expr; star?: "*" | "**"; at: number }, where: string): Schema {
     if (p.annotation && short(p.annotation) !== "Any") this.fail(p.at, `a typed ${p.star}${p.name} in ${where}`);
@@ -1057,8 +1067,8 @@ class Types {
     const toolName = (first?.k === "str" ? first.value : undefined) ?? text("name_override") ?? text("name") ?? name;
 
     const sig = this.signature(header);
-    // LangChain keeps *args and **kwargs (as an optional list and object); the Agents SDK isn't checked for them
-    const params = sig.params.filter((p) => !p.star || !agents);
+    const strict = agents && flag("strict_mode", true);
+    const params = sig.params;
     const body = this.block(sig.end);
     const doc =
       body && /^[rRuU]?['"]/.test(this.source.slice(body.start + body.indent.length, body.start + body.indent.length + 2))
@@ -1078,6 +1088,10 @@ class Types {
       const properties: Schema = {};
       const required: string[] = [];
       params.forEach((p, n) => {
+        if (p.star && agents) {
+          properties[p.name] = this.agentsStarParam(p, name, strict);
+          return;
+        }
         if (p.star) {
           properties[p.name] = this.starParam(p, name);
           return;
@@ -1094,10 +1108,12 @@ class Types {
         type: "object",
         properties,
         ...(required.length ? { required } : {}),
+        // the Agents SDK closes the input when the function takes **kwargs (they go in their own field)
+        ...(agents && params.some((p) => p.star === "**") ? { additionalProperties: false } : {}),
       };
     }
     // the Agents SDK makes strict schemas by default: every property required, nothing else allowed
-    if (agents && flag("strict_mode", true)) input = strictSchema(input);
+    if (strict) input = strictSchema(input);
     return {
       name: toolName,
       ...(description ? { description } : {}),
