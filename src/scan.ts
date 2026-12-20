@@ -48,10 +48,12 @@ function toolNames(value: unknown, name: string): string[] | undefined {
 }
 
 /**
- * `const getWeather = tool({...})`, `const search = new DynamicStructuredTool({...})` (or DynamicTool), or a function
- * returning one: `const createDocument = ({ session }) => tool({...})`.
+ * `const getWeather = tool({...})`, `const search = new DynamicStructuredTool({...})` (or DynamicTool), a function
+ * returning one: `const createDocument = ({ session }) => tool({...})`, or a LangChain tool class:
+ * `class SearchTool extends StructuredTool { ... }`.
  */
 function makesTool(source: string, name: string): boolean {
+  if (new RegExp(`^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+${name.replace(/\$/g, "\\$")}\\s+extends\\s+(?:StructuredTool|Tool|DynamicStructuredTool|DynamicTool)\\b`, "m").test(source)) return true;
   return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
@@ -88,7 +90,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       if ((TOOLS_NAME.test(name) || makesTool(source, name) || python) && /built with code at line (\d+)/.test(error.message)) {
-        const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `(?:export\\s+)?(?:(?:const|let|var)\\s+)?`;
+        const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:(?:const|let|var|class)\\s+)?`;
         const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
@@ -117,6 +119,7 @@ function candidates(source: string, path: string): string[] {
           /(?:^|[\s;])(?:async[ \t]+)?function\*?[ \t]+([A-Za-z_$][\w$]*)/gm,
           /(?:^|[\s;(])(?:export[ \t]+)?(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)\b[^=\n]*=(?!=)/gm,
           /^[ \t]*(?:(?:public|private|protected|static|readonly|async)[ \t]+)*([A-Za-z_$][\w$]*)[ \t]*\([^)\n]*\)[^{\n;]*\{/gm,
+          /^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class[ \t]+([A-Za-z_$][\w$]*)[ \t]+extends\b/gm,
           /^[ \t]*(?:(?:public|private|protected|static|readonly)[ \t]+)*["']?([A-Za-z_$][\w$]*)["']?[ \t]*[:=](?!=)/gm,
         ];
   const names: string[] = [];

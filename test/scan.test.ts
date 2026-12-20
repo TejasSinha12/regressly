@@ -160,6 +160,31 @@ agent_tools = [make_tool("x")]
     ]);
   });
 
+  it("lists LangChain JS tool classes, names the reason when one can't be read, and leaves other classes out", () => {
+    const source = [
+      'import { StructuredTool, Tool } from "@langchain/core/tools";',
+      'import { SharedTool } from "./shared";',
+      "export class LookupTool extends StructuredTool {",
+      '  name = "lookup";',
+      '  description = "Look up a product by SKU";',
+      "  schema = z.object({ sku: z.string() });",
+      "  async _call({ sku }) { return sku; }",
+      "}",
+      "class ClockTool extends Tool {",
+      '  name = "clock";',
+      "  description = `The time is ${new Date()}`;",
+      "  async _call() { return ''; }",
+      "}",
+      "class AppError extends Error {}",
+      "class Child extends SharedTool {}",
+    ].join("\n");
+    const found = scanSource(source, "src/tools.ts");
+    expect(found.map((f) => [f.name, f.line, f.tools, f.unreadable])).toEqual([
+      ["LookupTool", 3, ["lookup"], undefined],
+      ["ClockTool", 9, [], "built with code (a template that fills in code)"],
+    ]);
+  });
+
   it("doesn't list a tool's description as a prompt of its own (found on vercel/ai-chatbot)", () => {
     const description = "Make a targeted edit to an existing artifact by finding and replacing an exact string. You must use the exact text from the document, and the old string must match exactly, including spaces, so include three to five surrounding lines for uniqueness.";
     const source = `export const editDocument = tool({\n  description:\n    "${description}",\n  inputSchema: z.object({ id: z.string() }),\n});\n`;
