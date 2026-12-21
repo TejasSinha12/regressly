@@ -35,8 +35,10 @@ input, `__arg1`), or a LangChain tool class (`class SearchTool(BaseTool)`: its `
 `args_schema`, or `_run`'s parameters) or an instance of one (`SearchTool(name="docs")`); checks use the `name:`
 field. A list such as
 `TOOLS = [pydantic_function_tool(Lookup)]` is read with the strict schema openai-python sends; point at the list.
-When the call is made inside the request, point at the model with `strict: true` (scan prints it). regressly never runs the tools; it checks
-which ones the model asked to call.
+When the call is made inside the request, point at the model with `strict: true` (scan prints it). Names imported from
+the app's own files (JS/TS relative imports and tsconfig.json path aliases like `@/lib/x`; Python `from .schemas import
+X` and package `__init__.py` files) are read from those files; point at the file that defines the tool or list.
+regressly never runs the tools; it checks which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
   the same tests as they are on `main`). Without git, compare with a saved run instead:

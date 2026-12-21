@@ -12,7 +12,7 @@ every prompt or model change against it. Never claim a change is safe without ru
 - Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
   code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
   prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
-  `tools:` line to paste, or the reason it can't read one, such as an enum imported from another file).
+  `tools:` line to paste, or the reason it can't read one, such as an enum imported from a package).
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
@@ -86,7 +86,10 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `tools: { file: ../app/agent.py, name: Query, strict: true }` (scan prints it).
   regressly reads the type hints, `Field(...)`, `Annotated[...]` and docstring the way the framework does, and leaves
   out parameters the framework fills in (`RunnableConfig`, `InjectedToolArg`, `RunContextWrapper`, `ToolContext`).
-  When scan says it can't read one (an imported enum or type, a zod method it doesn't know, a default made by code),
+  Names imported from the app's own files are followed: JS/TS relative imports and tsconfig.json path aliases
+  (`@/lib/x`), Python modules (`from .schemas import SearchInput`, a package's `__init__.py`). Point the test at the
+  file that defines the tool or list, not one that only imports it. `import type` is never followed.
+  When scan says it can't read one (an enum or type from a package, a zod method it doesn't know, a default made by code),
   copy the definitions: Claude's shape (`name`, `description`,
   `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
   regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
