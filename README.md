@@ -362,7 +362,11 @@ tools:
 
 Python (`True`, `None`, tuples, strings split over lines) and JS/TS (bare keys, `+` joins, trailing commas,
 `as const`, `satisfies`) are read as data, and a name that is another constant in the same file is read in its
-place. A value that runs code, such as a function call or an f-string, is refused with its line number, and the
+place. So is a name imported from another file of the app: JS/TS relative imports (`./schemas.js` finds
+`schemas.ts`; index files with `export *` are followed), path aliases from tsconfig.json's `paths` (`@/lib/x`),
+and Python's own modules (`from .schemas import X`, `from app.tools import search`, a package's `__init__.py`).
+`import type` is never followed (it brings in a type, not a value), and nothing outside the folder regressly runs
+in is read. A value that runs code, such as a function call or an f-string, is refused with its line number, and the
 test needs a copy of the definitions instead.
 
 **Tools made with `tool()` and zod** (Vercel AI SDK, OpenAI Agents SDK, LangChain JS) are read too. regressly takes
@@ -399,7 +403,7 @@ arrow function). A constant that is a function returning `tool(...)` (a tool tha
 way, and so does a zod schema kept in a constant, even with more calls on it (`sku.describe("SKU")`). Common zod types and methods are known (`string`, `number`, `int`,
 `enum`, `array`, `object`, `union`, `discriminatedUnion`, `record`, `literal`, `optional`, `nullable`, `default`,
 `describe`, `min`/`max`, `regex`, `email`, `uuid`, `datetime`, `extend`, `partial`, ...). Anything else, or an enum
-imported from another file, is refused by name, never guessed, so a test never offers the model a different tool
+imported from a package, is refused by name, never guessed, so a test never offers the model a different tool
 than the app does. Checks JSON Schema can't say (`refine`, `transform`) are left out; the model doesn't see them
 either.
 
@@ -470,7 +474,8 @@ they are given, so the name depends on how the app makes them:
 ```
 
 On openai/openai-agents-js's `examples` folder, `regressly scan` reads 71 tool lists and names 6 it can't, with the reason
-(three are built with `toolNamespace(...)`, two use a schema imported from another file, one uses valibot). The tool
+(three are built with `toolNamespace(...)`, two use a schema that `schemas.ts` builds with
+`toStandardJsonSchema(...)`, one uses valibot). The tool
 `get_inventory` there keeps its zod schema in a constant built from another one (`sku.describe(...)`), and
 `docs/tools/nonStrictSchemaTools.ts` has a tool with no name and plain JSON Schema, sent as `execute`:
 
@@ -510,7 +515,10 @@ Known types are `str`, `int`, `float`, `bool`, `list[...]`, `dict[...]`, `set`, 
 `Literal`, `datetime`/`date`/`UUID`, Enum classes, type aliases and other models in the same file. Like the
 LangChain and Agents SDK readers, `@tool(parse_docstring=True)` and the Agents SDK take each parameter's
 description from the docstring's `Args:` section, and the Agents SDK's schemas are strict (every field required,
-nothing else allowed). A type imported from another file, or a default made by calling code, is refused by name.
+nothing else allowed). A model or Enum imported from another file of the app is read
+there (relative and absolute imports, `as`, a package's `__init__.py`; checked against real langchain-core 1.9.6 in
+[test/fixtures/langchain/app](test/fixtures/langchain/app)). A type from a package regressly doesn't know, or a
+default made by calling code, is refused by name.
 Two small differences from pydantic's own output: nested models are written in place instead of `$defs`/`$ref`, and
 the `title` labels pydantic adds are left out. Apart from those, the schemas are tested against real pydantic 2.12
 output for models that use every type above ([test/fixtures/pydantic](test/fixtures/pydantic); rerun
@@ -622,10 +630,14 @@ A small agent with two `@tool` functions and a Pydantic tool, and a test pointin
 [examples/python-tools](examples/python-tools).
 
 `regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`
-it reads 4 of the 5 tools:
+it reads all 5 tools. `createDocument`'s enum, `z.enum(artifactKinds)`, comes from `@/lib/artifacts/server`, which
+regressly finds through the `"@/*"` path in the app's tsconfig.json:
 
 ```
-Found 4 tool lists the app gives the model:
+Found 5 tool lists the app gives the model:
+
+  lib/ai/tools/create-document.ts:17  createDocument  (1 tool: createDocument)
+    tools: { file: ../lib/ai/tools/create-document.ts, name: createDocument }
 
   lib/ai/tools/edit-document.ts:12  editDocument  (1 tool: editDocument)
     tools: { file: ../lib/ai/tools/edit-document.ts, name: editDocument }
@@ -638,10 +650,6 @@ Found 4 tool lists the app gives the model:
 
   lib/ai/tools/update-document.ts:14  updateDocument  (1 tool: updateDocument)
     tools: { file: ../lib/ai/tools/update-document.ts, name: updateDocument }
-
-1 tool list is built with code regressly can't read, so a test needs a copy in its tools: list:
-
-  lib/ai/tools/create-document.ts:17  createDocument: built with code ("artifactKinds" is imported from another file)
 ```
 
 On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
