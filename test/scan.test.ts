@@ -226,7 +226,7 @@ agent_tools = [make_tool("x")]
       ["Route", 11, []],
       ["search", 15, ["search"]],
     ]);
-    expect(found[1].unreadable).toBe('built with code ("Region" is imported from another file)');
+    expect(found[1].unreadable).toBe(`built with code ("Region" is imported from .db, which regressly didn't find in this project)`);
     expect(formatScan(found)).toContain("tools: { file: ../app/agent.py, name: search }");
   });
   it("lists a model given to the model as a tool in another file (state.py and graph.py, as in open_deep_research)", () => {

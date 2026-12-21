@@ -562,3 +562,142 @@ class WithConfig(BaseTool):
     expect(() => extractData("class Plain:\n    x = 1\n", "Plain", "tools.py")).toThrow(/nor a LangChain tool/);
   });
 });
+
+describe("Pydantic models and Enums imported from another file of the app", () => {
+  const files: Record<string, string> = {
+    "app/tools.py": `from typing import Optional
+from langchain_core.tools import BaseTool, tool
+from pydantic import BaseModel
+from .schemas import SearchInput, Units as Unit
+from app.models import (
+    Customer,  # a model from another folder
+    Order,
+)
+from .loop import Loopy
+
+
+@tool(args_schema=SearchInput)
+def search(query: str, limit: int = 3) -> str:
+    """Search the docs."""
+    return ""
+
+
+@tool
+def weather(city: str, units: Unit = "c", buyer: Optional[Customer] = None) -> str:
+    """Get the weather."""
+    return ""
+
+
+class OrderTool(BaseTool):
+    name: str = "order"
+    description: str = "Look up an order"
+    args_schema: type[BaseModel] = Order
+
+    def _run(self, id: str) -> str:
+        return ""
+
+
+class Lookup(BaseModel):
+    """Find a customer."""
+
+    who: Customer
+
+
+@tool
+def loopy(x: Loopy) -> str:
+    """Never readable."""
+    return ""
+`,
+    "app/schemas.py": `from enum import Enum
+from pydantic import BaseModel, Field
+
+
+class Units(str, Enum):
+    """Temperature units."""
+
+    C = "c"
+    F = "f"
+
+
+class SearchInput(BaseModel):
+    query: str = Field(description="What to look for")
+    limit: int = 3
+`,
+    // a package: __init__.py only passes the classes on
+    "app/models/__init__.py": `from .customer import Customer
+from .order import Order
+`,
+    "app/models/customer.py": `from pydantic import BaseModel
+
+
+class Base(BaseModel):
+    id: str
+
+
+class Customer(Base):
+    """A customer."""
+
+    name: str
+`,
+    "app/models/order.py": `from ..schemas import SearchInput
+
+
+class Order(SearchInput):
+    id: str
+`,
+    "app/loop.py": `from .tools import Loopy
+`,
+  };
+  const read = (p: string) => files[p.split("\\").join("/")];
+  const at = (name: string) => extractData(files["app/tools.py"], name, "app/tools.py", { path: "app/tools.py", read }).value;
+
+  it("reads an args_schema imported with a relative import", () => {
+    expect(at("search")).toMatchObject({
+      name: "search",
+      input_schema: { type: "object", properties: { query: { description: "What to look for", type: "string" }, limit: { default: 3, type: "integer" } }, required: ["query"] },
+    });
+  });
+
+  it("reads an imported Enum (renamed with as) and a model from a package, with its parent model from that package's own file", () => {
+    const tool = at("weather") as { input_schema: { properties: Record<string, unknown> } };
+    expect(tool.input_schema.properties.units).toEqual({ description: "Temperature units.", type: "string", enum: ["c", "f"], default: "c" });
+    expect(tool.input_schema.properties.buyer).toMatchObject({
+      anyOf: [{ type: "object", description: "A customer.", properties: { id: { type: "string" }, name: { type: "string" } }, required: ["id", "name"] }, { type: "null" }],
+    });
+  });
+
+  it("reads a tool class's imported args_schema whose parent model is imported in turn", () => {
+    expect(at("OrderTool")).toMatchObject({ name: "order", input_schema: { properties: { query: {}, limit: {}, id: { type: "string" } }, required: ["query", "id"] } });
+  });
+
+  it("reads a model whose field type is imported", () => {
+    expect(at("Lookup")).toMatchObject({ name: "Lookup", input_schema: { properties: { who: { description: "A customer." } }, required: ["who"] } });
+  });
+
+  it("names the module when an import can't be found or goes in a circle", () => {
+    expect(() => extractData(files["app/tools.py"], "search", "app/tools.py", { path: "app/tools.py", read: () => undefined })).toThrow(
+      /"SearchInput"|args_schema that isn't a Pydantic model \(in this file or one it imports\)/,
+    );
+    expect(() => at("loopy")).toThrow(/Loopy/);
+  });
+
+  it("never reads a file outside the folder regressly runs in", () => {
+    const asked: string[] = [];
+    const source = "from ...outside import Secret\nfrom pydantic import BaseModel\n\nclass Ask(BaseModel):\n    s: Secret\n";
+    expect(() => extractData(source, "Ask", "app/tools.py", { path: "app/tools.py", read: (p) => (asked.push(p), undefined) })).toThrow(/Secret/);
+    expect(asked).toEqual([]);
+  });
+
+  it("works through a test file's tools: { file, name }", () => {
+    const yaml = `model: echo
+prompt: hi
+tools: { file: ../app/tools.py, name: [search, OrderTool] }
+cases:
+  - name: a
+    expect:
+      - contains: hi
+`;
+    const suite = parseSuite(yaml, "regressly/t.yaml", { read: (p) => read(p) ?? (() => { throw new Error("missing " + p); })() });
+    expect(suite.tools?.map((t) => t.name)).toEqual(["search", "order"]);
+  });
+});

@@ -1,5 +1,5 @@
 import { CodeError, languageOf, tokenize, unescape, type Language, type Token } from "./code.js";
-import { pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
+import { type AppFiles, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -182,8 +182,12 @@ function valueStart(source: string, name: string, language: Language): number | 
   return m ? m.index + m[0].length : undefined;
 }
 
-export function extractData(source: string, name: string, path: string): CodeData {
-  const { value, line } = readConstant(source, name, path, new Set());
+/**
+ * The value a top-level constant (or a Python tool function or class) called `name` holds. `files` lets a Python tool
+ * use a Pydantic model or Enum it imports from another file of the app.
+ */
+export function extractData(source: string, name: string, path: string, files?: AppFiles): CodeData {
+  const { value, line } = readConstant(source, name, path, new Set(), files);
   return { value: plain(value), line };
 }
 
@@ -201,13 +205,13 @@ function plain(value: unknown): unknown {
   return value;
 }
 
-function readConstant(source: string, name: string, path: string, seen: Set<string>): CodeData {
+function readConstant(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   const start = valueStart(source, name, language);
   if (start === undefined && language === "python") {
     // a function marked @tool, or a Pydantic model: read by src/pytools.ts
-    const tool = pythonTool(source, name, path, (word) => (word !== name && valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen).value) } : undefined));
+    const tool = pythonTool(source, name, path, (word) => (word !== name && valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : undefined), files);
     if (tool) {
       (tool as Record<symbol, unknown>)[AI_TOOL] = true;
       return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
@@ -372,7 +376,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       const call = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\(/.exec(source.slice(i, i + 200));
       if (call && PY_WRAPPERS.has(call[1])) return pythonWrapper(call[1], call[0].length);
       // LangChain's StructuredTool.from_function(...) and Tool(...): read by src/pytools.ts
-      const made = call && pythonToolCall(source, i, path, name, (word) => (valueStart(source, word, "python") !== undefined && !seen.has(word) ? { value: plain(readConstant(source, word, path, seen).value) } : undefined));
+      const made = call && pythonToolCall(source, i, path, name, (word) => (valueStart(source, word, "python") !== undefined && !seen.has(word) ? { value: plain(readConstant(source, word, path, seen, files).value) } : undefined), files);
       if (made) {
         i = made.end;
         (made.tool as Record<string | symbol, unknown>)[AI_TOOL] = true;
@@ -436,7 +440,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${arg}\\b`, "m").test(source)) fail(at, `"${arg}" is imported from another file`);
       fail(at, strict ? `"${arg}" isn't a Pydantic model in this file` : `"${arg}" isn't a @tool function or Pydantic model in this file`);
     }
-    const tool = readConstant(source, arg, path, seen).value as Record<string | symbol, unknown>;
+    const tool = readConstant(source, arg, path, seen, files).value as Record<string | symbol, unknown>;
     if (!strict) return tool;
     // like openai-python: the docstring stays in the schema too, and the schema is strict
     const schema = tool.input_schema as Record<string, unknown>;
@@ -453,7 +457,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
     if (language === "python" && !seen.has(word) && valueStart(source, word, language) === undefined && pythonDefinition(source, word)) {
-      return { value: readConstant(source, word, path, seen).value };
+      return { value: readConstant(source, word, path, seen, files).value };
     }
     if (seen.has(word) || valueStart(source, word, language!) === undefined) {
       if (language === "js" && new RegExp(`^\\s*import\\b[^;]*\\b${word.replace(/\$/g, "\\$")}\\b[^;]*\\bfrom\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);
@@ -461,7 +465,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       return undefined;
     }
     try {
-      return { value: readConstant(source, word, path, seen).value };
+      return { value: readConstant(source, word, path, seen, files).value };
     } catch (error) {
       if (error instanceof CodeError) fail(at, `"${word}" is a constant built with code`);
       throw error;

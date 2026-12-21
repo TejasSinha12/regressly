@@ -1,9 +1,19 @@
+import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { extractData } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
+
+/** Another file of the app, for a Pydantic model a tool file imports; undefined when it can't be read. */
+function readOther(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * `regressly scan`: find the prompts in an app's code, so the agent writing tests knows what exists and can point
@@ -78,7 +88,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
     const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
     if (python === "function" || (python === "class" && !uses.has(name))) continue;
     try {
-      const { value, line } = extractData(source, name, path);
+      const { value, line } = extractData(source, name, path, { path, read: readOther });
       const tools = toolNames(value, name);
       if (tools) {
         found.push({ file: path, line, name, vars: [], preview: "", tools, ...(python === "class" && uses.has(`strict:${name}`) ? { strict: true } : {}) });

@@ -1,3 +1,4 @@
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CodeError, dedent, unescape } from "./code.js";
 
 /**
@@ -43,6 +44,71 @@ type Fail = (at: number, what: string) => never;
 /** Reads another top-level constant of the same file (src/literal.ts does), or undefined when there is none. */
 export type Constant = (name: string) => { value: unknown } | undefined;
 type Schema = Record<string, unknown>;
+
+/**
+ * Other files of the app, for a Pydantic model or Enum the tool's file imports (from .schemas import SearchInput).
+ * `path` is this file's path (relative to the folder regressly runs in, or absolute); `read` returns another file's
+ * text, or undefined when it can't be read. Files outside the folder regressly runs in are never read.
+ */
+export interface AppFiles {
+  path: string;
+  read: (path: string) => string | undefined;
+  /** Files already on the way here, so two files that import each other don't loop. */
+  chain?: string[];
+}
+
+/** The module and the name it has there, when `name` comes from a `from module import ...` line. */
+export function importOf(source: string, name: string): { module: string; name: string } | undefined {
+  const line = /^[ \t]*from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+(\([^)]*\)|[^\n]*(?:\\\n[^\n]*)*)/gm;
+  for (const m of source.matchAll(line)) {
+    const list = m[2].replace(/#[^\n]*/g, "").replace(/[()\\]/g, " ");
+    for (const item of list.split(",")) {
+      const words = item.trim().split(/\s+/);
+      const [orig, as, local] = words;
+      if (!orig || orig === "*") continue;
+      if ((as === "as" ? local : orig) === name) return { module: m[1], name: orig };
+    }
+  }
+  return undefined;
+}
+
+function insideProject(path: string): boolean {
+  const rel = relative(process.cwd(), resolve(path));
+  return rel !== "" && rel !== ".." && !rel.startsWith(".." + "/") && !rel.startsWith("..\\") && !isAbsolute(rel);
+}
+
+/**
+ * Where Python would find `module` for code in `file`: a relative import (.schemas, ..models) from the file's folder;
+ * an absolute one (app.schemas) from the file's folder and each folder above it inside the project, which covers
+ * both app/ and src/app/ layouts. Each place is tried as module.py, then module/__init__.py.
+ */
+export function modulePaths(module: string, file: string): string[] {
+  const dots = /^\.*/.exec(module)![0].length;
+  const parts = module.slice(dots).split(".").filter(Boolean);
+  const tries = (dir: string) => (parts.length ? [join(dir, ...parts) + ".py", join(dir, ...parts, "__init__.py")] : [join(dir, "__init__.py")]);
+  let dir = dirname(file);
+  if (dots) {
+    for (let n = 1; n < dots; n++) dir = join(dir, "..");
+    return tries(dir).filter(insideProject);
+  }
+  const out: string[] = [];
+  for (let n = 0; n < 20; n++) {
+    out.push(...tries(dir));
+    const up = dirname(dir);
+    if (up === dir || !insideProject(join(up, "x"))) break;
+    dir = up;
+  }
+  return out.filter(insideProject);
+}
+
+function codeFail(source: string, label: string, path: string): Fail {
+  return (where, what) => {
+    const snippet = source.slice(where, where + 40).split("\n")[0];
+    throw new CodeError(
+      `${label} in ${path} is built with code at line ${lineOf(source, where)} (${what}: \`${snippet}\`), so regressly can't read it. Point at a tool written out in full, or copy it into the test file`,
+    );
+  };
+}
 
 function lineOf(source: string, index: number): number {
   return source.slice(0, index).split("\n").length;
@@ -325,7 +391,7 @@ function isToolDecorator(e: Expr): boolean {
  * The tool a top-level `@tool` function or Pydantic class called `name` defines: { name, description, input_schema },
  * or undefined when the file has no top-level def or class of that name.
  */
-export function pythonTool(source: string, name: string, path: string, constant?: Constant): Schema | undefined {
+export function pythonTool(source: string, name: string, path: string, constant?: Constant, files?: AppFiles): Schema | undefined {
   const found = definition(source, name);
   if (!found) return undefined;
   const fail: Fail = (at, what) => {
@@ -335,7 +401,7 @@ export function pythonTool(source: string, name: string, path: string, constant?
     );
   };
   const reader = (at: number) => new Reader(source, at, fail);
-  const types = new Types(source, reader, fail, constant);
+  const types = new Types(source, reader, fail, constant, files);
   if (found.kind === "class") {
     if (types.isToolClass(name)) return types.toolClass(name, found.index);
     const model = types.model(name, found.index);
@@ -368,10 +434,10 @@ const TOOL_INPUT: Schema = { type: "object", properties: { __arg1: { title: "__a
  * name=, description= and parse_docstring= on top. Tool() always takes one text input, `__arg1`. Returns undefined
  * when the call isn't one of these, and where the call ends.
  */
-export function pythonToolCall(source: string, at: number, path: string, label: string, constant?: Constant): { tool: Schema; end: number } | undefined {
+export function pythonToolCall(source: string, at: number, path: string, label: string, constant?: Constant, files?: AppFiles): { tool: Schema; end: number } | undefined {
   const head = /^(?:[A-Za-z_]\w*\.)*?(StructuredTool\.from_function|Tool\.from_function|Tool)\s*\(/.exec(source.slice(at, at + 200));
   const instance = !head && /^([A-Za-z_]\w*)\s*\(/.exec(source.slice(at, at + 200));
-  if (instance) return toolInstance(source, at, instance[1], path, label, constant);
+  if (instance) return toolInstance(source, at, instance[1], path, label, constant, files);
   if (!head) return undefined;
   const fail: Fail = (where, what) => {
     const snippet = source.slice(where, where + 40).split("\n")[0];
@@ -383,7 +449,7 @@ export function pythonToolCall(source: string, at: number, path: string, label: 
   const r = reader(at);
   const call = r.expr();
   if (call.k !== "call") return fail(at, "not a call");
-  const types = new Types(source, reader, fail, constant);
+  const types = new Types(source, reader, fail, constant, files);
   const structured = head[1] === "StructuredTool.from_function";
   const tool = structured ? "StructuredTool.from_function()" : `${head[1]}()`;
   // positional arguments, in LangChain's order
@@ -435,7 +501,7 @@ export function pythonToolCall(source: string, at: number, path: string, label: 
  * An instance of one of the file's own LangChain tool classes, `SearchTool()` or `SearchTool(name="docs")`, as it is
  * sent: the class's fields with the settings given here on top. Undefined when `cls` isn't such a class.
  */
-function toolInstance(source: string, at: number, cls: string, path: string, label: string, constant?: Constant): { tool: Schema; end: number } | undefined {
+function toolInstance(source: string, at: number, cls: string, path: string, label: string, constant?: Constant, files?: AppFiles): { tool: Schema; end: number } | undefined {
   const fail: Fail = (where, what) => {
     const snippet = source.slice(where, where + 40).split("\n")[0];
     throw new CodeError(
@@ -443,7 +509,7 @@ function toolInstance(source: string, at: number, cls: string, path: string, lab
     );
   };
   const reader = (where: number) => new Reader(source, where, fail);
-  const types = new Types(source, reader, fail, constant);
+  const types = new Types(source, reader, fail, constant, files);
   if (!types.isToolClass(cls)) return undefined;
   const r = reader(at);
   const call = r.expr();
@@ -484,12 +550,39 @@ const INJECTED = new Set([
 
 class Types {
   private seen = new Set<string>();
+  private imports = new Map<string, { types: Types; name: string; at: number } | undefined>();
   constructor(
     private source: string,
     private reader: (at: number) => Reader,
     private fail: Fail,
     private constant?: Constant,
+    private files?: AppFiles,
   ) {}
+
+  /**
+   * The class `name` in another file of the app, when this file has no class of that name and imports it with
+   * `from module import name` (or `... import Other as name`). Undefined when the file isn't found in the project.
+   */
+  private imported(name: string): { types: Types; name: string; at: number } | undefined {
+    if (!this.files || this.imports.has(name)) return this.imports.get(name);
+    let out: { types: Types; name: string; at: number } | undefined;
+    const from = importOf(this.source, name);
+    const chain = [...(this.files.chain ?? []), this.files.path];
+    for (const path of from ? modulePaths(from.module, this.files.path) : []) {
+      if (chain.includes(path)) continue;
+      const text = this.files.read(path);
+      if (text === undefined) continue;
+      const fail = codeFail(text, from!.name, path);
+      const types = new Types(text, (at) => new Reader(text, at, fail), fail, undefined, { path, read: this.files.read, chain });
+      const found = definition(text, from!.name);
+      // a package's __init__.py often only imports the class from the file that defines it
+      if (!found && !importOf(text, from!.name)) continue;
+      out = { types, name: from!.name, at: found?.index ?? 0 };
+      break;
+    }
+    this.imports.set(name, out);
+    return out;
+  }
 
   /** The body of a class: the lines indented under its header. Returns [start, end) and the indent. */
   private block(header: number): { start: number; end: number; indent: string } | undefined {
@@ -556,17 +649,29 @@ class Types {
   }
 
   private isEnum(name: string): boolean {
+    if (!this.bases(name)) {
+      const other = this.imported(name);
+      return !!other && other.types.isEnum(other.name);
+    }
     return !!this.bases(name)?.bases.some((b) => /Enum$/.test(short(b) ?? ""));
   }
 
   private isModel(name: string, depth = 0): boolean {
     if (depth > 10) return false;
+    if (!this.bases(name)) {
+      const other = this.imported(name);
+      return !!other && other.types.isModel(other.name, depth + 1);
+    }
     return !!this.bases(name)?.bases.some((b) => short(b) === "BaseModel" || (b.k === "name" && !b.name.includes(".") && this.isModel(b.name, depth + 1)));
   }
 
   /** A Pydantic model's fields as an object schema, with fields from parent models in the same file first. */
   model(name: string, at: number): Model | undefined {
     const found = this.bases(name);
+    if (!found) {
+      const other = this.imported(name);
+      return other?.types.isModel(other.name) ? other.types.model(other.name, other.at) : undefined;
+    }
     if (!found || !this.isModel(name)) return undefined;
     if (this.seen.has(name)) this.fail(at, `"${name}" contains itself`);
     this.seen.add(name);
@@ -636,6 +741,10 @@ class Types {
 
   /** The docstring of a class in this file, if its body starts with one. */
   private classDoc(name: string): string | undefined {
+    if (!this.bases(name)) {
+      const other = this.imported(name);
+      return other?.types.classDoc(other.name);
+    }
     const block = this.block(this.bases(name)!.header);
     if (!block) return undefined;
     const first = this.statements(block).next();
@@ -643,6 +752,10 @@ class Types {
   }
 
   private enumValues(name: string, at: number): unknown[] {
+    if (!this.bases(name)) {
+      const other = this.imported(name)!;
+      return other.types.enumValues(other.name, other.at);
+    }
     const found = this.bases(name)!;
     const block = this.block(found.header);
     const values: unknown[] = [];
@@ -681,6 +794,11 @@ class Types {
     }
     if (e.k === "name") {
       const [cls, member] = e.name.split(".");
+      if (member && this.isEnum(cls) && !this.bases(cls)) {
+        // a value of an Enum imported from another file: Level.LOW
+        const other = this.imported(cls)!;
+        return other.types.plain({ k: "name", name: `${other.name}.${member}`, at: other.at }, what);
+      }
       if (member && this.isEnum(cls)) {
         const found = this.bases(cls)!;
         const block = this.block(found.header);
@@ -809,6 +927,9 @@ class Types {
         const alias = this.alias(e.name);
         if (alias) return alias;
       }
+      const from = this.files ? importOf(this.source, name) : undefined;
+      if (from && this.imported(name)) this.fail(e.at, `"${name}" (from ${from.module}) isn't a Pydantic model or Enum regressly can read`);
+      if (from) this.fail(e.at, `"${name}" is imported from ${from.module}, which regressly didn't find in this project`);
       if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b`, "m").test(this.source)) this.fail(e.at, `"${name}" is imported from another file`);
       return this.fail(e.at, `"${e.name}" is a type regressly can't read`);
     }
@@ -1006,7 +1127,7 @@ class Types {
     if (schema && !(schema.k === "const" && schema.value === null)) {
       if (schema.k === "name" && this.isModel(schema.name)) input = this.model(schema.name, schema.at)!.schema;
       else if (schema.k === "dict") input = this.plain(schema, "args_schema") as Schema;
-      else return this.fail(schema.at, "an args_schema that isn't a Pydantic model in this file or a JSON Schema written out");
+      else return this.fail(schema.at, "an args_schema that isn't a Pydantic model (in this file or one it imports) or a JSON Schema written out");
     } else {
       if (run === undefined) return this.fail(at, "a LangChain tool class with no _run method and no args_schema");
       // with no args_schema, LangChain builds the input from _run's parameters
@@ -1082,7 +1203,7 @@ class Types {
     let input: Schema;
     const argsSchema = settings?.kwargs.args_schema;
     if (argsSchema) {
-      if (argsSchema.k !== "name" || !this.isModel(argsSchema.name)) this.fail(argsSchema.at, "an args_schema that isn't a Pydantic model in this file");
+      if (argsSchema.k !== "name" || !this.isModel(argsSchema.name)) this.fail(argsSchema.at, "an args_schema that isn't a Pydantic model (in this file or one it imports)");
       input = this.model((argsSchema as { name: string }).name, argsSchema.at)!.schema;
     } else {
       const properties: Schema = {};

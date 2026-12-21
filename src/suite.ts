@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { AI_TOOL, extractData } from "./literal.js";
-import { pythonDefinition, strictSchema } from "./pytools.js";
+import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import type { Tool } from "./providers.js";
 
 /**
@@ -141,7 +141,20 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
     }
     if (value.strict !== undefined && typeof value.strict !== "boolean") throw new SuiteError(`${where}: "tools": strict must be true or false`);
     if (value.strict) return toolsOf({ file: value.file, ...(value.name !== undefined ? { name: value.name } : {}) }, where, read).map((t) => strictTool(t, text, value));
-    if (value.name !== undefined) return toolsOf(toolsFromCode(text, value.file, value.name, where), `${where} (tools from ${value.file})`, read);
+    if (value.name !== undefined) {
+      // a Python tool may use a Pydantic model or Enum it imports from another file of the app
+      const files = {
+        path,
+        read: (other: string) => {
+          try {
+            return read(other);
+          } catch {
+            return undefined;
+          }
+        },
+      };
+      return toolsOf(toolsFromCode(text, value.file, value.name, where, files), `${where} (tools from ${value.file})`, read);
+    }
     let data: unknown;
     try {
       data = parse(text);
@@ -205,12 +218,12 @@ function isToolsRef(value: unknown): value is { file: string; name?: string | st
  * The tools a constant (or several) in the app's Python or JS/TS code holds: a list of tools, one tool, or a request
  * body with a "tools" list. Several names are joined, for apps that keep each tool in its own constant.
  */
-function toolsFromCode(source: string, ref: string, name: string | string[], where: string): unknown[] {
+function toolsFromCode(source: string, ref: string, name: string | string[], where: string, files: AppFiles): unknown[] {
   if (!languageOf(ref)) throw new SuiteError(`${where}: "tools" has a name, which reads a constant from Python or JS/TS code, but ${ref} is not code. Leave name out for a JSON or YAML file`);
   return (Array.isArray(name) ? name : [name]).flatMap((n) => {
     let data: unknown;
     try {
-      data = extractData(source, n, ref).value;
+      data = extractData(source, n, ref, files).value;
     } catch (error) {
       if (error instanceof CodeError) throw new SuiteError(`${where}: "tools": ${error.message}`);
       throw error;
