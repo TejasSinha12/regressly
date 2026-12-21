@@ -1,0 +1,140 @@
+{
+  "langchain-core": "1.9.6",
+  "pydantic": "2.14.4",
+  "tools": {
+    "search": {
+      "name": "search",
+      "description": "Search the help center.",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "description": "What to look for",
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    "open_ticket": {
+      "name": "open_ticket",
+      "description": "Open a support ticket.",
+      "input_schema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "description": "How urgent the ticket is.",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "type": "string",
+            "default": "low"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "description": "A customer of the shop.",
+                "properties": {
+                  "name": {
+                    "description": "Full name",
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "vip": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    "OrderTool": {
+      "name": "order_lookup",
+      "description": "Look up an order",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "description": "What to look for",
+            "type": "string"
+          },
+          "limit": {
+            "default": 3,
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    "find_customer": {
+      "name": "find_customer",
+      "description": "Find a customer",
+      "input_schema": {
+        "properties": {
+          "who": {
+            "description": "A customer of the shop.",
+            "properties": {
+              "name": {
+                "description": "Full name",
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "vip": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "who"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}
