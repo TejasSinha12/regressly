@@ -179,3 +179,38 @@ weather = StructuredTool.from_function(func=_weather, name="weather", descriptio
     expect(() => extractData(files["src/agent.ts"], "search", "src/agent.ts", { path: "src/agent.ts", read: () => undefined })).toThrow(/"SearchInput" is imported from another file/);
   });
 });
+
+describe("path aliases from tsconfig.json (@/lib/x)", () => {
+  const files: Record<string, string> = {
+    "web/tsconfig.json": `{
+  // comments and trailing commas are fine, as in tsconfig.json
+  "compilerOptions": {
+    "baseUrl": ".",
+    /* the Next.js default */
+    "paths": { "@/*": ["./*"], "#kinds": ["lib/kinds.ts"], },
+  },
+}`,
+    "web/lib/kinds.ts": `export const artifactKinds = ["text", "code", "sheet"] as const;\n`,
+    "web/lib/ai/tools/create.ts": `import { tool } from "ai";
+import { z } from "zod";
+import { artifactKinds } from "@/lib/kinds";
+import { artifactKinds as again } from "#kinds";
+import { something } from "some-package";
+
+export const create = tool({ description: "Create a document", inputSchema: z.object({ kind: z.enum(artifactKinds), also: z.enum(again) }) });
+export const broken = { s: something };
+`,
+  };
+  const read = (p: string) => files[p.split("\\").join("/")];
+  const at = (name: string) => extractData(files["web/lib/ai/tools/create.ts"], name, "web/lib/ai/tools/create.ts", { path: "web/lib/ai/tools/create.ts", read }).value as Record<string, Record<string, Record<string, unknown>>>;
+
+  it("follows @/... and an exact alias through the nearest tsconfig.json's paths", () => {
+    const props = at("create").input_schema.properties;
+    expect(props.kind).toEqual({ type: "string", enum: ["text", "code", "sheet"] });
+    expect(props.also).toEqual({ type: "string", enum: ["text", "code", "sheet"] });
+  });
+
+  it("leaves a package import refused by name", () => {
+    expect(() => at("broken")).toThrow(/"something" is imported from another file/);
+  });
+});

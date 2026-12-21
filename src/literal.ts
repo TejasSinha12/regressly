@@ -1,5 +1,5 @@
 import { CodeError, languageOf, tokenize, unescape, type Language, type Token } from "./code.js";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
@@ -208,24 +208,83 @@ function plain(value: unknown): unknown {
 
 /**
  * Where `name` may come from when a JS/TS file imports it, or passes it on: import { name } / import { other as name }
- * / export { name } from, then any export * from. Only the app's own files (./ and ../ paths) are given.
+ * / export { name } from, then any export * from. Packages are told apart later, by jsModulePaths.
  */
 export function jsImports(source: string, name: string, reexportsOnly = false): { module: string; name: string }[] {
   const out: { module: string; name: string }[] = [];
   // import type { X } and { type X } bring in a type only, never a value
-  for (const m of source.matchAll(/^[ \t]*(import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']*)["']/gm)) {
+  for (const m of source.matchAll(/^[ \t]*(import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/gm)) {
     if (m[2] || (reexportsOnly && m[1] === "import")) continue;
     for (const item of m[3].split(",")) {
       const [orig, as, local] = item.trim().split(/\s+/);
       if (orig && orig !== "type" && (as === "as" ? local : orig) === name) out.push({ module: m[4], name: orig });
     }
   }
-  for (const m of source.matchAll(/^[ \t]*export\s+\*\s+from\s*["'](\.{1,2}\/[^"']*)["']/gm)) out.push({ module: m[1], name });
+  for (const m of source.matchAll(/^[ \t]*export\s+\*\s+from\s*["']([^"']+)["']/gm)) out.push({ module: m[1], name });
   return out;
 }
 
-/** The files a relative JS/TS import may mean: ./schemas is schemas.ts, .tsx, .js, ... or schemas/index.ts; ./x.js may be x.ts. */
-export function jsModulePaths(module: string, file: string): string[] {
+/** JSON with the comments and trailing commas tsconfig.json allows. */
+function looseJson(text: string): unknown {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      const end = /^"(?:[^"\\]|\\.)*"/.exec(text.slice(i));
+      out += end ? end[0] : c;
+      i += end ? end[0].length - 1 : 0;
+    } else if (c === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+    } else if (c === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else out += c;
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+}
+
+/**
+ * Where a path alias such as @/lib/x points, from the `paths` (and `baseUrl`) of the tsconfig.json (or jsconfig.json)
+ * nearest the file: "@/*": ["./*"] makes @/lib/x the project's lib/x. Undefined when no alias matches, which means
+ * the module is a package.
+ */
+function aliasPaths(module: string, file: string, read: AppFiles["read"]): string[] | undefined {
+  for (let dir = dirname(file), n = 0; n < 20; n++) {
+    for (const name of ["tsconfig.json", "jsconfig.json"]) {
+      const text = insideProject(join(dir, name)) ? read(join(dir, name)) : undefined;
+      if (text === undefined) continue;
+      let options: { paths?: Record<string, string[]>; baseUrl?: string } | undefined;
+      try {
+        options = (looseJson(text) as { compilerOptions?: typeof options }).compilerOptions;
+      } catch {
+        return undefined;
+      }
+      const base = join(dir, options?.baseUrl ?? ".");
+      for (const [key, targets] of Object.entries(options?.paths ?? {})) {
+        const star = key.indexOf("*");
+        const rest = star < 0 ? (module === key ? "" : undefined) : module.startsWith(key.slice(0, star)) && module.endsWith(key.slice(star + 1)) ? module.slice(star, module.length - (key.length - star - 1)) : undefined;
+        if (rest === undefined || !Array.isArray(targets)) continue;
+        return targets.map((t) => join(base, t.replace("*", rest)));
+      }
+      return undefined;
+    }
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return undefined;
+}
+
+/**
+ * The files a JS/TS import may mean: ./schemas is schemas.ts, .tsx, .js, ... or schemas/index.ts; ./x.js may be x.ts.
+ * A path alias (@/lib/x) is looked up in tsconfig.json's paths when `read` is given; a package gives nothing.
+ */
+export function jsModulePaths(module: string, file: string, read?: AppFiles["read"]): string[] {
+  if (!module.startsWith("./") && !module.startsWith("../")) {
+    const aliased = read ? aliasPaths(module, file, read) : undefined;
+    return aliased ? [...new Set(aliased.flatMap((p) => jsModulePaths("./" + relative(dirname(file), p).split(sep).join("/"), file)))] : [];
+  }
   const base = join(dirname(file), module);
   const out = [base, ...[".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".cjs"].map((ext) => base + ext), ...["index.ts", "index.tsx", "index.js", "index.mjs"].map((f) => join(base, f))];
   const ext = /\.(m|c)?jsx?$/.exec(module);
@@ -245,7 +304,7 @@ function fromOtherFile(source: string, name: string, language: Language, files: 
   const chain = [...(files.chain ?? []), files.path];
   const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name, reexportsOnly);
   for (const from of froms) {
-    const paths = language === "python" ? modulePaths(from!.module, files.path) : jsModulePaths(from!.module, files.path);
+    const paths = language === "python" ? modulePaths(from!.module, files.path) : jsModulePaths(from!.module, files.path, files.read);
     for (const path of paths) {
       if (chain.includes(path)) continue;
       const text = files.read(path);
