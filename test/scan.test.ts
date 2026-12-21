@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatScan, looksLikePrompt, scanSource, toolUses } from "../src/scan.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { basename, join, relative, sep } from "node:path";
+import { formatScan, looksLikePrompt, scan, scanSource, toolUses } from "../src/scan.js";
 
 const python = `
 import logging
@@ -272,5 +274,23 @@ agent_tools = [make_tool("x")]
     ]);
     expect(found[1].unreadable).toBe("built with code (a description that is code)");
     expect(formatScan(found)).toContain("tools: { file: ../app/tools.py, name: ResumeExtractorTool }");
+  });
+});
+
+describe("scan: names a file only imports", () => {
+  it("lists a tool where it is defined, not in a file that imports it (import type or import)", async () => {
+    const dir = await mkdtemp(join(process.cwd(), ".scan-test-"));
+    try {
+      await mkdir(join(dir, "ai"));
+      await writeFile(join(dir, "ai", "weather.ts"), 'import { tool } from "ai";\nimport { z } from "zod";\nexport const getWeather = tool({ description: "Get the weather", inputSchema: z.object({ city: z.string() }) });\n');
+      await writeFile(join(dir, "types.ts"), 'import type { getWeather } from "./ai/weather";\nimport { getWeather as w } from "./ai/weather";\ntype W = typeof getWeather;\nexport type ChatTools = {\n  getWeather: W;\n};\nexport const tools = { getWeather: w };\n');
+      const found = await scan([relative(process.cwd(), dir)]);
+      expect(found.filter((f) => f.tools).map((f) => [f.file.split(sep).slice(-2).join("/"), f.name, f.tools])).toEqual([
+        ["ai/weather.ts", "getWeather", ["getWeather"]],
+        [`${basename(dir)}/types.ts`, "tools", ["getWeather"]],
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

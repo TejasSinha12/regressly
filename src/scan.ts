@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
-import { extractData } from "./literal.js";
+import { extractData, jsClass, valueStart } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
 
@@ -87,6 +87,8 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
   for (const name of names) {
     const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
     if (python === "function" || (python === "class" && !uses.has(name))) continue;
+    // a name the file only imports is listed where it is defined
+    if (!python && valueStart(source, name, languageOf(path)!) === undefined && !jsClass(source, name)) continue;
     try {
       const { value, line } = extractData(source, name, path, { path, read: readOther });
       const tools = toolNames(value, name);

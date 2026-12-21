@@ -173,7 +173,7 @@ function lineOf(source: string, index: number): number {
 }
 
 /** Where the constant's value starts: `NAME = ...` in Python, `const NAME = ...` in JS/TS, at the start of a line. */
-function valueStart(source: string, name: string, language: Language): number | undefined {
+export function valueStart(source: string, name: string, language: Language): number | undefined {
   const escaped = name.replace(/\$/g, "\\$");
   const pattern =
     language === "python"
@@ -210,12 +210,14 @@ function plain(value: unknown): unknown {
  * Where `name` may come from when a JS/TS file imports it, or passes it on: import { name } / import { other as name }
  * / export { name } from, then any export * from. Only the app's own files (./ and ../ paths) are given.
  */
-export function jsImports(source: string, name: string): { module: string; name: string }[] {
+export function jsImports(source: string, name: string, reexportsOnly = false): { module: string; name: string }[] {
   const out: { module: string; name: string }[] = [];
-  for (const m of source.matchAll(/^[ \t]*(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']*)["']/gm)) {
-    for (const item of m[1].split(",")) {
-      const [orig, as, local] = item.trim().replace(/^type\s+/, "").split(/\s+/);
-      if (orig && (as === "as" ? local : orig) === name) out.push({ module: m[2], name: orig });
+  // import type { X } and { type X } bring in a type only, never a value
+  for (const m of source.matchAll(/^[ \t]*(import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']*)["']/gm)) {
+    if (m[2] || (reexportsOnly && m[1] === "import")) continue;
+    for (const item of m[3].split(",")) {
+      const [orig, as, local] = item.trim().split(/\s+/);
+      if (orig && orig !== "type" && (as === "as" ? local : orig) === name) out.push({ module: m[4], name: orig });
     }
   }
   for (const m of source.matchAll(/^[ \t]*export\s+\*\s+from\s*["'](\.{1,2}\/[^"']*)["']/gm)) out.push({ module: m[1], name });
@@ -238,10 +240,10 @@ export function jsModulePaths(module: string, file: string): string[] {
  * What `name` holds in the file of the app it's imported from (Python: from .tools import search; JS/TS: import {
  * search } from "./tools"), or undefined when it isn't imported from a file found in the project.
  */
-function fromOtherFile(source: string, name: string, language: Language, files: AppFiles | undefined): CodeData | undefined {
+function fromOtherFile(source: string, name: string, language: Language, files: AppFiles | undefined, reexportsOnly = false): CodeData | undefined {
   if (!files) return undefined;
   const chain = [...(files.chain ?? []), files.path];
-  const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name);
+  const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name, reexportsOnly);
   for (const from of froms) {
     const paths = language === "python" ? modulePaths(from!.module, files.path) : jsModulePaths(from!.module, files.path);
     for (const path of paths) {
@@ -276,7 +278,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   const ownClass = start === undefined && language === "js" ? jsClass(source, name) : undefined;
   if (start === undefined && !ownClass) {
     // a file that only passes the name on: from .search import search / export { search } from "./search"
-    const passed = fromOtherFile(source, name, language, files);
+    const passed = fromOtherFile(source, name, language, files, true);
     if (passed) return passed;
     throw new CodeError(`${path} has no top-level constant called ${name}`);
   }

@@ -166,6 +166,14 @@ weather = StructuredTool.from_function(func=_weather, name="weather", descriptio
     ]);
   });
 
+  it("never follows import type (a type, not a value), and only passes a name on when the file re-exports it", () => {
+    const types = { ...files, "src/types.ts": `import type { SearchInput } from "./schemas";\nimport { weather } from "./tools";\nexport const x = { s: SearchInput };\n` };
+    const readT = (p: string) => types[p as keyof typeof types];
+    expect(() => extractData(types["src/types.ts"], "x", "src/types.ts", { path: "src/types.ts", read: readT })).toThrow(/"SearchInput" is imported from another file/);
+    // weather is imported here, not passed on: the file has no weather of its own
+    expect(() => extractData(types["src/types.ts"], "weather", "src/types.ts", { path: "src/types.ts", read: readT })).toThrow(/has no top-level constant called weather/);
+  });
+
   it("still names a name that isn't imported from a file it can find", () => {
     expect(() => data("src/agent.ts", "broken")).toThrow(/broken in src\/agent.ts is built with code/);
     expect(() => extractData(files["src/agent.ts"], "search", "src/agent.ts", { path: "src/agent.ts", read: () => undefined })).toThrow(/"SearchInput" is imported from another file/);
