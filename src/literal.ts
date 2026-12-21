@@ -1,5 +1,6 @@
 import { CodeError, languageOf, tokenize, unescape, type Language, type Token } from "./code.js";
-import { type AppFiles, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
+import { dirname, join } from "node:path";
+import { type AppFiles, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -205,13 +206,67 @@ function plain(value: unknown): unknown {
   return value;
 }
 
+/**
+ * Where `name` may come from when a JS/TS file imports it, or passes it on: import { name } / import { other as name }
+ * / export { name } from, then any export * from. Only the app's own files (./ and ../ paths) are given.
+ */
+export function jsImports(source: string, name: string): { module: string; name: string }[] {
+  const out: { module: string; name: string }[] = [];
+  for (const m of source.matchAll(/^[ \t]*(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']*)["']/gm)) {
+    for (const item of m[1].split(",")) {
+      const [orig, as, local] = item.trim().replace(/^type\s+/, "").split(/\s+/);
+      if (orig && (as === "as" ? local : orig) === name) out.push({ module: m[2], name: orig });
+    }
+  }
+  for (const m of source.matchAll(/^[ \t]*export\s+\*\s+from\s*["'](\.{1,2}\/[^"']*)["']/gm)) out.push({ module: m[1], name });
+  return out;
+}
+
+/** The files a relative JS/TS import may mean: ./schemas is schemas.ts, .tsx, .js, ... or schemas/index.ts; ./x.js may be x.ts. */
+export function jsModulePaths(module: string, file: string): string[] {
+  const base = join(dirname(file), module);
+  const out = [base, ...[".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".cjs"].map((ext) => base + ext), ...["index.ts", "index.tsx", "index.js", "index.mjs"].map((f) => join(base, f))];
+  const ext = /\.(m|c)?jsx?$/.exec(module);
+  if (ext) {
+    const stem = base.slice(0, -ext[0].length);
+    out.unshift(...[`.${ext[1] ?? ""}ts`, `.${ext[1] ?? ""}tsx`].map((e) => stem + e));
+  }
+  return [...new Set(out)].filter(insideProject);
+}
+
+/**
+ * What `name` holds in the file of the app it's imported from (Python: from .tools import search; JS/TS: import {
+ * search } from "./tools"), or undefined when it isn't imported from a file found in the project.
+ */
+function fromOtherFile(source: string, name: string, language: Language, files: AppFiles | undefined): CodeData | undefined {
+  if (!files) return undefined;
+  const chain = [...(files.chain ?? []), files.path];
+  const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name);
+  for (const from of froms) {
+    const paths = language === "python" ? modulePaths(from!.module, files.path) : jsModulePaths(from!.module, files.path);
+    for (const path of paths) {
+      if (chain.includes(path)) continue;
+      const text = files.read(path);
+      if (text === undefined) continue;
+      try {
+        return readConstant(text, from!.name, path, new Set(), { path, read: files.read, chain });
+      } catch (error) {
+        // an index file that passes the name on with export *, but not this one: try the next place
+        if (error instanceof CodeError && error.message === `${path} has no top-level constant called ${from!.name}`) continue;
+        throw error;
+      }
+    }
+  }
+  return undefined;
+}
+
 function readConstant(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   const start = valueStart(source, name, language);
   if (start === undefined && language === "python") {
     // a function marked @tool, or a Pydantic model: read by src/pytools.ts
-    const tool = pythonTool(source, name, path, (word) => (word !== name && valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : undefined), files);
+    const tool = pythonTool(source, name, path, (word) => (word === name ? undefined : valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : imported(word, true)), files);
     if (tool) {
       (tool as Record<symbol, unknown>)[AI_TOOL] = true;
       return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
@@ -219,7 +274,12 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
   }
   // an app's own LangChain JS tool class: class WeatherTool extends StructuredTool { ... }
   const ownClass = start === undefined && language === "js" ? jsClass(source, name) : undefined;
-  if (start === undefined && !ownClass) throw new CodeError(`${path} has no top-level constant called ${name}`);
+  if (start === undefined && !ownClass) {
+    // a file that only passes the name on: from .search import search / export { search } from "./search"
+    const passed = fromOtherFile(source, name, language, files);
+    if (passed) return passed;
+    throw new CodeError(`${path} has no top-level constant called ${name}`);
+  }
   seen = new Set([...seen, name]);
   let i = start ?? ownClass!.at;
   const i0 = i;
@@ -376,7 +436,7 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       const call = /^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\(/.exec(source.slice(i, i + 200));
       if (call && PY_WRAPPERS.has(call[1])) return pythonWrapper(call[1], call[0].length);
       // LangChain's StructuredTool.from_function(...) and Tool(...): read by src/pytools.ts
-      const made = call && pythonToolCall(source, i, path, name, (word) => (valueStart(source, word, "python") !== undefined && !seen.has(word) ? { value: plain(readConstant(source, word, path, seen, files).value) } : undefined), files);
+      const made = call && pythonToolCall(source, i, path, name, (word) => (seen.has(word) ? undefined : valueStart(source, word, "python") !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : imported(word, true)), files);
       if (made) {
         i = made.end;
         (made.tool as Record<string | symbol, unknown>)[AI_TOOL] = true;
@@ -454,10 +514,20 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
     };
   }
 
+  /** What a name this file imports from another file of the app holds there (made plain for src/pytools.ts). */
+  function imported(word: string, asPlain = false): { value: unknown } | undefined {
+    const found = fromOtherFile(source, word, language!, files);
+    return found ? { value: asPlain ? plain(found.value) : found.value } : undefined;
+  }
+
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
     if (language === "python" && !seen.has(word) && valueStart(source, word, language) === undefined && pythonDefinition(source, word)) {
       return { value: readConstant(source, word, path, seen, files).value };
+    }
+    if (!seen.has(word) && valueStart(source, word, language!) === undefined && !(language === "python" && pythonDefinition(source, word))) {
+      const found = imported(word);
+      if (found) return found;
     }
     if (seen.has(word) || valueStart(source, word, language!) === undefined) {
       if (language === "js" && new RegExp(`^\\s*import\\b[^;]*\\b${word.replace(/\$/g, "\\$")}\\b[^;]*\\bfrom\\b`, "m").test(source)) fail(at, `"${word}" is imported from another file`);

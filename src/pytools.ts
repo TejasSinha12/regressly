@@ -72,7 +72,7 @@ export function importOf(source: string, name: string): { module: string; name: 
   return undefined;
 }
 
-function insideProject(path: string): boolean {
+export function insideProject(path: string): boolean {
   const rel = relative(process.cwd(), resolve(path));
   return rel !== "" && rel !== ".." && !rel.startsWith(".." + "/") && !rel.startsWith("..\\") && !isAbsolute(rel);
 }

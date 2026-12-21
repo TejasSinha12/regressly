@@ -79,3 +79,95 @@ describe("reading data constants from code", () => {
     expect(() => extractData("x = 1", "x", "t.md")).toThrow(/not Python or JS\/TS code/);
   });
 });
+
+describe("values imported from another file of the app", () => {
+  const files: Record<string, string> = {
+    "src/agent.ts": `import { tool } from "ai";
+import { z } from "zod";
+import { SearchInput, limits as LIMITS } from "./schemas.js";
+import { weather } from "./tools";
+import type { Thing } from "./types";
+
+export const search = tool({
+  description: "Search the docs",
+  inputSchema: SearchInput.extend({ page: z.number().int() }),
+});
+
+export const tools = { search, weather };
+export const settings = { limits: LIMITS };
+export const broken = { thing: Missing };
+`,
+    "src/schemas.ts": `import { z } from "zod";
+export const SearchInput = z.object({ query: z.string().describe("What to look for") });
+export const limits = { max: 3 };
+`,
+    // an index file that passes everything on
+    "src/tools/index.ts": `export * from "./other";
+export * from "./weather";
+`,
+    "src/tools/other.ts": `export const unrelated = 1;
+`,
+    "src/tools/weather.ts": `import { tool } from "ai";
+import { z } from "zod";
+export const weather = tool({ description: "Get the weather", inputSchema: z.object({ city: z.string() }) });
+`,
+    "app/agent.py": `from .tools import search, weather
+from app.text import DESCRIPTION
+
+tools = [search, weather]
+`,
+    "app/tools/__init__.py": `from .search import search
+from .weather import weather
+`,
+    "app/tools/search.py": `from langchain_core.tools import tool
+
+
+@tool
+def search(query: str) -> str:
+    """Search the docs."""
+    return ""
+`,
+    "app/tools/weather.py": `from langchain_core.tools import StructuredTool
+from ..text import DESCRIPTION
+
+
+def _weather(city: str) -> str:
+    return ""
+
+
+weather = StructuredTool.from_function(func=_weather, name="weather", description=DESCRIPTION)
+`,
+    "app/text.py": `DESCRIPTION = "Get the weather"
+`,
+  };
+  const read = (p: string) => files[p.split("\\").join("/")];
+  const data = (file: string, name: string) => extractData(files[file], name, file, { path: file, read }).value as Record<string, Record<string, unknown>>;
+
+  it("reads a zod schema imported from ./schemas.js (the .ts file), with more calls on it", () => {
+    expect(data("src/agent.ts", "search").input_schema).toMatchObject({
+      type: "object",
+      properties: { query: { type: "string", description: "What to look for" }, page: { type: "integer" } },
+      required: ["query", "page"],
+    });
+  });
+
+  it("reads a tool passed on by an index file with export *, and a renamed import", () => {
+    const tools = data("src/agent.ts", "tools");
+    expect(Object.keys(tools)).toEqual(["search", "weather"]);
+    expect(tools.weather).toMatchObject({ description: "Get the weather", input_schema: { properties: { city: { type: "string" } } } });
+    expect(data("src/agent.ts", "settings")).toEqual({ limits: { max: 3 } });
+  });
+
+  it("reads a Python tools list whose tools come from a package, and a description constant imported in turn", () => {
+    const tools = data("app/agent.py", "tools") as unknown as Record<string, unknown>[];
+    expect(tools.map((t) => [t.name, t.description])).toEqual([
+      ["search", "Search the docs."],
+      ["weather", "Get the weather"],
+    ]);
+  });
+
+  it("still names a name that isn't imported from a file it can find", () => {
+    expect(() => data("src/agent.ts", "broken")).toThrow(/broken in src\/agent.ts is built with code/);
+    expect(() => extractData(files["src/agent.ts"], "search", "src/agent.ts", { path: "src/agent.ts", read: () => undefined })).toThrow(/"SearchInput" is imported from another file/);
+  });
+});
