@@ -1,0 +1,8 @@
+# One case per row of questions.csv. Change "model" to a real one, e.g. anthropic:claude-haiku-5-5.
+model: echo
+system: You are the support assistant for Acme, a lamp shop. We are closed on Sundays.
+prompt: "{{question}}"
+expect:
+  - icontains: "{{expected}}"     # the row's own expected column
+  - max-words: 60
+cases: { file: questions.csv }

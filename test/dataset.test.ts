@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { parseCsv, readDataset } from "../src/dataset.js";
+import { parseSuite } from "../src/suite.js";
+
+describe("cases from a data file", () => {
+  it("reads CSV with quotes, commas, line breaks, a BOM and Windows line ends", () => {
+    const rows = parseCsv('\uFEFFq,a\r\n"Hi, ""you""\r\nthere",1\r\n\r\nplain,"" \n');
+    expect(rows).toEqual([
+      { line: 1, cells: ["q", "a"] },
+      { line: 2, cells: ['Hi, "you"\nthere', "1"] },
+      { line: 5, cells: ["plain", " "] },
+    ]);
+    expect(() => parseCsv('q\n"open')).toThrow(/line 2 has a quote/);
+  });
+
+  it("names a row by its name column, or by its first field, and keeps names apart", () => {
+    const cases = readDataset("question,expected\nRefund?,30 days\nRefund?,a month\n" + "x".repeat(80) + ",y", "q.csv");
+    expect(cases.map((c) => c.name)).toEqual(["Refund?", "Refund? (2)", "x".repeat(59) + "…"]);
+    expect(cases[0].vars).toEqual({ question: "Refund?", expected: "30 days" });
+    expect(readDataset("name,q\nrefund,Refund?", "q.csv")).toEqual([{ name: "refund", vars: { name: "refund", q: "Refund?" } }]);
+  });
+
+  it("reads JSON lines and JSON, as rows of data or as full cases", () => {
+    const text = '{"q":"Hi","n":3,"note":null}\n\n{"name":"full","vars":{"q":"Yo"},"expect":[{"contains":"x"}]}\n';
+    expect(readDataset(text, "q.jsonl")).toEqual([
+      { name: "Hi", vars: { q: "Hi", n: 3, note: "" } },
+      { name: "full", vars: { q: "Yo" }, expect: [{ contains: "x" }] },
+    ]);
+    expect(readDataset('[{"q":"Hi"}]', "q.json")).toHaveLength(1);
+  });
+
+  it("says what is wrong with a data file, and on which line", () => {
+    expect(() => readDataset("q,a\nHi, there,1", "q.csv")).toThrow("line 2 has 3 cells, but the first row names 2 columns");
+    expect(() => readDataset("q,q\n1,2", "q.csv")).toThrow('two columns are called "q"');
+    expect(() => readDataset("q,a", "q.csv")).toThrow("has no cases");
+    expect(() => readDataset('{"q":1}\n{oops', "q.jsonl")).toThrow("line 2 is not valid JSON");
+    expect(() => readDataset('{"q":1}', "q.json")).toThrow("must hold a list");
+    expect(() => readDataset("q", "q.txt")).toThrow(".csv, .jsonl or .json");
+  });
+
+  it("fills a test file's cases, alone or next to written ones, with paths relative to the data file", () => {
+    const files: Record<string, string> = {
+      "regressly/data/q.csv": "question,expected\nRefund?,30 days\n",
+      "regressly/data/full.jsonl": '{"name":"long","vars":{"question":{"file":"long.txt"},"expected":"x"}}',
+      "regressly/data/long.txt": "A long question",
+    };
+    const read = (path: string) => {
+      if (!(path in files)) throw new Error("missing");
+      return files[path];
+    };
+    const suite = (cases: string) => parseSuite(`prompt: "{{question}}"\nexpect: [{ icontains: "{{expected}}" }]\ncases: ${cases}`, "regressly/bot.yaml", { read });
+    expect(suite("{ file: data/q.csv }").cases[0]).toMatchObject({ name: "Refund?", expect: [{ type: "contains", value: "30 days" }] });
+    const mixed = suite("[{ file: data/q.csv }, { file: data/full.jsonl }, { name: own, vars: { question: Hi, expected: y } }]");
+    expect(mixed.cases.map((c) => c.name)).toEqual(["Refund?", "long", "own"]);
+    expect(mixed.cases[1].vars.question).toBe("A long question");
+    expect(() => suite("{ file: nope.csv }")).toThrow(/"cases" points to nope.csv, which could not be read/);
+    expect(() => suite("{ file: ../../secret.csv }")).toThrow(/outside the project/);
+    expect(() => suite("[]")).toThrow(/at least one case/);
+  });
+});

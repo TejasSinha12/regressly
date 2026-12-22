@@ -153,6 +153,23 @@ Edit `prompts/summarize.md` and the next run tests the new text; `--compare main
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).
 
+### Cases from a CSV or JSONL file
+
+Already have a list of questions and expected answers? Use it as it is. Every row becomes a case, and every column a
+var:
+
+```yaml
+prompt: "{{question}}"
+expect:
+  - icontains: "{{expected}}"          # the row's own expected column
+cases: { file: questions.csv }         # or .jsonl, .json
+```
+
+A case is named after the row's `name` column, or else its first column, so it keeps its place in the baseline when
+you add rows above it. In JSON files an entry can also be a full case with `vars` and `expect`. To mix, list them:
+`cases: [{ file: questions.csv }, { name: ..., vars: ... }]`. A runnable version is in
+[examples/cases-from-csv](examples/cases-from-csv).
+
 ### Prompts in your code
 
 Most apps keep prompts in the code. Point the test at the function or variable by name, and regressly reads the

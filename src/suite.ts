@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { parse } from "yaml";
 import { parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
+import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import type { Tool } from "./providers.js";
@@ -380,6 +381,36 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
   throw new SuiteError(`${file}: "${field}" must be text, { file: path/to/${field}.md }, or { file: app/prompts.py, name: the_function_or_variable }`);
 }
 
+/** A case as written, and the file its own { file: ... } paths start from. */
+interface RawCase {
+  entry: unknown;
+  from: string;
+}
+
+/**
+ * The suite's cases: written in the test file, read from data files (`cases: { file: questions.csv }`), or a list
+ * that mixes both.
+ */
+function rawCases(value: unknown, file: string, read: ReadText): RawCase[] {
+  if (isFileRef(value)) {
+    const path = resolveFileRef(value.file, file);
+    let text: string;
+    try {
+      text = read(path);
+    } catch {
+      throw new SuiteError(`${file}: "cases" points to ${value.file}, which could not be read (looked for ${path})`);
+    }
+    try {
+      return readDataset(text, path).map((entry) => ({ entry, from: path }));
+    } catch (error) {
+      if (error instanceof DatasetError) throw new SuiteError(`${file}: "cases": ${value.file}: ${error.message}`);
+      throw error;
+    }
+  }
+  if (!Array.isArray(value) || value.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case, or { file: cases.csv }`);
+  return value.flatMap((entry) => (isFileRef(entry) ? rawCases(entry, file, read) : [{ entry, from: file }]));
+}
+
 /** Parse and validate one suite. Errors name the file and the case, in words a person can act on. */
 export function parseSuite(text: string, file: string, options: ParseOptions = {}): Suite {
   const read = options.read ?? readFromDisk;
@@ -400,7 +431,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   s.prompt = textOf(s.prompt, "prompt", file, read, filled);
   s.system = textOf(s.system, "system", file, read, filled);
   if (typeof s.prompt !== "string" || !s.prompt.trim()) throw new SuiteError(`${file}: "prompt" is missing`);
-  if (!Array.isArray(s.cases) || s.cases.length === 0) throw new SuiteError(`${file}: "cases" needs at least one case`);
+  const written = rawCases(s.cases, file, read);
   const temperature = s.temperature === undefined ? 0 : Number(s.temperature);
   if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) throw new SuiteError(`${file}: "temperature" must be between 0 and 2`);
   // generous by default: on thinking models, reasoning counts toward the limit, and a cut-off answer fails checks
@@ -413,15 +444,15 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const history = historyOf(s.history, file) ?? [];
   const tools = toolsOf(s.tools, file, read);
   const names = new Set<string>();
-  const cases = s.cases.map((c, i): Case => {
+  const cases = written.map(({ entry: c, from }, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
     const entry = c as Record<string, unknown>;
     const name = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : `case ${i + 1}`;
     if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
     names.add(name);
-    const where = `${file}, case "${name}"`;
+    const where = `${from}, case "${name}"`;
     if (!options.ignoreUnknown) checkKeys(entry, CASE_KEYS, where);
-    const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
+    const vars = { ...sharedVars, ...varsOf(entry.vars, where, from, read) };
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
     const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
