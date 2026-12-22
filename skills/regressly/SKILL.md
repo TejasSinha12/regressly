@@ -96,7 +96,7 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
 
 ```yaml
-model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, ollama:)
+model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, gemini:, groq:, openrouter:, ollama:)
 system: You are the support assistant for Acme...
 prompt: "Customer question: {{question}}"
 expect:                            # checks for every case
@@ -159,6 +159,16 @@ the rule as one clear yes/no question about the answer ("does not promise a refu
 `judge-model:` in the file (a cheap model like `anthropic:claude-haiku-5-5` is usually enough). The judge stays the
 same when `--model` changes, so scores stay comparable.
 
+A check can use the case's vars: a file-level `- icontains: "{{expected}}"` checks each case against its own
+`expected` var. Settings and checks are spelled with dashes (`max-tokens`, `judge-model`); a name regressly doesn't
+know is an error that suggests the right one.
+
+**If the repo already has a list of example inputs** (a CSV, JSONL or JSON file of questions, tickets, labelled
+examples), don't retype it: `cases: { file: ../data/questions.csv }`, relative to the test file. Every row is a case
+and every column a var. Rows are named by a `name` column, or else by their first column. Mix with written cases in a
+list: `cases: [{ file: questions.csv }, { name: ..., vars: ... }]`. For a long file, tell the user how many cases
+`--list` counts before a paid run, or make a smaller file with a good spread of rows.
+
 Good cases:
 - **Real inputs.** Take them from fixtures, seed data, tests, docs or support examples in the repo. Don't invent
   what users "might" say when real examples exist.
@@ -183,7 +193,12 @@ Good cases:
 - After changing a prompt, a model, or code that builds the prompt:
   `npx regressly test --compare main` (or `--compare .regressly/baseline.json`)
 - Exit code 1 means a case that used to pass now fails, or quality dropped. Show the user which cases broke and why,
-  then fix the change or undo it. Don't edit a test just to make it pass.
+  then fix the change or undo it. Don't edit a test just to make it pass, and don't delete or rename one to hide a
+  failure: the comparison names every case that is no longer tested.
+- "Not compared, the model could not be called" is not a prompt problem (a rate limit, an outage, a missing key). The
+  run fails because those cases weren't checked: run it again, with a lower `--concurrency` for rate limits.
+- A new case that fails is listed as "new and failing" and doesn't fail the comparison, so it's fine to add a case
+  for a known bug before fixing it.
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
   test files) whose name contains the text, and compares them with the same cases of the baseline. Run the whole
   suite once more before saying the change is safe. `--filter` can't be combined with `--out`: a baseline holds
@@ -236,8 +251,8 @@ Claude models are priced already and local `ollama:` models cost $0. For OpenAI 
 for the current price (or read it from the provider's pricing page) before adding it; never guess a price.
 
 ## Rules
-- Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `OLLAMA_HOST` from the
-  environment.
+- Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
+  `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment.
 - Keep the prompts in the test files in sync with the app. If the app's prompt changes, change the test file too.
 - `model: echo` returns the prompt without calling a model: free, and useful for checking that test files and
   placeholders are right before a paid run.

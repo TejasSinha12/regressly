@@ -46,7 +46,9 @@ regressly never runs the tools; it checks which ones the model asked to call.
 - Exit code 1 means a case that passed now fails, or quality dropped (or, with `--max-cost-increase 20` or
   `max-cost-increase: 20` in `.regressly.yaml`, the same tests cost more than 20% above the baseline; with
   `--max-slower 50`, the median answer time of the same cases rose more than 50%): fix or undo
-  the change. Don't edit tests just to make them pass.
+  the change. Don't edit tests just to make them pass, or delete or rename one to hide a failure (the comparison
+  names cases that are no longer tested). A new failing case doesn't fail the comparison. "Not compared, the model
+  could not be called" is a rate limit or an outage, not a prompt problem: run it again.
 - While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
   same cases of the baseline. Run the whole suite before calling the change safe.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
@@ -68,6 +70,9 @@ regressly never runs the tools; it checks which ones the model asked to call.
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
   cases are cached and cost nothing to rerun.
+- If the repo already has example inputs in a CSV, JSONL or JSON file, use it: `cases: { file: ../data/questions.csv }`
+  makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
+- Models: `anthropic:`, `openai:`, `gemini:`, `groq:`, `openrouter:` and `ollama:`, each followed by the model name.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
 - Never put API keys in test files. Running against a real model costs money; say how many cases will run first.
