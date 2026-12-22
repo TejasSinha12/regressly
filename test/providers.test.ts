@@ -155,6 +155,39 @@ describe("openai-compatible provider", () => {
     ]);
   });
 
+  it("switches to max_completion_tokens and drops the temperature when a reasoning model refuses them, once per model", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const refuse = (param: string, code: string, message: string) => Response.json({ error: { message, type: "invalid_request_error", param, code } }, { status: 400 });
+    const fake = (async (_: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      bodies.push(body);
+      if ("max_tokens" in body) return refuse("max_tokens", "unsupported_parameter", "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.");
+      if ("temperature" in body) return refuse("temperature", "unsupported_value", "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.");
+      return Response.json({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
+    }) as unknown as typeof fetch;
+    const provider = openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake);
+    expect((await provider.complete(request)).text).toBe("ok");
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).toMatchObject({ max_completion_tokens: 100 });
+    // the next case doesn't repeat the refused calls
+    await provider.complete(request);
+    expect(bodies).toHaveLength(4);
+    // several cases start at once, before the first refusal is back
+    bodies.length = 0;
+    const fresh = openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake);
+    expect((await Promise.all([1, 2, 3].map(() => fresh.complete(request)))).map((a) => a.text)).toEqual(["ok", "ok", "ok"]);
+  });
+
+  it("reports any other 400 as it is, without trying again", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls++;
+      return Response.json({ error: { message: "max_tokens is too large: 16000", param: "max_tokens", code: "invalid_value" } }, { status: 400 });
+    }) as unknown as typeof fetch;
+    await expect(openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete(request)).rejects.toThrow(/returned 400: .*too large/);
+    expect(calls).toBe(1);
+  });
+
   it("does not retry a bad key", async () => {
     const fake = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
     await expect(openaiCompatibleProvider("openai:x", "x", "https://api.example", "k", fake).complete(request)).rejects.toThrow(/rejected the API key/);

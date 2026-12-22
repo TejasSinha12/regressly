@@ -135,6 +135,10 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
  */
 export function openaiCompatibleProvider(id: string, model: string, baseUrl: string, apiKey?: string, fetchImpl: typeof fetch = fetch): Provider {
   const url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
+  // OpenAI's reasoning models refuse max_tokens (they want max_completion_tokens) and any temperature but their own.
+  // Other servers know only max_tokens. So the first refusal decides, and later calls to this model start out right.
+  let limitField: "max_tokens" | "max_completion_tokens" = "max_tokens";
+  let sendTemperature = true;
   return {
     id,
     async complete(request) {
@@ -147,8 +151,9 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       const tools = request.tools?.length
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
         : {};
-      const body = JSON.stringify({ model, messages, temperature: request.temperature, max_tokens: request.maxTokens, ...tools });
       for (let attempt = 0; ; attempt++) {
+        const sent = { limitField, sendTemperature };
+        const body = JSON.stringify({ model, messages, ...(sendTemperature ? { temperature: request.temperature } : {}), [limitField]: request.maxTokens, ...tools });
         let response: Response;
         try {
           response = await fetchImpl(url, {
@@ -169,7 +174,20 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           continue;
         }
         if (!response.ok) {
-          const detail = (await response.text()).slice(0, 300);
+          const full = await response.text();
+          const refused = response.status === 400 ? refusedSetting(full) : undefined;
+          // checked against what this call sent: another call may have switched the setting meanwhile
+          if (refused === "max_tokens" && sent.limitField === "max_tokens") {
+            limitField = "max_completion_tokens";
+            attempt--;
+            continue;
+          }
+          if (refused === "temperature" && sent.sendTemperature) {
+            sendTemperature = false;
+            attempt--;
+            continue;
+          }
+          const detail = full.slice(0, 300);
           if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
           throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
         }
@@ -190,6 +208,20 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       }
     },
   };
+}
+
+/** The setting a 400 answer says this model doesn't take, from OpenAI's { error: { param, code } } body. */
+function refusedSetting(body: string): "max_tokens" | "temperature" | undefined {
+  let error: { param?: unknown; code?: unknown; message?: unknown } | undefined;
+  try {
+    error = JSON.parse(body)?.error;
+  } catch {
+    return undefined;
+  }
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (!/^unsupported_(parameter|value)$/.test(String(error?.code)) && !/unsupported (parameter|value)/i.test(message)) return undefined;
+  const param = error?.param ?? /'(max_tokens|temperature)'/.exec(message)?.[1];
+  return param === "max_tokens" || param === "temperature" ? param : undefined;
 }
 
 /** OpenAI sends tool arguments as a JSON string. Keep the raw text if a model wrote broken JSON, so checks can say so. */
