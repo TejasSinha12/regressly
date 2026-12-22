@@ -40,6 +40,18 @@ describe("suite files", () => {
     expect(() => parseSuite("prompt: hi\nvars: [a]\ncases:\n  - expect: [{ contains: x }]", "a.yaml")).toThrow(/"vars" must be a map/);
   });
 
+  it("refuses settings it doesn't know, so a misspelled one is never skipped silently", () => {
+    const file = (top: string, inCase = "") => `prompt: hi\n${top}\nexpect: [{ max-words: 5 }]\ncases:\n  - name: a\n${inCase}`;
+    expect(() => parseSuite(file("", "    expects: [{ contains: x }]"), "a.yaml")).toThrow('a.yaml, case "a": unknown setting "expects". Did you mean "expect"?');
+    expect(() => parseSuite(file("max_tokens: 5"), "a.yaml")).toThrow('Did you mean "max-tokens"?');
+    expect(() => parseSuite(file("judgeModel: echo"), "a.yaml")).toThrow('Did you mean "judge-model"?');
+    expect(() => parseSuite(file("threshold: 5"), "a.yaml")).toThrow(/unknown setting "threshold"\. Settings here: name, model/);
+    expect(() => parseSuite("prompt: hi\ncases:\n  - expect: [{ contain: x }]", "a.yaml")).toThrow(/unknown check "contain"\. Did you mean "contains"\?/);
+    // x- names are free, e.g. for YAML anchors; an older commit's typo is skipped
+    expect(parseSuite(file("x-shared: &s { q: 1 }", "    vars: *s"), "a.yaml").cases[0].vars).toEqual({ q: "1" });
+    expect(parseSuite(file("max_tokens: 5"), "a.yaml", { ignoreUnknown: true }).cases).toHaveLength(1);
+  });
+
   it("reads chat history for the file and per case, with placeholders", () => {
     const yaml = `prompt: "{{reply}}"
 history:

@@ -117,6 +117,9 @@ cases:
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
+A misspelled setting or check (`expects:`, `max_tokens:`) is an error that names the right one, so a check never goes
+missing without a word. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
+
 ### Prompts and inputs in files
 
 If your app keeps its prompts in files, test those files instead of a copy. Long inputs can live in files too:

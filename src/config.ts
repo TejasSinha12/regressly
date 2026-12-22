@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
+import { closest } from "./typo.js";
 
 /**
  * Project defaults in `.regressly.yaml`, next to package.json, so every run (yours, your agent's, CI's) uses the
@@ -46,7 +47,7 @@ export function parseConfig(text: string, file: string): Config {
   if (raw === null || raw === undefined) return { file };
   if (typeof raw !== "object" || Array.isArray(raw)) throw new ConfigError(`${file}: expected a map of settings, e.g. "model: anthropic:claude-haiku-5-5"`);
   const c = raw as Record<string, unknown>;
-  for (const key of Object.keys(c)) if (!KEYS.includes(key)) throw new ConfigError(`${file}: unknown setting "${key}". Settings: ${KEYS.join(", ")}`);
+  for (const key of Object.keys(c)) if (!KEYS.includes(key)) throw new ConfigError(`${file}: unknown setting "${key}". ${closest(key, KEYS) ? `Did you mean "${closest(key, KEYS)}"? ` : ""}Settings: ${KEYS.join(", ")}`);
   const modelSetting = (key: string) => {
     if (c[key] === undefined) return undefined;
     if (typeof c[key] !== "string" || !c[key]) throw new ConfigError(`${file}: "${key}" must be a model, written as provider:model`);

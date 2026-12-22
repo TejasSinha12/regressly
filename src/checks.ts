@@ -1,4 +1,5 @@
 import { guessLanguage, LANGUAGES, scriptOf } from "./language.js";
+import { closest } from "./typo.js";
 import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
 
 /**
@@ -212,7 +213,8 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
     default:
-      throw new CheckError(`${where}: unknown check "${type}". Checks: ${TYPES.join(", ")}`);
+      const meant = closest(type, TYPES);
+      throw new CheckError(`${where}: unknown check "${type}". ${meant ? `Did you mean "${meant}"? ` : ""}Checks: ${TYPES.join(", ")}`);
   }
 }
 

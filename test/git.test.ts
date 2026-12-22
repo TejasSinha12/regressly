@@ -15,7 +15,7 @@ describe("reading test files at a git commit", () => {
     const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
     await git("init", "-q", "-b", "main");
     await mkdir(join(repo, "app/regressly/.hidden"), { recursive: true });
-    await writeFile(join(repo, "app/regressly/bot.yaml"), suite("old"));
+    await writeFile(join(repo, "app/regressly/bot.yaml"), suite("old") + "max_tokens: 5\n"); // a typo already committed doesn't stop the comparison
     await writeFile(join(repo, "app/regressly/notes.md"), "not a test");
     await writeFile(join(repo, "app/regressly/.hidden/skip.yaml"), suite("hidden"));
     await git("add", "-A");

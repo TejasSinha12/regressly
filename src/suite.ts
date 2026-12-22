@@ -7,6 +7,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { AI_TOOL, extractData } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import type { Tool } from "./providers.js";
+import { closest } from "./typo.js";
 
 /**
  * One test file. A suite is a prompt plus the cases it must keep passing, e.g.
@@ -65,6 +66,20 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
 export class SuiteError extends Error {}
+
+const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "expect", "cases"];
+const CASE_KEYS = ["name", "vars", "history", "expect"];
+
+/**
+ * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever
+ * running. Names starting with x- are free, e.g. for YAML anchors shared by several cases.
+ */
+function checkKeys(map: Record<string, unknown>, known: string[], where: string) {
+  const key = Object.keys(map).find((k) => !known.includes(k) && !k.startsWith("x-"));
+  if (key === undefined) return;
+  const meant = closest(key, known);
+  throw new SuiteError(`${where}: unknown setting "${key}". ${meant ? `Did you mean "${meant}"?` : `Settings here: ${known.join(", ")}`}`);
+}
 
 const EXTENSIONS = new Set([".yaml", ".yml"]);
 
@@ -287,6 +302,11 @@ export type ReadText = (path: string) => string;
 export interface ParseOptions {
   /** How to read `{ file: ... }` references (default: from disk). `--compare <ref>` reads them from git. */
   read?: ReadText;
+  /**
+   * Skip settings regressly doesn't know instead of refusing the file. For test files read from an older commit:
+   * a typo there can't be fixed any more, and must not block the change that fixes it.
+   */
+  ignoreUnknown?: boolean;
 }
 
 const readFromDisk: ReadText = (path) => readFileSync(path, "utf8");
@@ -357,6 +377,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
   const s = raw as Record<string, unknown>;
+  if (!options.ignoreUnknown) checkKeys(s, SUITE_KEYS, file);
   // vars that stand for code in a prompt read from the app, e.g. date_today for {date.today()}
   const filled: Record<string, string> = {};
   s.prompt = textOf(s.prompt, "prompt", file, read, filled);
@@ -382,6 +403,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
     names.add(name);
     const where = `${file}, case "${name}"`;
+    if (!options.ignoreUnknown) checkKeys(entry, CASE_KEYS, where);
     const vars = { ...sharedVars, ...varsOf(entry.vars, where, file, read) };
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
