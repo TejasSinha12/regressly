@@ -52,6 +52,31 @@ describe("suite files", () => {
     expect(parseSuite(file("max_tokens: 5"), "a.yaml", { ignoreUnknown: true }).cases).toHaveLength(1);
   });
 
+  it("fills a case's vars into its checks and the shared ones", () => {
+    const s = parseSuite(
+      `prompt: "{{q}}"
+expect: [{ max-words: 9 }, { icontains: "{{expected}}" }, { regex: "/^{{expected}}/" }]
+cases:
+  - name: a
+    vars: { q: hi, expected: "$5 (approx.)" }
+    expect: [{ contains: "{{q}} and {{other}}" }]
+  - name: b
+    vars: { q: yo, expected: free }`,
+      "a.yaml",
+    );
+    expect(s.expect).toEqual([{ type: "max-words", value: 9 }]);
+    expect(s.cases[0].expect).toEqual([
+      { type: "contains", value: "$5 (approx.)", ignoreCase: true },
+      { type: "regex", value: "^\\$5 \\(approx\\.\\)", flags: "" },
+      // no var called "other": the answer itself may hold {{other}}
+      { type: "contains", value: "hi and {{other}}", ignoreCase: false },
+    ]);
+    expect(s.cases[1].expect[0]).toMatchObject({ value: "free" });
+    expect(() => parseSuite('prompt: hi\nexpect: [{ contains: "{{x}}" }]\ncases:\n  - { name: a, vars: { x: 1 } }\n  - { name: b }', "a.yaml")).toThrow(
+      'a.yaml, case "b": a check uses {{x}} but the case has no var called "x"',
+    );
+  });
+
   it("reads chat history for the file and per case, with placeholders", () => {
     const yaml = `prompt: "{{reply}}"
 history:

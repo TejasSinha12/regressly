@@ -117,6 +117,16 @@ cases:
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
+A check can use the case's vars, so one shared check can hold a different answer for every case:
+
+```yaml
+expect:
+  - icontains: "{{expected}}"
+cases:
+  - { name: refund, vars: { question: Can I get a refund?, expected: 30 days } }
+  - { name: shipping, vars: { question: Do you ship abroad?, expected: Canada } }
+```
+
 A misspelled setting or check (`expects:`, `max_tokens:`) is an error that names the right one, so a check never goes
 missing without a word. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
 

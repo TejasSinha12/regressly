@@ -103,6 +103,23 @@ function checksOf(value: unknown, where: string): Check[] {
 }
 
 /**
+ * Put a case's vars into a check's texts, e.g. { icontains: "{{expected}}" }. A placeholder that isn't one of `names`
+ * stays as written, for answers that hold {{...}} themselves. In a regex the value matches as plain text.
+ */
+function fillCheck(value: unknown, vars: Record<string, string>, names: Set<string>, where: string, inRegex = false): unknown {
+  if (typeof value === "string") {
+    return value.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key: string) => {
+      if (!names.has(key)) return whole;
+      if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: a check uses {{${key}}} but the case has no var called "${key}"`);
+      return inRegex ? vars[key].replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&") : vars[key];
+    });
+  }
+  if (Array.isArray(value)) return value.map((v) => fillCheck(v, vars, names, where, inRegex));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillCheck(v, vars, names, where, inRegex || k === "regex" || k === "not-regex")]));
+}
+
+/**
  * Earlier turns of a chat, written as
  *   history:
  *     - user: I ordered a lamp last week.
@@ -416,10 +433,19 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const lines = missing.map((key) => `  ${key}${filled[key] ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
       throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
-    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(entry.expect, where) };
+    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(fillCheck(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
   });
 
-  const shared = checksOf(s.expect, file);
+  // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
+  const known = new Set(cases.flatMap((c) => Object.keys(c.vars)));
+  const all = Array.isArray(s.expect) ? s.expect : [];
+  const usesVars = (entry: unknown) => placeholders(JSON.stringify(entry) ?? "").some((name) => known.has(name));
+  const shared = checksOf(Array.isArray(s.expect) ? all.filter((e) => !usesVars(e)) : s.expect, file);
+  const perCase = all.filter(usesVars);
+  for (const c of cases) {
+    const where = `${file}, case "${c.name}"`;
+    if (perCase.length) c.expect.unshift(...checksOf(fillCheck(perCase, c.vars, known, where), where));
+  }
   for (const c of cases) {
     if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
   }
