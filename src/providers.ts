@@ -248,19 +248,32 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Hosted models that speak OpenAI's chat API, each with its own address and key. */
+const HOSTED: Record<string, { url: string; key: string }> = {
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY" },
+  groq: { url: "https://api.groq.com/openai/v1", key: "GROQ_API_KEY" },
+  openrouter: { url: "https://openrouter.ai/api/v1", key: "OPENROUTER_API_KEY" },
+};
+
 /**
  * Turn "provider:model" into a provider.
  *   echo                         no model, returns the prompt (free, for trying out checks)
  *   anthropic:claude-opus-5-5    Claude (ANTHROPIC_API_KEY)
  *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
+ *   gemini: / groq: / openrouter:<model>   their OpenAI-compatible APIs (GEMINI_API_KEY and so on)
  *   ollama:<model>               a local Ollama (OLLAMA_HOST, default http://127.0.0.1:11434)
  */
-export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env): Provider {
+export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Provider {
   if (spec === "echo") return echoProvider();
   const colon = spec.indexOf(":");
   const kind = colon > 0 ? spec.slice(0, colon) : "";
   const model = colon > 0 ? spec.slice(colon + 1) : "";
   if (!kind || !model) throw new ProviderError(`"${spec}" is not a model. Write it as provider:model, e.g. anthropic:claude-opus-5-5`);
+  if (Object.hasOwn(HOSTED, kind)) {
+    const { url, key } = HOSTED[kind];
+    if (!env[key]) throw new ProviderError(`Set ${key} to use ${kind}: models.`);
+    return openaiCompatibleProvider(spec, model, url, env[key], fetchImpl);
+  }
   switch (kind) {
     case "anthropic":
       return anthropicProvider(model);
@@ -275,6 +288,6 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env):
       return openaiCompatibleProvider(spec, model, (/^https?:\/\//.test(host) ? host : `http://${host}`) + "/v1");
     }
     default:
-      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ollama or echo.`);
+      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
   }
 }

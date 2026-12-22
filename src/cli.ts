@@ -54,6 +54,8 @@ Usage
 
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
+  gemini:<model>      Gemini (GEMINI_API_KEY)          groq:<model>     Groq (GROQ_API_KEY)
+  openrouter:<model>  OpenRouter (OPENROUTER_API_KEY)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
 
 Settings

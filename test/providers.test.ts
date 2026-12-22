@@ -218,6 +218,28 @@ describe("choosing a provider", () => {
     expect(() => providerFor("openai:gpt-x", {})).toThrow(ProviderError);
   });
 
+  it("sends gemini, groq and openrouter models to their own address with their own key", async () => {
+    const seen: string[] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      seen.push(`${url} ${(init.headers as Record<string, string>).authorization} ${JSON.parse(init.body as string).model}`);
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    const env = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "r" };
+    // a model name may hold slashes and colons of its own
+    for (const spec of ["gemini:some-model", "groq:some-model", "openrouter:vendor/some-model:free"]) {
+      const provider = providerFor(spec, env, fake);
+      expect(provider.id).toBe(spec);
+      await provider.complete(request);
+    }
+    expect(seen).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions Bearer g some-model",
+      "https://api.groq.com/openai/v1/chat/completions Bearer q some-model",
+      "https://openrouter.ai/api/v1/chat/completions Bearer r vendor/some-model:free",
+    ]);
+    // never falls back to another provider's key
+    expect(() => providerFor("groq:some-model", { OPENAI_API_KEY: "k" })).toThrow("Set GROQ_API_KEY to use groq: models.");
+  });
+
   it("echo returns the prompt", async () => {
     expect((await echoProvider().complete(request)).text).toBe("Hi");
   });
