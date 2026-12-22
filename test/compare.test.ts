@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
+import { formatHtml } from "../src/html.js";
+import { formatJUnit } from "../src/junit.js";
 import { formatComparison, formatMarkdown, formatRun } from "../src/report.js";
 import type { RunResult, SuiteResult } from "../src/run.js";
 
@@ -56,6 +58,58 @@ describe("compare", () => {
   it("counts a quality drop as a regression even when every case still passes or fails the same", () => {
     const c = compare(result([suite("s", 80, { a: false })]), result([suite("s", 60, { a: false })]));
     expect(c.regressed).toBe(true);
+  });
+});
+
+describe("cases that were added or deleted", () => {
+  const before = result([suite("support", 100, { refund: true, hours: true })]);
+
+  it("does not call a new failing case a regression, and scores only the cases both runs have", () => {
+    const after = result([suite("support", 67, { refund: true, hours: true, "known bug": false })]);
+    const c = compare(before, after);
+    expect(c.suites[0]).toMatchObject({ qualityBefore: 100, qualityAfter: 100, added: ["known bug"], addedFailing: ["known bug"], removed: [], broke: [] });
+    expect(c).toMatchObject({ qualityBefore: 100, qualityAfter: 100, regressed: false });
+    const text = formatComparison(c);
+    expect(text).toContain("support  quality 100 -> 100  1 new case");
+    expect(text).toContain("new and failing (not a regression): known bug");
+    expect(formatMarkdown(after, c)).toContain("**New and failing (not a regression):**\n- support: known bug");
+    expect(formatHtml(after, c)).toContain('<span class="tag">new</span>');
+    expect(formatJUnit(after, c)).toContain('type="new-failure"');
+  });
+
+  it("is not fooled by easy new cases: a shared case that got worse still fails the run", () => {
+    const old = result([suite("support", 50, { refund: false, hours: true })]);
+    old.suites[0].cases[0].checks = [{ check: "a", pass: true }, { check: "b", pass: false }];
+    old.suites[0].quality = 67;
+    const after = result([suite("support", 75, { refund: false, hours: true, easy1: true, easy2: true })]);
+    const c = compare(old, after);
+    expect(c.suites[0]).toMatchObject({ qualityBefore: 67, qualityAfter: 50 });
+    expect(c.regressed).toBe(true);
+  });
+
+  it("names deleted cases in every report without failing the run", () => {
+    const after = result([suite("support", 100, { refund: true })]);
+    const c = compare(before, after);
+    expect(c.suites[0].removed).toEqual(["hours"]);
+    expect(c.regressed).toBe(false);
+    expect(formatComparison(c)).toContain("no longer tested (deleted or renamed): hours");
+    expect(formatMarkdown(after, c)).toContain("**No longer tested (deleted or renamed):**\n- support: hours");
+    expect(formatHtml(after, c)).toContain("No longer tested (deleted or renamed): support: hours");
+  });
+
+  it("does not count a new case in an old file as a cost jump", () => {
+    const priced = (names: string[]) => {
+      const s = suite("support", 100, Object.fromEntries(names.map((n) => [n, true])), names.length);
+      s.cases.forEach((c) => (c.cost = 1));
+      return result([s]);
+    };
+    expect(compare(priced(["a", "b"]), priced(["a", "b", "c", "d"]), { maxCostIncrease: 20 }).costRise).toBeUndefined();
+  });
+
+  it("treats a file whose cases were all replaced as new", () => {
+    const c = compare(before, result([suite("support", 0, { other: false })]));
+    expect(c.suites[0]).toMatchObject({ qualityBefore: undefined, qualityAfter: 0, removed: ["refund", "hours"], addedFailing: ["other"] });
+    expect(c.regressed).toBe(false);
   });
 });
 

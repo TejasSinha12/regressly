@@ -15,9 +15,16 @@ export interface SuiteChange {
   fixed: string[];
   /** Cases that fail in both runs: known problems, not regressions. */
   stillFailing: string[];
+  /** Cases the baseline doesn't have. They count toward the run, not toward what got worse. */
+  added: string[];
+  /** Those of `added` that fail. */
+  addedFailing: string[];
+  /** Cases the baseline has and this run doesn't: deleted or renamed, so what they checked is no longer checked. */
+  removed: string[];
 }
 
 export interface Comparison {
+  /** Quality of the cases both runs have. */
   qualityBefore: number;
   qualityAfter: number;
   costBefore?: number;
@@ -29,8 +36,8 @@ export interface Comparison {
   /** Suites in the first run that are gone from the second. */
   removed: string[];
   /**
-   * Set when the tests both runs share cost more than the allowed increase (`--max-cost-increase`). Only suites in
-   * both runs count, so adding a test file never looks like a cost jump.
+   * Set when the tests both runs share cost more than the allowed increase (`--max-cost-increase`). Only cases in
+   * both runs count, so adding a test never looks like a cost jump.
    */
   costRise?: { before: number; after: number; percent: number; limit: number };
   /**
@@ -74,6 +81,36 @@ function narrow(run: RunResult, only: RunResult): RunResult {
   return { ...run, suites, quality: score(cases), passed: cases.filter((c) => c.pass).length, total: cases.length, cost: suites.length ? total(suites.map((s) => s.cost)) : undefined };
 }
 
+/** The cases both suites have, or undefined when they have the same ones and need no cutting down. */
+function sharedCases(a: SuiteResult, b: SuiteResult): Set<string> | undefined {
+  const inB = new Set(b.cases.map((c) => c.name));
+  const shared = new Set(a.cases.map((c) => c.name).filter((n) => inB.has(n)));
+  return shared.size === inB.size && shared.size === a.cases.length ? undefined : shared;
+}
+
+/**
+ * Both runs cut down to the cases they share, so a new test (often one for a known bug) can't look like a quality
+ * drop, and an easy new one can't hide a real drop. A suite whose cases didn't change keeps its own score.
+ */
+function shareCases(before: RunResult, after: RunResult): [RunResult, RunResult] {
+  const cut = (run: RunResult, other: RunResult): RunResult => {
+    const others = new Map(other.suites.map((s) => [s.name, s]));
+    let changed = false;
+    const suites = run.suites.flatMap((s): SuiteResult[] => {
+      const o = others.get(s.name);
+      const shared = o ? sharedCases(s, o) : new Set<string>();
+      if (!shared) return [s];
+      changed = true;
+      const cases = s.cases.filter((c) => shared.has(c.name));
+      return cases.length ? [{ ...s, cases, quality: score(cases), cost: total(cases.map((c) => c.cost)) }] : [];
+    });
+    return changed ? { ...run, suites, quality: score(suites.flatMap((s) => s.cases)) } : run;
+  };
+  const cutBefore = cut(before, after);
+  // nothing in common: there is no fairer score than each run's own
+  return cutBefore.suites.length ? [cutBefore, cut(after, before)] : [before, after];
+}
+
 /** What the shared suites cost in each run, or undefined when any of them has no known price. */
 function sharedCost(before: RunResult, after: RunResult): { before: number; after: number } | undefined {
   const old = new Map(before.suites.map((s) => [s.name, s.cost]));
@@ -100,6 +137,9 @@ function sharedSpeed(before: RunResult, after: RunResult): { before: number; aft
 export function compare(before: RunResult, after: RunResult, options: CompareOptions = {}): Comparison {
   // a run of only some cases is compared with the same cases of the baseline, not with all of it
   if (after.filter !== undefined) [before, after] = [narrow(before, after), narrow(after, after)];
+  const [sharedBefore, sharedAfter] = shareCases(before, after);
+  const scoreIn = (run: RunResult) => new Map(run.suites.map((s) => [s.name, s.quality]));
+  const [scoredBefore, scoredAfter] = [scoreIn(sharedBefore), scoreIn(sharedAfter)];
   const old = new Map(before.suites.map((s) => [s.name, s]));
   const suites = after.suites.map((s): SuiteChange => {
     const b = old.get(s.name);
@@ -107,6 +147,10 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     const broke: string[] = [];
     const fixed: string[] = [];
     const stillFailing: string[] = [];
+    const added = b ? s.cases.filter((c) => !was.has(c.name)) : [];
+    const has = new Set(s.cases.map((c) => c.name));
+    // a file with no case in common has nothing to compare, like a new one
+    const comparable = b !== undefined && s.cases.some((c) => was.has(c.name));
     for (const c of s.cases) {
       const prev = was.get(c.name);
       if (prev === true && !c.pass) broke.push(c.name);
@@ -115,8 +159,8 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     }
     return {
       name: s.name,
-      qualityBefore: b?.quality,
-      qualityAfter: s.quality,
+      qualityBefore: comparable ? scoredBefore.get(s.name) : undefined,
+      qualityAfter: comparable ? scoredAfter.get(s.name)! : s.quality,
       costBefore: b?.cost,
       costAfter: s.cost,
       msBefore: b?.ms,
@@ -124,12 +168,15 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
       broke,
       fixed,
       stillFailing,
+      added: added.map((c) => c.name),
+      addedFailing: added.filter((c) => !c.pass).map((c) => c.name),
+      removed: b ? b.cases.filter((c) => !has.has(c.name)).map((c) => c.name) : [],
     };
   });
   const now = new Set(after.suites.map((s) => s.name));
   let costRise: Comparison["costRise"];
   const limit = options.maxCostIncrease;
-  const cost = limit === undefined ? undefined : sharedCost(before, after);
+  const cost = limit === undefined ? undefined : sharedCost(sharedBefore, sharedAfter);
   // a baseline that cost nothing (echo, local models) can't rise by a percentage
   if (limit !== undefined && cost && cost.before > 0 && cost.after > cost.before * (1 + limit / 100)) {
     costRise = { ...cost, percent: Math.round((100 * (cost.after - cost.before)) / cost.before), limit };
@@ -143,8 +190,8 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   }
   const worse = suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   return {
-    qualityBefore: before.quality,
-    qualityAfter: after.quality,
+    qualityBefore: sharedBefore.quality,
+    qualityAfter: sharedAfter.quality,
     costBefore: before.cost,
     costAfter: after.cost,
     ...(speed ? { msBefore: speed.before, msAfter: speed.after } : {}),

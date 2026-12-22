@@ -872,6 +872,16 @@ regressly init                      create regressly/example.yaml and a commente
 **Comparing with a branch.** `--compare main` reads your test files, and the prompt and input files they point to,
 as they are on `main` (with `git show`, without touching your working tree), runs them, runs the current ones, and compares. No baseline file to keep up to date.
 
+**New and deleted tests.** A comparison scores the cases both runs have. A new case that fails (say, one you wrote for
+a known bug) is listed as "new and failing" and doesn't fail the run, and an easy new one can't hide a drop
+elsewhere. Cases that are gone are named too, so a failing test that was deleted instead of fixed doesn't go
+unnoticed:
+
+```
+  a  quality 100 -> 100  1 removed
+    no longer tested (deleted or renamed): two
+```
+
 **Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings. A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
 run. Reports still show what a run costs without the cache, so cost comparisons stay fair. `.regressly/` gets its own
@@ -879,8 +889,8 @@ run. Reports still show what a run costs without the cache, so cost comparisons 
 
 **Cost jumps.** A longer prompt or a chattier model can keep every answer right and still double the bill.
 `--max-cost-increase 20` (or `max-cost-increase: 20` in `.regressly.yaml`) makes the comparison fail when the same
-tests cost more than 20% above the baseline, and says by how much. Only test files in both runs count, so adding a
-new test file is never a cost jump. It needs prices: Claude models, `ollama:` (free) and models priced in
+tests cost more than 20% above the baseline, and says by how much. Only cases in both runs count, so adding a
+test is never a cost jump. It needs prices: Claude models, `ollama:` (free) and models priced in
 `.regressly.yaml`.
 
 **Slower answers.** A new tool call, more retrieved context or a bigger model can make every answer right and slow.

@@ -14,7 +14,7 @@ function xml(text: string): string {
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 
-function testcase(suite: string, file: string, c: CaseResult, known: boolean): string {
+function testcase(suite: string, file: string, c: CaseResult, known: boolean, added = false): string {
   const open = `    <testcase classname="${xml(suite)}" name="${xml(c.name)}" file="${xml(file)}" time="${seconds(c.ms)}">`;
   const answer = answerWithCalls(c.output, c.toolCalls);
   const out = answer ? `\n      <system-out>${xml(answer)}</system-out>` : "";
@@ -23,10 +23,10 @@ function testcase(suite: string, file: string, c: CaseResult, known: boolean): s
   const failed = c.checks.filter((r) => !r.pass);
   const first = failed[0]?.reason ?? "failed";
   // with a baseline, a case that also failed there doesn't fail the run; say so where CI tools show the failure
-  const note = known ? " (also failed in the baseline, so not a regression)" : "";
+  const note = known ? " (also failed in the baseline, so not a regression)" : added ? " (a new case, so not a regression)" : "";
   const flaky = c.flaky ? `\npassed ${c.passes} of ${c.runs} runs` : "";
   const body = failed.map((r) => `${r.check}: ${r.reason ?? "failed"}`).join("\n") + flaky;
-  return `${open}\n      <failure message="${xml(first + note)}" type="${known ? "known-failure" : "regression"}">${xml(body)}</failure>${out}\n    </testcase>`;
+  return `${open}\n      <failure message="${xml(first + note)}" type="${known ? "known-failure" : added ? "new-failure" : "regression"}">${xml(body)}</failure>${out}\n    </testcase>`;
 }
 
 /**
@@ -35,6 +35,7 @@ function testcase(suite: string, file: string, c: CaseResult, known: boolean): s
  */
 export function formatJUnit(result: RunResult, comparison?: Comparison): string {
   const known = new Map(comparison?.suites.map((s) => [s.name, new Set(s.stillFailing)]) ?? []);
+  const added = new Map(comparison?.suites.map((s) => [s.name, new Set(s.added)]) ?? []);
   const count = (cases: CaseResult[]) => ({
     tests: cases.length,
     failures: cases.filter((c) => !c.pass && !c.error).length,
@@ -46,7 +47,7 @@ export function formatJUnit(result: RunResult, comparison?: Comparison): string 
     const props = ([["model", s.model], ["quality", String(s.quality)], ...(s.cost === undefined ? [] : [["cost", String(s.cost)]])] as const)
       .map(([k, v]) => `      <property name="${k}" value="${xml(v)}"/>`)
       .join("\n");
-    const cases = s.cases.map((c) => testcase(s.name, s.file, c, known.get(s.name)?.has(c.name) ?? false)).join("\n");
+    const cases = s.cases.map((c) => testcase(s.name, s.file, c, known.get(s.name)?.has(c.name) ?? false, added.get(s.name)?.has(c.name))).join("\n");
     return `  <testsuite name="${xml(s.name)}" file="${xml(s.file)}" tests="${n.tests}" failures="${n.failures}" errors="${n.errors}" skipped="0" time="${seconds(n.ms)}" timestamp="${xml(result.ranAt)}">\n    <properties>\n${props}\n    </properties>\n${cases}\n  </testsuite>`;
   });
   const all = count(result.suites.flatMap((s) => s.cases));

@@ -1,6 +1,6 @@
 import { formatToolCall } from "./checks.js";
 import type { Comparison } from "./compare.js";
-import { formatCost, formatMs } from "./report.js";
+import { caseChanges, formatCost, formatMs } from "./report.js";
 import type { CaseResult, RunResult } from "./run.js";
 
 /** Everything from a model answer or a test file goes through here: the page must never run what it shows. */
@@ -35,12 +35,13 @@ pre { background: var(--code); border: 1px solid var(--line); border-radius: 4px
 .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 `;
 
-function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known"): string {
+function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added"): string {
   const mark = c.pass ? `<span class="pass">✓</span>` : `<span class="fail">✗</span>`;
   const tags = [
     change === "broke" && `<span class="tag fail">passed before, fails now</span>`,
     change === "fixed" && `<span class="tag pass">fixed</span>`,
     change === "known" && `<span class="tag">failed before too</span>`,
+    change === "added" && `<span class="tag">new</span>`,
     c.flaky && `<span class="tag warn">flaky: passed ${c.passes} of ${c.runs} runs</span>`,
     c.cached && `<span class="tag">saved answer</span>`,
   ].filter(Boolean);
@@ -69,7 +70,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
     : ok
       ? "All cases passed"
       : `${result.total - result.passed} of ${result.total} cases failed`;
-  const quality = comparison && comparison.qualityBefore !== comparison.qualityAfter ? `${comparison.qualityBefore} → ${comparison.qualityAfter}` : String(result.quality);
+  const quality = comparison && comparison.qualityBefore !== comparison.qualityAfter ? `${comparison.qualityBefore} → ${comparison.qualityAfter}` : String(comparison?.qualityAfter ?? result.quality);
   const cost = comparison && (comparison.costBefore !== undefined || comparison.costAfter !== undefined)
     ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
     : formatCost(result.cost);
@@ -92,12 +93,17 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
   const sl = comparison?.slower;
   if (sl) reasons.push(`Answers got ${sl.percent}% slower (median ${formatMs(sl.before)} → ${formatMs(sl.after)} for the same cases), more than the ${sl.limit}% allowed`);
 
+  // not a reason to fail, but a deleted test is something a reviewer should see
+  const removed = comparison?.suites.flatMap((s) => s.removed.map((n) => `${s.name}: ${n}`)) ?? [];
+  const note = removed.length ? `<p class="warn">No longer tested (deleted or renamed): ${esc(removed.join(", "))}</p>` : "";
+
   const changes = new Map(comparison?.suites.map((s) => [s.name, s]));
   const rows = result.suites
     .map((s) => {
       const c = changes.get(s.name);
-      const q = c?.qualityBefore !== undefined && c.qualityBefore !== s.quality ? `${c.qualityBefore} → ${s.quality}` : String(s.quality);
-      const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `<span class="fail">${c.broke.length} broke</span>` : c.fixed.length ? `<span class="pass">${c.fixed.length} fixed</span>` : "no change";
+      const now = c?.qualityAfter ?? s.quality;
+      const q = c?.qualityBefore !== undefined && c.qualityBefore !== now ? `${c.qualityBefore} → ${now}` : String(now);
+      const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `<span class="fail">${c.broke.length} broke</span>` : c.fixed.length ? `<span class="pass">${c.fixed.length} fixed</span>` : (caseChanges(c) ?? "no change");
       return `<tr><td>${esc(s.name)}</td><td class="${s.passed === s.total ? "pass" : "fail"}">${s.passed}/${s.total}</td><td>${esc(q)}</td><td>${esc(formatCost(s.cost))}</td><td>${esc(formatMs(s.ms))}</td><td><code>${esc(s.model)}</code></td>${comparison ? `<td>${change}</td>` : ""}</tr>`;
     })
     .concat((comparison?.removed ?? []).map((n) => `<tr><td>${esc(n)}</td><td colspan="5"></td><td>removed</td></tr>`))
@@ -106,7 +112,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
   const sections = result.suites
     .map((s) => {
       const c = changes.get(s.name);
-      const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : undefined);
+      const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : c?.added.includes(name) ? "added" : undefined);
       // failing cases first: they are what the reader came for
       const cases = [...s.cases.filter((x) => !x.pass), ...s.cases.filter((x) => x.pass)].map((x) => caseBlock(x, kind(x.name))).join("");
       return `<h2>${esc(s.name)} <span class="muted">${esc(s.file)}</span></h2>${cases}`;
@@ -133,6 +139,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
 <div class="muted">${sub.join(" · ")}</div>
 <div class="stats">${stats.map(([k, v]) => `<div><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>
 ${reasons.length ? `<div class="reasons">${reasons.map((x) => `<div class="fail">${x}</div>`).join("")}</div>` : ""}
+${note}
 <table><thead><tr><th>Test file</th><th>Cases</th><th>Quality</th><th>Cost</th><th>Median time</th><th>Model</th>${comparison ? "<th>Change</th>" : ""}</tr></thead><tbody>${rows}</tbody></table>
 ${sections}
 </main>

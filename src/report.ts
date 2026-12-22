@@ -1,5 +1,5 @@
 import { formatToolCall } from "./checks.js";
-import type { Comparison } from "./compare.js";
+import type { Comparison, SuiteChange } from "./compare.js";
 import type { RunResult } from "./run.js";
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -82,6 +82,12 @@ function verdict(c: Comparison): string {
   return `${text[0].toUpperCase()}${text.slice(1)}. Failing.`;
 }
 
+/** "2 new cases, 1 removed", or undefined when both runs have the same cases. */
+export function caseChanges(s: SuiteChange): string | undefined {
+  const parts = [s.added.length && `${s.added.length} new case${s.added.length === 1 ? "" : "s"}`, s.removed.length && `${s.removed.length} removed`];
+  return parts.filter(Boolean).join(", ") || undefined;
+}
+
 /** The terminal summary of a comparison: what broke, what got fixed, and how quality and cost moved. */
 export function formatComparison(c: Comparison): string {
   const lines: string[] = [""];
@@ -96,11 +102,13 @@ export function formatComparison(c: Comparison): string {
   lines.push("");
   for (const s of c.suites) {
     const q = s.qualityBefore === undefined ? dim("new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
-    const status = s.broke.length ? red(`${s.broke.length} broke`) : s.fixed.length ? green(`${s.fixed.length} fixed`) : dim("no change");
+    const status = s.broke.length ? red(`${s.broke.length} broke`) : s.fixed.length ? green(`${s.fixed.length} fixed`) : dim(caseChanges(s) ?? "no change");
     lines.push(`  ${s.name}  quality ${q}  ${status}`);
     for (const name of s.broke) lines.push(red(`    ✗ ${name} passed before, fails now`));
     for (const name of s.fixed) lines.push(green(`    ✓ ${name} failed before, passes now`));
     if (s.stillFailing.length) lines.push(dim(`    still failing (not a regression): ${s.stillFailing.join(", ")}`));
+    if (s.addedFailing.length) lines.push(yellow(`    new and failing (not a regression): ${s.addedFailing.join(", ")}`));
+    if (s.removed.length) lines.push(yellow(`    no longer tested (deleted or renamed): ${s.removed.join(", ")}`));
   }
   for (const name of c.removed) lines.push(dim(`  ${name}  removed`));
   if (c.costRise) lines.push("", red(costRiseText(c.costRise)));
@@ -139,8 +147,9 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   lines.push("| Test file | Cases | Quality | Model | Change |", "|---|---|---|---|---|");
   for (const s of result.suites) {
     const c = changes.get(s.name);
-    const quality = c?.qualityBefore !== undefined && c.qualityBefore !== s.quality ? `${c.qualityBefore} → ${s.quality}` : String(s.quality);
-    const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `${c.broke.length} broke` : c.fixed.length ? `${c.fixed.length} fixed` : "no change";
+    const now = c?.qualityAfter ?? s.quality;
+    const quality = c?.qualityBefore !== undefined && c.qualityBefore !== now ? `${c.qualityBefore} → ${now}` : String(now);
+    const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `${c.broke.length} broke` : c.fixed.length ? `${c.fixed.length} fixed` : (caseChanges(c) ?? "no change");
     lines.push(`| ${cell(s.name)} | ${s.passed}/${s.total} | ${quality} | \`${cell(s.model)}\` | ${change} |`);
   }
   for (const name of comparison?.removed ?? []) lines.push(`| ${cell(name)} | | | | removed |`);
@@ -157,6 +166,12 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   if (broke.length) lines.push("", "**Passed before, fail now:**", ...broke.map((b) => `- ${cell(b)}`));
   const fixed = comparison?.suites.flatMap((s) => s.fixed.map((name) => `${s.name}: ${name}`)) ?? [];
   if (fixed.length) lines.push("", "**Fixed:**", ...fixed.map((f) => `- ${cell(f)}`));
+
+  const list = (key: "addedFailing" | "removed") => comparison?.suites.flatMap((s) => s[key].map((name) => `- ${cell(`${s.name}: ${name}`)}`)) ?? [];
+  const added = list("addedFailing");
+  if (added.length) lines.push("", "**New and failing (not a regression):**", ...added);
+  const removed = list("removed");
+  if (removed.length) lines.push("", "**No longer tested (deleted or renamed):**", ...removed);
 
   const failing = result.suites.flatMap((s) => s.cases.filter((c) => !c.pass).map((c) => ({ suite: s.name, c })));
   if (failing.length) {
