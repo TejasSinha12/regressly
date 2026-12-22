@@ -65,7 +65,9 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
   const ok = comparison ? !comparison.regressed : result.passed === result.total;
   const headline = comparison
     ? comparison.regressed
-      ? "Got worse"
+      ? comparison.suites.every((s) => !s.broke.length && !(s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore)) && comparison.suites.some((s) => s.notCompared.length) && !comparison.costRise && !comparison.slower
+        ? "Could not compare every case"
+        : "Got worse"
       : "No regressions"
     : ok
       ? "All cases passed"
@@ -88,6 +90,8 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
   for (const s of comparison?.suites ?? []) {
     if (!s.broke.length && s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore) reasons.push(`${esc(s.name)}: quality ${s.qualityBefore} → ${s.qualityAfter}`);
   }
+  const missing = comparison?.suites.flatMap((s) => s.notCompared.map((n) => `${s.name}: ${n}`)) ?? [];
+  if (missing.length) reasons.push(`Not compared, the model could not be called (run again): ${esc(missing.join(", "))}`);
   const r = comparison?.costRise;
   if (r) reasons.push(`Cost rose ${r.percent}% (${formatCost(r.before)} → ${formatCost(r.after)} for the same tests), more than the ${r.limit}% allowed`);
   const sl = comparison?.slower;
@@ -103,7 +107,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
       const c = changes.get(s.name);
       const now = c?.qualityAfter ?? s.quality;
       const q = c?.qualityBefore !== undefined && c.qualityBefore !== now ? `${c.qualityBefore} → ${now}` : String(now);
-      const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `<span class="fail">${c.broke.length} broke</span>` : c.fixed.length ? `<span class="pass">${c.fixed.length} fixed</span>` : (caseChanges(c) ?? "no change");
+      const change = !c ? "" : c.qualityBefore === undefined && !c.notCompared.length ? "new" : c.broke.length ? `<span class="fail">${c.broke.length} broke</span>` : c.fixed.length ? `<span class="pass">${c.fixed.length} fixed</span>` : (caseChanges(c) ?? "no change");
       return `<tr><td>${esc(s.name)}</td><td class="${s.passed === s.total ? "pass" : "fail"}">${s.passed}/${s.total}</td><td>${esc(q)}</td><td>${esc(formatCost(s.cost))}</td><td>${esc(formatMs(s.ms))}</td><td><code>${esc(s.model)}</code></td>${comparison ? `<td>${change}</td>` : ""}</tr>`;
     })
     .concat((comparison?.removed ?? []).map((n) => `<tr><td>${esc(n)}</td><td colspan="5"></td><td>removed</td></tr>`))

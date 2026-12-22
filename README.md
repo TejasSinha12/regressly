@@ -882,6 +882,10 @@ unnoticed:
     no longer tested (deleted or renamed): two
 ```
 
+**When the model can't be reached.** A case whose model call failed (a rate limit, an outage) says nothing about your
+prompt, so it is listed as "not compared" instead of "broke". The run still fails, because that case wasn't checked;
+run it again, and the answers that did arrive come from the cache.
+
 **Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings. A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
 run. Reports still show what a run costs without the cache, so cost comparisons stay fair. `.regressly/` gets its own

@@ -21,6 +21,11 @@ export interface SuiteChange {
   addedFailing: string[];
   /** Cases the baseline has and this run doesn't: deleted or renamed, so what they checked is no longer checked. */
   removed: string[];
+  /**
+   * Cases that can't be judged because the model could not be called: in this run, or in the baseline when the case
+   * fails now. That is no verdict on the prompt, but the run can't be called good either.
+   */
+  notCompared: string[];
 }
 
 export interface Comparison {
@@ -45,7 +50,10 @@ export interface Comparison {
    * (`--max-slower`). Cases that could not call the model don't count.
    */
   slower?: { before: number; after: number; percent: number; limit: number };
-  /** true when any case that passed now fails, a suite's quality dropped, or cost or speed got worse than allowed. */
+  /**
+   * true when any case that passed now fails, a suite's quality dropped, cost or speed got worse than allowed, or
+   * some cases could not be compared because the model could not be called.
+   */
   regressed: boolean;
 }
 
@@ -81,11 +89,11 @@ function narrow(run: RunResult, only: RunResult): RunResult {
   return { ...run, suites, quality: score(cases), passed: cases.filter((c) => c.pass).length, total: cases.length, cost: suites.length ? total(suites.map((s) => s.cost)) : undefined };
 }
 
-/** The cases both suites have, or undefined when they have the same ones and need no cutting down. */
+/** The cases both suites have an answer for, or undefined when that is all of them and nothing needs cutting down. */
 function sharedCases(a: SuiteResult, b: SuiteResult): Set<string> | undefined {
-  const inB = new Set(b.cases.map((c) => c.name));
-  const shared = new Set(a.cases.map((c) => c.name).filter((n) => inB.has(n)));
-  return shared.size === inB.size && shared.size === a.cases.length ? undefined : shared;
+  const inB = new Set(b.cases.filter((c) => !c.error).map((c) => c.name));
+  const shared = new Set(a.cases.filter((c) => !c.error && inB.has(c.name)).map((c) => c.name));
+  return shared.size === b.cases.length && shared.size === a.cases.length ? undefined : shared;
 }
 
 /**
@@ -143,19 +151,24 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   const old = new Map(before.suites.map((s) => [s.name, s]));
   const suites = after.suites.map((s): SuiteChange => {
     const b = old.get(s.name);
-    const was = new Map(b?.cases.map((c) => [c.name, c.pass]) ?? []);
+    const was = new Map(b?.cases.map((c) => [c.name, c]) ?? []);
     const broke: string[] = [];
     const fixed: string[] = [];
     const stillFailing: string[] = [];
+    const notCompared: string[] = [];
     const added = b ? s.cases.filter((c) => !was.has(c.name)) : [];
     const has = new Set(s.cases.map((c) => c.name));
     // a file with no case in common has nothing to compare, like a new one
-    const comparable = b !== undefined && s.cases.some((c) => was.has(c.name));
+    const comparable = b !== undefined && s.cases.some((c) => !c.error && was.has(c.name) && !was.get(c.name)!.error);
     for (const c of s.cases) {
       const prev = was.get(c.name);
-      if (prev === true && !c.pass) broke.push(c.name);
-      else if (prev === false && c.pass) fixed.push(c.name);
-      else if (prev === false && !c.pass) stillFailing.push(c.name);
+      // the model could not be called in either run: a known problem, e.g. an input too long for the model
+      if (prev?.error && c.error) stillFailing.push(c.name);
+      else if (c.error || (prev?.error && !c.pass)) notCompared.push(c.name);
+      else if (prev?.error) continue;
+      else if (prev?.pass && !c.pass) broke.push(c.name);
+      else if (prev && !prev.pass && c.pass) fixed.push(c.name);
+      else if (prev && !c.pass) stillFailing.push(c.name);
     }
     return {
       name: s.name,
@@ -169,8 +182,9 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
       fixed,
       stillFailing,
       added: added.map((c) => c.name),
-      addedFailing: added.filter((c) => !c.pass).map((c) => c.name),
+      addedFailing: added.filter((c) => !c.pass && !c.error).map((c) => c.name),
       removed: b ? b.cases.filter((c) => !has.has(c.name)).map((c) => c.name) : [],
+      notCompared,
     };
   });
   const now = new Set(after.suites.map((s) => s.name));
@@ -199,6 +213,6 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
     ...(costRise ? { costRise } : {}),
     ...(slower ? { slower } : {}),
-    regressed: worse || !!costRise || !!slower,
+    regressed: worse || suites.some((s) => s.notCompared.length > 0) || !!costRise || !!slower,
   };
 }

@@ -113,6 +113,50 @@ describe("cases that were added or deleted", () => {
   });
 });
 
+describe("cases that could not reach the model", () => {
+  const withError = (r: RunResult, name: string) => {
+    for (const c of r.suites[0].cases) if (c.name === name) Object.assign(c, { pass: false, error: "rate limit", checks: [{ check: "contains", pass: false, reason: "not run" }] });
+    return r;
+  };
+  const fine = () => result([suite("support", 100, { refund: true, hours: true })]);
+
+  it("are not called broken, but the run still fails since they were not checked", () => {
+    const after = withError(result([suite("support", 50, { refund: true, hours: true })]), "hours");
+    const c = compare(fine(), after);
+    expect(c.suites[0]).toMatchObject({ broke: [], notCompared: ["hours"], qualityBefore: 100, qualityAfter: 100 });
+    expect(c.regressed).toBe(true);
+    const text = formatComparison(c);
+    expect(text).toContain("not compared, the model could not be called (run again): hours");
+    expect(text).toContain("1 case could not be compared. Failing.");
+    expect(text).not.toContain("Quality dropped");
+    expect(formatMarkdown(after, c)).toContain("❌ **regressly: 1 case could not be compared**");
+    expect(formatHtml(after, c)).toContain("Could not compare every case");
+  });
+
+  it("say so next to a real regression", () => {
+    const after = withError(result([suite("support", 0, { refund: false, hours: true })]), "hours");
+    expect(formatComparison(compare(fine(), after))).toContain("Quality dropped and 1 case could not be compared. Failing.");
+  });
+
+  it("in the baseline are not called fixed or already failing", () => {
+    const old = withError(fine(), "hours");
+    expect(compare(old, fine())).toMatchObject({ regressed: false, suites: [{ fixed: [], notCompared: [] }] });
+    const fails = compare(old, result([suite("support", 50, { refund: true, hours: false })]));
+    expect(fails).toMatchObject({ regressed: true, suites: [{ stillFailing: [], notCompared: ["hours"] }] });
+    // failing to answer both times is a known problem, like any case that fails in both
+    expect(compare(old, withError(fine(), "hours"))).toMatchObject({ regressed: false, suites: [{ stillFailing: ["hours"] }] });
+  });
+
+  it("don't pass unnoticed when the case is new, or when no case of a file was answered", () => {
+    const added = withError(result([suite("support", 67, { refund: true, hours: true, fresh: true })]), "fresh");
+    expect(compare(fine(), added)).toMatchObject({ regressed: true, suites: [{ addedFailing: [], notCompared: ["fresh"] }] });
+    const none = withError(withError(fine(), "hours"), "refund");
+    const c = compare(fine(), none);
+    expect(c.suites[0]).toMatchObject({ qualityBefore: undefined, notCompared: ["refund", "hours"] });
+    expect(formatComparison(c)).toContain("support  quality not compared");
+  });
+});
+
 describe("filtered runs", () => {
   it("compare only the cases that ran, and don't call the others removed or the quality dropped", () => {
     const before = result([suite("support", 50, { refund: true, hours: false }), suite("extract", 100, { b: true })]);

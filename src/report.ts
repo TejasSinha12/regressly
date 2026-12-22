@@ -77,14 +77,22 @@ function slowerText(r: NonNullable<Comparison["slower"]>): string {
 function verdict(c: Comparison): string {
   const worse = c.suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   const reasons = [worse && "quality dropped", c.costRise && "cost rose", c.slower && "answers got slower"].filter(Boolean) as string[];
-  if (reasons.length === 1 && !worse) return `${reasons[0] === "cost rose" ? "Cost rose too much" : "Answers got too slow"}. Failing.`;
+  if (reasons.length === 1 && !worse && !c.suites.some((s) => s.notCompared.length)) return `${reasons[0] === "cost rose" ? "Cost rose too much" : "Answers got too slow"}. Failing.`;
+  const missing = c.suites.reduce((n, s) => n + s.notCompared.length, 0);
+  if (missing) {
+    const text = `${missing} case${missing === 1 ? "" : "s"} could not be compared`;
+    if (!reasons.length) return `${text}. Failing.`;
+    reasons.push(text);
+  }
   const text = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}` : "quality dropped";
   return `${text[0].toUpperCase()}${text.slice(1)}. Failing.`;
 }
 
+const NOT_COMPARED = "not compared, the model could not be called (run again)";
+
 /** "2 new cases, 1 removed", or undefined when both runs have the same cases. */
 export function caseChanges(s: SuiteChange): string | undefined {
-  const parts = [s.added.length && `${s.added.length} new case${s.added.length === 1 ? "" : "s"}`, s.removed.length && `${s.removed.length} removed`];
+  const parts = [s.notCompared.length && `${s.notCompared.length} not compared`, s.added.length && `${s.added.length} new case${s.added.length === 1 ? "" : "s"}`, s.removed.length && `${s.removed.length} removed`];
   return parts.filter(Boolean).join(", ") || undefined;
 }
 
@@ -101,11 +109,12 @@ export function formatComparison(c: Comparison): string {
   if (c.msBefore && c.msAfter) lines.push(`  Speed    ${formatMs(c.msBefore)} -> ${formatMs(c.msAfter)} median answer  ${percentChange(c.msBefore, c.msAfter)}`);
   lines.push("");
   for (const s of c.suites) {
-    const q = s.qualityBefore === undefined ? dim("new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
+    const q = s.qualityBefore === undefined ? dim(s.notCompared.length ? "not compared" : "new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
     const status = s.broke.length ? red(`${s.broke.length} broke`) : s.fixed.length ? green(`${s.fixed.length} fixed`) : dim(caseChanges(s) ?? "no change");
     lines.push(`  ${s.name}  quality ${q}  ${status}`);
     for (const name of s.broke) lines.push(red(`    ✗ ${name} passed before, fails now`));
     for (const name of s.fixed) lines.push(green(`    ✓ ${name} failed before, passes now`));
+    if (s.notCompared.length) lines.push(red(`    ${NOT_COMPARED}: ${s.notCompared.join(", ")}`));
     if (s.stillFailing.length) lines.push(dim(`    still failing (not a regression): ${s.stillFailing.join(", ")}`));
     if (s.addedFailing.length) lines.push(yellow(`    new and failing (not a regression): ${s.addedFailing.join(", ")}`));
     if (s.removed.length) lines.push(yellow(`    no longer tested (deleted or renamed): ${s.removed.join(", ")}`));
@@ -149,7 +158,7 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
     const c = changes.get(s.name);
     const now = c?.qualityAfter ?? s.quality;
     const quality = c?.qualityBefore !== undefined && c.qualityBefore !== now ? `${c.qualityBefore} → ${now}` : String(now);
-    const change = !c ? "" : c.qualityBefore === undefined ? "new" : c.broke.length ? `${c.broke.length} broke` : c.fixed.length ? `${c.fixed.length} fixed` : (caseChanges(c) ?? "no change");
+    const change = !c ? "" : c.qualityBefore === undefined && !c.notCompared.length ? "new" : c.broke.length ? `${c.broke.length} broke` : c.fixed.length ? `${c.fixed.length} fixed` : (caseChanges(c) ?? "no change");
     lines.push(`| ${cell(s.name)} | ${s.passed}/${s.total} | ${quality} | \`${cell(s.model)}\` | ${change} |`);
   }
   for (const name of comparison?.removed ?? []) lines.push(`| ${cell(name)} | | | | removed |`);
@@ -167,7 +176,9 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   const fixed = comparison?.suites.flatMap((s) => s.fixed.map((name) => `${s.name}: ${name}`)) ?? [];
   if (fixed.length) lines.push("", "**Fixed:**", ...fixed.map((f) => `- ${cell(f)}`));
 
-  const list = (key: "addedFailing" | "removed") => comparison?.suites.flatMap((s) => s[key].map((name) => `- ${cell(`${s.name}: ${name}`)}`)) ?? [];
+  const list = (key: "addedFailing" | "removed" | "notCompared") => comparison?.suites.flatMap((s) => s[key].map((name) => `- ${cell(`${s.name}: ${name}`)}`)) ?? [];
+  const missing = list("notCompared");
+  if (missing.length) lines.push("", "**Not compared, the model could not be called (run again):**", ...missing);
   const added = list("addedFailing");
   if (added.length) lines.push("", "**New and failing (not a regression):**", ...added);
   const removed = list("removed");
