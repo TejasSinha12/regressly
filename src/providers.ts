@@ -191,18 +191,28 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
           throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
         }
-        const data = (await response.json()) as {
-          choices?: { message?: { content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
+        let data: {
+          choices?: { message?: { content?: string | null; refusal?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
+          error?: { message?: string };
         };
-        const choice = data.choices?.[0];
-        const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) => (call.function?.name ? [{ name: call.function.name, input: parseArguments(call.function.arguments) }] : []));
+        const reply = await response.text();
+        try {
+          data = JSON.parse(reply);
+        } catch {
+          throw new ProviderError(`${id} sent an answer that is not JSON: ${reply.slice(0, 200)}`);
+        }
+        const choice = data?.choices?.[0];
+        // some servers report a failed call with status 200; without this it would be graded as an empty answer
+        if (!choice) throw new ProviderError(`${id} sent no answer: ${data?.error?.message ?? reply.slice(0, 200)}`);
+        const toolCalls = (choice.message?.tool_calls ?? []).flatMap((call) => (call.function?.name ? [{ name: call.function.name, input: parseArguments(call.function.arguments) }] : []));
         return {
-          text: choice?.message?.content ?? "",
+          text: choice.message?.content ?? choice.message?.refusal ?? "",
           inputTokens: data.usage?.prompt_tokens,
           outputTokens: data.usage?.completion_tokens,
           ms: Math.round(performance.now() - start),
-          truncated: choice?.finish_reason === "length" || undefined,
+          refused: !!choice.message?.refusal || choice.finish_reason === "content_filter" || undefined,
+          truncated: choice.finish_reason === "length" || undefined,
           ...(toolCalls.length ? { toolCalls } : {}),
         };
       }

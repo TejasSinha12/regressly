@@ -188,6 +188,20 @@ describe("openai-compatible provider", () => {
     expect(calls).toBe(1);
   });
 
+  const answering = (body: string) => openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", (async () => new Response(body)) as unknown as typeof fetch);
+
+  it("flags OpenAI's refusals and filtered answers as refused, keeping what the model said", async () => {
+    const refusal = await answering('{"choices":[{"message":{"content":null,"refusal":"I can\'t help with that."},"finish_reason":"stop"}]}').complete(request);
+    expect(refusal).toMatchObject({ refused: true, text: "I can't help with that." });
+    expect((await answering('{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}').complete(request)).refused).toBe(true);
+    expect((await answering('{"choices":[{"message":{"content":"Hi","refusal":null},"finish_reason":"stop"}]}').complete(request)).refused).toBeUndefined();
+  });
+
+  it("reports a reply with no answer in it as a failed call, not as an empty answer", async () => {
+    await expect(answering('{"error":{"message":"upstream is down","code":502}}').complete(request)).rejects.toThrow(/openai:x sent no answer: upstream is down/);
+    await expect(answering("<html>Sign in</html>").complete(request)).rejects.toThrow(ProviderError);
+  });
+
   it("does not retry a bad key", async () => {
     const fake = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
     await expect(openaiCompatibleProvider("openai:x", "x", "https://api.example", "k", fake).complete(request)).rejects.toThrow(/rejected the API key/);
