@@ -86,6 +86,20 @@ cases:
     expect(polite.cost).toBeCloseTo(0.011);
   });
 
+  it("calls a cost unknown when only the answer's or only the judge's price is known, and counts a free echo answer as $0", async () => {
+    const priced = (answer: number | undefined, judge: number | undefined) => (spec: string): Provider => ({
+      id: spec,
+      async complete(request) {
+        const judging = request.system?.includes("PASS or FAIL");
+        return { text: judging ? "PASS" : request.prompt, ms: 1, cost: judging ? judge : answer };
+      },
+    });
+    const cost = async (model: string, answer?: number, judge?: number) => (await run([suite], { model, judgeModel: "x:judge", providerFor: priced(answer, judge) })).suites[0].cases[0].cost;
+    expect(await cost("openai:no-price", undefined, 0.001)).toBeUndefined();
+    expect(await cost("anthropic:a", 0.01, undefined)).toBeUndefined();
+    expect(await cost("echo", undefined, 0.001)).toBeCloseTo(0.001);
+  });
+
   it("keeps the same judge when --model changes, unless --judge-model says otherwise", async () => {
     const seen: { id: string; request: Request }[] = [];
     await run([suite], { providerFor: fakes(seen), model: "openai:other" });

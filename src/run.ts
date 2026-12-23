@@ -136,7 +136,7 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; cost?: number }> {
+async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; judged?: { cost?: number } }> {
   const name = describe(check);
   if (check.type === "max-ms") {
     if (answer.ms <= check.value) return { result: { check: name, pass: true } };
@@ -160,7 +160,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
   }
   try {
     const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history, answer.toolCalls), job.round, options);
-    return { result: judgeResult(name, reply), cost: reply.cost };
+    return { result: judgeResult(name, reply), judged: { cost: reply.cost } };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     return { result: { check: name, pass: false, reason: `the judge could not be called: ${error.message}` } };
@@ -186,8 +186,10 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     const answer = await complete(provider, request, job.round, options);
     const graded = await Promise.all(checks.map((check) => grade(check, request, answer, job, options)));
     const results = graded.map((g) => g.result);
-    // the judge's calls are part of what the case costs
-    const judgeCost = graded.reduce<number | undefined>((total, g) => (g.cost === undefined ? total : (total ?? 0) + g.cost), undefined);
+    // the judge's calls are part of what the case costs. If either price is unknown so is the total: half a cost
+    // would pass for the whole one
+    const judged = graded.flatMap((g) => (g.judged ? [g.judged.cost] : []));
+    const cost = judged.length ? sum([provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
     return {
@@ -199,7 +201,7 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
       ms: answer.ms,
       inputTokens: answer.inputTokens,
       outputTokens: answer.outputTokens,
-      cost: answer.cost === undefined && judgeCost === undefined ? undefined : (answer.cost ?? 0) + (judgeCost ?? 0),
+      cost,
       refused: answer.refused,
       truncated: answer.truncated,
       cached: answer.cached,
