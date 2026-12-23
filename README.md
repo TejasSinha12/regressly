@@ -528,7 +528,8 @@ The judge model reads the rule, the question and the answer, and replies PASS or
 sentence is the failure reason in the report. Each judge check is one more model call, so prefer exact checks where
 they work. The judge stays the same when you try another model with `--model`, so scores stay comparable.
 
-Other settings: `max-tokens` (default 16000), `effort` for Claude (`low` to `max`), and `temperature` for
+Other settings: `max-tokens` (default 16000), `effort` for Claude (`low` to `max`; left out for Haiku 4.5 and Sonnet 4.5,
+which don't have it), and `temperature` for
 OpenAI-compatible models (default 0; OpenAI's reasoning models only take their own temperature, so it is left out for
 them). A refused or cut-off answer fails its case with that reason.
 

@@ -47,6 +47,16 @@ describe("anthropic provider", () => {
     expect(lastBody).not.toHaveProperty("temperature");
   });
 
+  it("leaves effort out for the models that refuse it, so they can be judges", async () => {
+    reply = { status: 200, body: message("PASS") };
+    for (const model of ["claude-haiku-4-5", "claude-haiku-4-5-20251001"]) {
+      await anthropicProvider(model, client).complete({ ...request, effort: "low" });
+      expect(lastBody).not.toHaveProperty("output_config");
+    }
+    await anthropicProvider("claude-haiku-5-5", client).complete({ ...request, effort: "low" });
+    expect(lastBody.output_config).toEqual({ effort: "low" });
+  });
+
   it("sends earlier chat turns before the prompt", async () => {
     reply = { status: 200, body: message("Order 123 ships today.") };
     const history = [

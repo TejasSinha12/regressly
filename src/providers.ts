@@ -98,6 +98,9 @@ export function echoProvider(): Provider {
   };
 }
 
+/** Claude models that refuse the effort setting. Judge calls always ask for low effort, so it is left out for them. */
+const NO_EFFORT = /^claude-(haiku|sonnet)-4-5(-20\d{6})?$/;
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
 export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
@@ -112,7 +115,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           model,
           max_tokens: request.maxTokens,
           ...(request.system ? { system: request.system } : {}),
-          ...(request.effort ? { output_config: { effort: request.effort } } : {}),
+          ...(request.effort && !NO_EFFORT.test(model) ? { output_config: { effort: request.effort } } : {}),
           ...(request.tools?.length
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
