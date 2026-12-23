@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
-import { parseCheck, type Check } from "./checks.js";
+import { isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData } from "./literal.js";
@@ -118,6 +118,60 @@ function fillCheck(value: unknown, vars: Record<string, string>, names: Set<stri
   if (Array.isArray(value)) return value.map((v) => fillCheck(v, vars, names, where, inRegex));
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillCheck(v, vars, names, where, inRegex || k === "regex" || k === "not-regex")]));
+}
+
+/**
+ * A check with a case's vars put in. Vars are text (a CSV has nothing else), but a JSON answer or a tool's arguments
+ * hold numbers, true/false and lists too. So where such a value is compared, a "{{var}}" on its own that reads as
+ * JSON, like 2 or true, matches both the text and the value, and min and max get a number.
+ */
+function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<string>, where: string): unknown {
+  const filled = fillCheck(entry, vars, names, where);
+  if (!isMap(entry) || !isMap(filled)) return filled;
+  const forms = (raw: unknown, text: unknown): unknown[] => {
+    const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
+    if (key === undefined || !names.has(key)) return [text];
+    try {
+      const value: unknown = JSON.parse(vars[key]);
+      return typeof value === "string" ? [vars[key]] : [vars[key], value];
+    } catch {
+      return [vars[key]];
+    }
+  };
+  // the settings of one comparison: { equals, one-of, min, max, ... }
+  const compared = (raw: Record<string, unknown>, text: Record<string, unknown>): Record<string, unknown> => {
+    const out = { ...text };
+    for (const k of ["min", "max"]) {
+      const number = forms(raw[k], text[k]).find((v) => typeof v === "number");
+      if (number !== undefined) out[k] = number;
+    }
+    if (Array.isArray(raw["one-of"])) out["one-of"] = raw["one-of"].flatMap((v, i) => forms(v, (text["one-of"] as unknown[])[i]));
+    const equals = forms(raw.equals, text.equals);
+    if (equals.length > 1) {
+      delete out.equals;
+      out["one-of"] = equals;
+    }
+    return out;
+  };
+  if (isMap(entry["json-field"])) return { ...filled, "json-field": compared(entry["json-field"], filled["json-field"] as Record<string, unknown>) };
+  const call = entry["tool-call"];
+  if (!isMap(call) || !isMap(call.args)) return filled;
+  const filledCall = filled["tool-call"] as Record<string, unknown>;
+  const filledArgs = filledCall.args as Record<string, unknown>;
+  const args = Object.entries(call.args).map(([k, raw]) => {
+    if (isMap(raw)) return [k, isMatcher(raw) ? compared(raw, filledArgs[k] as Record<string, unknown>) : filledArgs[k]];
+    const either = forms(raw, filledArgs[k]);
+    return [k, either.length > 1 ? { "one-of": either } : either[0]];
+  });
+  return { ...filled, "tool-call": { ...filledCall, args: Object.fromEntries(args) } };
+}
+
+function fillAll(checks: unknown, vars: Record<string, string>, names: Set<string>, where: string): unknown {
+  return Array.isArray(checks) ? checks.map((entry) => fillEntry(entry, vars, names, where)) : checks;
+}
+
+function isMap(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
@@ -464,7 +518,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const lines = missing.map((key) => `  ${key}${filled[key] ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
       throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
-    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(fillCheck(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
+    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(fillAll(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
@@ -475,7 +529,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const perCase = all.filter(usesVars);
   for (const c of cases) {
     const where = `${file}, case "${c.name}"`;
-    if (perCase.length) c.expect.unshift(...checksOf(fillCheck(perCase, c.vars, known, where), where));
+    if (perCase.length) c.expect.unshift(...checksOf(fillAll(perCase, c.vars, known, where), where));
   }
   for (const c of cases) {
     if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);

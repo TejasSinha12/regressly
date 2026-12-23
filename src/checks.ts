@@ -316,7 +316,7 @@ export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-too
  */
 const MATCHERS = ["regex", "contains", "icontains", "one-of", "min", "max", "exists", "equals"];
 
-function isMatcher(want: unknown): want is Record<string, unknown> {
+export function isMatcher(want: unknown): want is Record<string, unknown> {
   if (!want || typeof want !== "object" || Array.isArray(want)) return false;
   const keys = Object.keys(want);
   return keys.length > 0 && keys.every((k) => MATCHERS.includes(k));

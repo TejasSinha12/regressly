@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runCheck } from "../src/checks.js";
 import { filterSuites, loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
 
 const good = `
@@ -75,6 +76,37 @@ cases:
     expect(() => parseSuite('prompt: hi\nexpect: [{ contains: "{{x}}" }]\ncases:\n  - { name: a, vars: { x: 1 } }\n  - { name: b }', "a.yaml")).toThrow(
       'a.yaml, case "b": a check uses {{x}} but the case has no var called "x"',
     );
+  });
+
+  it("matches a filled-in value that reads as JSON as a value too, in json-field and tool-call", () => {
+    const suite = parseSuite(
+      `prompt: "{{q}}"
+tools: [{ name: get_order }]
+expect:
+  - json-field: { path: n, equals: "{{n}}" }
+  - json-field: { path: n, one-of: ["{{n}}", none] }
+  - tool-call: { name: get_order, args: { id: "{{n}}", note: "no. {{n}}", limit: { max: 5 }, who: { equals: "{{who}}" } } }
+cases:
+  - name: number
+    vars: { q: hi, n: 2, who: "007" }
+  - name: list
+    vars: { q: hi, n: [a, b], who: Ann }
+    expect: [{ equals: "{{who}}" }]`,
+      "a.yaml",
+    );
+    const [number, list] = suite.cases.map((c) => c.expect);
+    expect(number[0]).toMatchObject({ oneOf: ["2", 2] });
+    expect(number[1]).toMatchObject({ oneOf: ["2", 2, "none"] });
+    // 007 is not a JSON number: an id like that stays text
+    expect(number[2]).toMatchObject({ args: { id: { "one-of": ["2", 2] }, note: "no. 2", limit: { max: 5 }, who: { equals: "007" } } });
+    expect(runCheck(number[0], '{"n": 2}').pass).toBe(true);
+    expect(runCheck(number[0], '{"n": "2"}').pass).toBe(true);
+    expect(runCheck(number[0], '{"n": 3}').reason).toBe('$.n is 3, not one of "2", 2');
+    expect(runCheck(list[0], '{"n": ["a", "b"]}').pass).toBe(true);
+    expect(list[3]).toEqual({ type: "equals", value: "Ann" });
+    const range = parseSuite('prompt: hi\ncases:\n  - vars: { low: 0.5 }\n    expect: [{ json-field: { path: n, min: "{{low}}" } }]', "a.yaml").cases[0].expect[0];
+    expect(range).toMatchObject({ match: { min: 0.5 } });
+    expect(() => parseSuite('prompt: hi\ncases:\n  - vars: { low: few }\n    expect: [{ json-field: { path: n, min: "{{low}}" } }]', "a.yaml")).toThrow(/min needs a number/);
   });
 
   it("reads chat history for the file and per case, with placeholders", () => {

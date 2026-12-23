@@ -127,6 +127,10 @@ cases:
   - { name: shipping, vars: { question: Do you ship abroad?, expected: Canada } }
 ```
 
+Vars are text, but the fields of a JSON answer and the arguments of a tool call can be numbers, true/false or lists.
+Where `json-field` or `tool-call` compares a value, a var that reads as one of those matches either way, so
+`json-field: { path: priority, equals: "{{priority}}" }` with `2` in a CSV column accepts both `2` and `"2"`.
+
 A misspelled setting or check (`expects:`, `max_tokens:`) is an error that names the right one, so a check never goes
 missing without a word. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
 
