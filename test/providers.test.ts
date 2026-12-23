@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { anthropicProvider, echoProvider, openaiCompatibleProvider, priceOf, providerFor, ProviderError } from "../src/providers.js";
+import { anthropicProvider, echoProvider, openaiCompatibleProvider, priceOf, providerFor, ProviderError, retryAfter } from "../src/providers.js";
 
 const request = { system: "Be brief.", prompt: "Hi", temperature: 0, maxTokens: 100 };
 
@@ -200,6 +200,33 @@ describe("openai-compatible provider", () => {
   it("reports a reply with no answer in it as a failed call, not as an empty answer", async () => {
     await expect(answering('{"error":{"message":"upstream is down","code":502}}').complete(request)).rejects.toThrow(/openai:x sent no answer: upstream is down/);
     await expect(answering("<html>Sign in</html>").complete(request)).rejects.toThrow(ProviderError);
+  });
+
+  it("waits as long as a rate-limited server asks, and doesn't count the wait as answer time", async () => {
+    let n = 0;
+    const limited = (times: number, wait: string) =>
+      (async () => (n++ < times ? new Response("slow down", { status: 429, headers: { "retry-after": wait } }) : Response.json({ choices: [{ message: { content: "Hey" } }] }))) as unknown as typeof fetch;
+    const call = (fake: typeof fetch) => openaiCompatibleProvider("groq:x", "x", "https://api.example", "k", fake).complete(request);
+    const out = await call(limited(1, "0.3"));
+    expect(out.text).toBe("Hey");
+    expect(out.ms).toBeLessThan(200);
+    n = 0;
+    expect((await call(limited(4, "0"))).text).toBe("Hey");
+    n = 0;
+    await expect(call(limited(99, "0"))).rejects.toThrow(/rate limit hit, even after retries. Run with a lower --concurrency/);
+    expect(n).toBe(5);
+    n = 0;
+    await expect(call(limited(99, "3600"))).rejects.toThrow(/asks to wait 3600 seconds/);
+    expect(n).toBe(1);
+  });
+
+  it("reads Retry-After as seconds or as a date", () => {
+    const now = Date.parse("2026-12-23T10:00:00Z");
+    expect(retryAfter("2.5", now)).toBe(2500);
+    expect(retryAfter("Wed, 23 Dec 2026 10:00:07 GMT", now)).toBe(7000);
+    expect(retryAfter("Wed, 23 Dec 2026 09:00:00 GMT", now)).toBe(0);
+    expect(retryAfter("soon", now)).toBeUndefined();
+    expect(retryAfter(null, now)).toBeUndefined();
   });
 
   it("does not retry a bad key", async () => {

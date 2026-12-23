@@ -612,7 +612,8 @@ passes, and the next one is compared with it.
 
 **When the model can't be reached.** A case whose model call failed (a rate limit, an outage) says nothing about your
 prompt, so it is listed as "not compared" instead of "broke". The run still fails, because that case wasn't checked;
-run it again, and the answers that did arrive come from the cache.
+run it again, and the answers that did arrive come from the cache. Before giving up, regressly retries, and waits as
+long as a rate-limited server asks (up to 90 seconds a time). On a free tier, `--concurrency 1` helps too.
 
 **Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings. A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first

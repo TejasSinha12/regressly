@@ -131,7 +131,8 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
 
 /**
  * Any OpenAI-compatible chat API: OpenAI itself, Ollama, LM Studio, vLLM, OpenRouter and others.
- * Retries rate limits and server errors twice, with a growing pause.
+ * Retries network and server errors twice, with a growing pause. A rate limit is retried up to four times, after the
+ * pause the server asks for: free tiers often allow only a few calls a minute.
  */
 export function openaiCompatibleProvider(id: string, model: string, baseUrl: string, apiKey?: string, fetchImpl: typeof fetch = fetch): Provider {
   const url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
@@ -142,7 +143,6 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
   return {
     id,
     async complete(request) {
-      const start = performance.now();
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
         ...(request.history ?? []),
@@ -152,6 +152,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
         : {};
       for (let attempt = 0; ; attempt++) {
+        // timed per attempt: waiting out a rate limit says nothing about how fast the model answers
+        const start = performance.now();
         const sent = { limitField, sendTemperature };
         const body = JSON.stringify({ model, messages, ...(sendTemperature ? { temperature: request.temperature } : {}), [limitField]: request.maxTokens, ...tools });
         let response: Response;
@@ -169,9 +171,15 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           }
           throw new ProviderError(`Could not reach ${url}: ${(error as Error).message}`);
         }
-        if ((response.status === 429 || response.status >= 500) && attempt < 2) {
-          await sleep(1000 * 2 ** attempt);
-          continue;
+        if (response.status === 429 || response.status >= 500) {
+          const asked = retryAfter(response.headers.get("retry-after"));
+          // a longer wait is a used-up daily quota, not a busy minute: say so now instead of hanging
+          if (asked !== undefined && asked > MAX_WAIT) throw new ProviderError(`${id} returned ${response.status} and asks to wait ${Math.ceil(asked / 1000)} seconds before the next call.`);
+          if (attempt < (response.status === 429 ? 4 : 2)) {
+            await sleep(asked ?? 1000 * 2 ** attempt);
+            continue;
+          }
+          if (response.status === 429) throw new ProviderError(`${id} rate limit hit, even after retries. Run with a lower --concurrency. ${(await response.text()).slice(0, 200)}`.trim());
         }
         if (!response.ok) {
           const full = await response.text();
@@ -218,6 +226,17 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       }
     },
   };
+}
+
+/** The longest pause a server may ask for before the call is given up, in ms. */
+const MAX_WAIT = 90_000;
+
+/** A Retry-After header in ms: it holds seconds or a date. undefined when there is none, or it can't be read. */
+export function retryAfter(header: string | null, now = Date.now()): number | undefined {
+  if (!header?.trim()) return undefined;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isNaN(ms) ? undefined : Math.max(0, ms);
 }
 
 /** The setting a 400 answer says this model doesn't take, from OpenAI's { error: { param, code } } body. */
