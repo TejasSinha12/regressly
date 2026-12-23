@@ -2,7 +2,7 @@ import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { judgeRequest, judgeResult } from "./judge.js";
-import { providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
+import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
 import { render, type Suite } from "./suite.js";
 
 export interface CaseResult {
@@ -112,6 +112,8 @@ export function withPrice<T extends Completion>(id: string, answer: T, prices?: 
   if (price && answer.inputTokens !== undefined && answer.outputTokens !== undefined) {
     return { ...answer, cost: (answer.inputTokens * price.input + answer.outputTokens * price.output) / 1_000_000 };
   }
+  // worked out again for a saved answer, which may be older than the model's price in regressly
+  if (id.startsWith("anthropic:")) return { ...answer, cost: priceOf(id.slice("anthropic:".length), answer.inputTokens, answer.outputTokens) ?? answer.cost };
   if (answer.cost === undefined && id.startsWith("ollama:")) return { ...answer, cost: 0 };
   return answer;
 }

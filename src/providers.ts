@@ -54,16 +54,32 @@ export class ProviderError extends Error {}
 /** Claude prices in US dollars per million tokens (input, output), from Anthropic's pricing page. */
 export const CLAUDE_PRICES: Record<string, [number, number]> = {
   "claude-fable-5-2": [8, 40],
+  "claude-fable-5-1": [10, 50],
+  "claude-fable-5": [10, 50],
+  "claude-opus-5-6": [4, 20],
   "claude-opus-5-5": [4, 20],
   "claude-opus-5": [5, 25],
+  "claude-opus-4-8": [5, 25],
+  "claude-opus-4-7": [5, 25],
+  "claude-opus-4-6": [5, 25],
+  "claude-sonnet-5-6": [2, 10],
   "claude-sonnet-5-5": [2, 10],
   "claude-sonnet-5": [2, 10],
+  "claude-sonnet-4-6": [3, 15],
   "claude-haiku-5-5": [0.1, 0.5],
   "claude-haiku-4-5": [1, 5],
 };
 
+/** Models that charge more for the whole call when the prompt is longer than `above` tokens. */
+const LONG_PROMPT_PRICES: Record<string, { above: number; price: [number, number] }> = {
+  "claude-haiku-5-5": { above: 100_000, price: [0.5, 2.5] },
+};
+
 export function priceOf(model: string, inputTokens?: number, outputTokens?: number): number | undefined {
-  const price = CLAUDE_PRICES[model];
+  // a dated name (claude-haiku-4-5-20251001) is the same model at the same price
+  const name = model.replace(/-20\d{6}$/, "");
+  const long = LONG_PROMPT_PRICES[name];
+  const price = long && inputTokens !== undefined && inputTokens > long.above ? long.price : CLAUDE_PRICES[name];
   if (!price || inputTokens === undefined || outputTokens === undefined) return undefined;
   return (inputTokens * price[0] + outputTokens * price[1]) / 1_000_000;
 }

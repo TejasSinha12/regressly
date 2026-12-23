@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Provider } from "../src/providers.js";
 import { ProviderError } from "../src/providers.js";
-import { median, mergeRuns, run } from "../src/run.js";
+import { median, mergeRuns, run, withPrice } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
 const suite = parseSuite(
@@ -141,6 +141,13 @@ cases:
     const mixed = mergeRuns([ok, down, wrong]);
     expect(mixed).toMatchObject({ pass: false, output: "bad", flaky: true });
     expect(mixed.error).toBeUndefined();
+  });
+
+  it("prices a saved Claude answer that was saved without a price", () => {
+    const saved = { text: "hi", ms: 1, inputTokens: 1_000_000, outputTokens: 0 };
+    expect(withPrice("anthropic:claude-opus-5-6", saved).cost).toBeCloseTo(4);
+    expect(withPrice("anthropic:claude-opus-5-6", saved, { "anthropic:claude-opus-5-6": { input: 1, output: 1 } }).cost).toBeCloseTo(1);
+    expect(withPrice("anthropic:claude-next", { ...saved, cost: 0.5 }).cost).toBe(0.5);
   });
 
   it("median", () => {

@@ -272,7 +272,12 @@ describe("choosing a provider", () => {
   });
 
   it("prices only models it knows", () => {
-    expect(priceOf("claude-haiku-5-5", 1_000_000, 0)).toBeCloseTo(0.1);
+    expect(priceOf("claude-haiku-5-5", 50_000, 0)).toBeCloseTo(0.005);
+    expect(priceOf("claude-opus-5-6", 1_000_000, 1_000_000)).toBeCloseTo(24);
+    expect(priceOf("claude-haiku-4-5-20251001", 1_000_000, 0)).toBeCloseTo(1);
+    // Haiku 5.5 has a second price for prompts over 100K tokens
+    expect(priceOf("claude-haiku-5-5", 100_000, 1000)).toBeCloseTo(0.0105);
+    expect(priceOf("claude-haiku-5-5", 100_001, 1000)).toBeCloseTo(0.0525);
     expect(priceOf("someone-elses-model", 10, 10)).toBeUndefined();
   });
 });
