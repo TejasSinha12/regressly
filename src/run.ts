@@ -226,7 +226,8 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
 export function mergeRuns(runs: CaseResult[]): CaseResult {
   if (runs.length === 1) return runs[0];
   const passes = runs.filter((r) => r.pass).length;
-  const shown = runs.find((r) => !r.pass) ?? runs[0];
+  // a real failing answer tells more than a failed call
+  const shown = runs.find((r) => !r.pass && !r.error) ?? runs.find((r) => !r.pass) ?? runs[0];
   const total = (key: "inputTokens" | "outputTokens" | "cost") => sum(runs.map((r) => r[key]));
   return {
     ...shown,
@@ -238,7 +239,8 @@ export function mergeRuns(runs: CaseResult[]): CaseResult {
     cached: runs.every((r) => r.cached) || undefined,
     runs: runs.length,
     passes,
-    flaky: (passes > 0 && passes < runs.length) || undefined,
+    // a call that never reached the model says nothing about how steady the answers are
+    flaky: (passes > 0 && runs.some((r) => !r.pass && !r.error)) || undefined,
   };
 }
 

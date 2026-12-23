@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Provider } from "../src/providers.js";
 import { ProviderError } from "../src/providers.js";
-import { median, run } from "../src/run.js";
+import { median, mergeRuns, run } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
 const suite = parseSuite(
@@ -131,6 +131,16 @@ cases:
     expect(result.cost).toBeCloseTo(0.09);
     // short: 5 of 6 checks over its runs, long 0 of 3, missing 3 of 6 -> 8 of 15
     expect(result.quality).toBe(53);
+  });
+
+  it("--repeat doesn't call a case flaky because one call failed, and shows a real failing answer before a failed call", () => {
+    const ok = { name: "a", pass: true, checks: [], output: "good", ms: 10 };
+    const down = { name: "a", pass: false, checks: [], output: "", ms: 0, error: "rate limit" };
+    const wrong = { name: "a", pass: false, checks: [], output: "bad", ms: 10 };
+    expect(mergeRuns([ok, down, ok])).toMatchObject({ pass: false, passes: 2, error: "rate limit", flaky: undefined });
+    const mixed = mergeRuns([ok, down, wrong]);
+    expect(mixed).toMatchObject({ pass: false, output: "bad", flaky: true });
+    expect(mixed.error).toBeUndefined();
   });
 
   it("median", () => {
