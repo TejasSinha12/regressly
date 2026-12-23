@@ -119,6 +119,25 @@ group("checks", () => {
     expect(() => parseCheck({ "json-field": { path: "" } }, "t")).toThrow(/needs a path to a field/);
   });
 
+  it("json-field matches a number range, a pattern, text in any case, and an item of a list", () => {
+    const field = (path: string, spec: Record<string, unknown>) => run({ "json-field": { path, ...spec } }, '{"score": 0.82, "asText": "0.82", "date": "2026-12-23", "city": "PARIS, France", "tags": ["billing", 7]}');
+    expect(field("score", { min: 0, max: 1 }).pass).toBe(true);
+    expect(field("score", { min: 0, max: 1 }).check).toBe("json-field score between 0 and 1");
+    expect(field("score", { min: 0.9 }).reason).toBe("$.score is 0.82, not at least 0.9");
+    expect(field("asText", { max: 1 }).reason).toBe('$.asText is "0.82", not a number');
+    expect(field("date", { regex: "/^\\d{4}-\\d{2}-\\d{2}$/" }).pass).toBe(true);
+    expect(field("city", { regex: "^\\d+$" }).reason).toBe('$.city is "PARIS, France", not matching /^\\d+$/');
+    expect(field("score", { regex: "0" }).reason).toBe("$.score is 0.82, not text");
+    expect(field("city", { icontains: "paris" }).pass).toBe(true);
+    expect(field("tags", { contains: "billing" }).pass).toBe(true);
+    expect(field("tags", { contains: 7 }).pass).toBe(true);
+    expect(field("tags", { contains: "bill" }).reason).toBe('$.tags is ["billing",7], with no item "bill"');
+    expect(() => parseCheck({ "json-field": { path: "a", min: 1, equals: 2 } }, "t")).toThrow(/only min and max go together/);
+    expect(() => parseCheck({ "json-field": { path: "a", min: "low" } }, "t")).toThrow(/min needs a number/);
+    expect(() => parseCheck({ "json-field": { path: "a", regex: "(" } }, "t")).toThrow(/not valid/);
+    expect(() => parseCheck({ "json-field": { path: "a", max: null } }, "t")).toThrow(/max needs a value/);
+  });
+
   it("max-ms needs a time above 0", () => {
     expect(parseCheck({ "max-ms": 3000 }, "t")).toEqual({ type: "max-ms", value: 3000 });
     expect(() => parseCheck({ "max-ms": 0 }, "t")).toThrow(/above 0/);

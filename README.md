@@ -108,7 +108,7 @@ cases:
 | `max-chars: n` / `min-chars: n` | has at most / at least n characters (an emoji counts as one) |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
-| `json-field: { path, equals \| one-of \| contains }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value, or just exists |
+| `json-field: { path, equals: value }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value; also `one-of`, `contains`, `icontains`, `regex`, `min` / `max`, or only a `path` to check it exists |
 | `language: es` / `language: [hi, en]` | is written in that language (16 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |
@@ -501,7 +501,9 @@ cases:
 ```
 
 `json-field` is the short way to check what one input should produce (this ticket is `billing`); `json-schema` checks
-the shape every answer must have. `equals` compares JSON values, so `2` and `"2"` differ, as they would in code. Put
+the shape every answer must have. For values that vary, `{ path: confidence, min: 0, max: 1 }` checks a number range,
+`{ path: due, regex: "/^\\d{4}-/" }` a pattern, and `{ path: ticket.tags, contains: refund }` that a list has an
+item. `equals` compares JSON values, so `2` and `"2"` differ, as they would in code. Put
 quotes around a path with `[0]` inside `{ ... }`, or YAML reads the bracket as a list. `max-ms` uses the time of the
 model call; a cached answer keeps the time of the call that made it, so add `--no-cache` to time it again. `max-cost`
 counts the answer, not the judge's calls, and fails when the model has no known price (add one under `prices:`).

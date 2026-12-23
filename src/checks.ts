@@ -31,10 +31,10 @@ export type Check =
   /** The answer is JSON that fits a JSON Schema; see schema.ts. */
   | { type: "json-schema"; schema: Schema }
   /**
-   * One field of a JSON answer, e.g. `{ path: ticket.priority, equals: high }`. With no `equals`, `one-of` or
-   * `contains`, the field only has to be there.
+   * One field of a JSON answer, e.g. `{ path: ticket.priority, equals: high }` or `{ path: score, min: 0, max: 1 }`.
+   * With only a path, the field just has to be there. `match` holds icontains, regex, min and max.
    */
-  | { type: "json-field"; path: string; segments: (string | number)[]; equals?: unknown; oneOf?: unknown[]; contains?: string }
+  | { type: "json-field"; path: string; segments: (string | number)[]; equals?: unknown; oneOf?: unknown[]; contains?: string; match?: Record<string, unknown> }
   /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
   | { type: "similar-to"; value: string; threshold: number }
   /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
@@ -158,10 +158,14 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (!spec || typeof spec !== "object" || Array.isArray(spec) || typeof spec.path !== "string") {
         throw new CheckError(`${where}: "json-field" needs a path, ${example}`);
       }
-      const extra = Object.keys(spec).filter((k) => !["path", "equals", "one-of", "contains"].includes(k));
-      if (extra.length) throw new CheckError(`${where}: "json-field" takes path with equals, one-of or contains, not ${extra.join(", ")}`);
-      const tests = ["equals", "one-of", "contains"].filter((k) => k in spec);
-      if (tests.length > 1) throw new CheckError(`${where}: "json-field" takes one of equals, one-of or contains (found ${tests.join(", ")})`);
+      const kinds = ["equals", "one-of", "contains", "icontains", "regex", "min", "max"];
+      const extra = Object.keys(spec).filter((k) => k !== "path" && !kinds.includes(k));
+      if (extra.length) throw new CheckError(`${where}: "json-field" takes path with ${kinds.join(", ")}, not ${extra.join(", ")}`);
+      const tests = kinds.filter((k) => k in spec);
+      if (tests.length > 1 && !tests.every((k) => k === "min" || k === "max")) throw new CheckError(`${where}: "json-field" takes one of ${kinds.join(", ")} (only min and max go together; found ${tests.join(", ")})`);
+      const match = Object.fromEntries(tests.filter((k) => ["icontains", "regex", "min", "max"].includes(k)).map((k) => [k, spec[k]]));
+      for (const [k, v] of Object.entries(match)) if (v === undefined || v === null) throw new CheckError(`${where}: "json-field" ${k} needs a value`);
+      if (Object.keys(match).length) checkMatcher(match, `${where}: "json-field"`);
       if ("one-of" in spec && (!Array.isArray(spec["one-of"]) || !spec["one-of"].length)) throw new CheckError(`${where}: "json-field" one-of needs a list of values`);
       if ("contains" in spec && typeof spec.contains !== "string" && typeof spec.contains !== "number") throw new CheckError(`${where}: "json-field" contains needs text`);
       return {
@@ -171,6 +175,7 @@ export function parseCheck(entry: unknown, where: string): Check {
         ...("equals" in spec ? { equals: spec.equals } : {}),
         ...("one-of" in spec ? { oneOf: spec["one-of"] as unknown[] } : {}),
         ...("contains" in spec ? { contains: String(spec.contains) } : {}),
+        ...(Object.keys(match).length ? { match } : {}),
       };
     }
     case "similar-to": {
@@ -253,6 +258,7 @@ export function describe(check: Check): string {
       if ("equals" in check) return `${at} = ${shorten(JSON.stringify(check.equals), 30)}`;
       if (check.oneOf) return `${at} one-of ${check.oneOf.map((v) => shorten(JSON.stringify(v), 20)).join(", ")}`;
       if (check.contains !== undefined) return `${at} contains "${shorten(check.contains, 30)}"`;
+      if (check.match) return `${at} ${describeWant(check.match, 30)}`;
       return `${at} exists`;
     }
     case "language":
@@ -566,8 +572,17 @@ export function runCheck(check: Check, output: string): CheckResult {
       if ("equals" in check && !sameJson(node, check.equals)) return fail(`${at} is ${shown}, not ${JSON.stringify(check.equals)}`);
       if (check.oneOf && !check.oneOf.some((v) => sameJson(node, v))) return fail(`${at} is ${shown}, not one of ${check.oneOf.map((v) => JSON.stringify(v)).join(", ")}`);
       if (check.contains !== undefined) {
-        if (typeof node !== "string") return fail(`${at} is ${shown}, not text`);
-        if (!node.includes(check.contains)) return fail(`${at} does not contain "${check.contains}"`);
+        // a list contains an item, a text contains a part
+        if (Array.isArray(node)) {
+          if (!node.some((item) => item === check.contains || (typeof item === "number" && String(item) === check.contains))) return fail(`${at} is ${shown}, with no item "${check.contains}"`);
+        } else if (typeof node !== "string") return fail(`${at} is ${shown}, not text`);
+        else if (!node.includes(check.contains)) return fail(`${at} does not contain "${check.contains}"`);
+      }
+      if (check.match) {
+        // strict about types, like equals: code that compares or adds the value would trip over "0.9"
+        const type = "min" in check.match || "max" in check.match ? "number" : "string";
+        if (typeof node !== type) return fail(`${at} is ${shown}, not ${type === "number" ? "a number" : "text"}`);
+        if (!matches(node, check.match)) return fail(`${at} is ${shown}, not ${describeWant(check.match, 30)}`);
       }
       return { check: name, pass: true };
     }
