@@ -599,6 +599,7 @@ regressly test [files or folders]   run tests (default ./regressly)
 regressly compare <before.json> <after.json>   the same limits and report files as test
 regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
+    --agent <name>            also install the instructions for claude, codex or cursor
 ```
 
 **Comparing with a branch.** `--compare main` reads your test files, and the prompt and input files they point to,
@@ -692,11 +693,17 @@ Exit codes: `0` all good, `1` a case failed (or, with `--compare`, something got
 
 ## Let your agent write the tests
 
-| Agent | Install |
+```bash
+npx github:TejasSinha12/regressly init --agent claude      # or codex, cursor; several with commas
+```
+
+| Agent | What it writes |
 |---|---|
-| Claude Code | copy `skills/regressly` into `.claude/skills/` (project) or `~/.claude/skills/` |
-| Codex and other AGENTS.md agents | add `agents/AGENTS.md` to your project's `AGENTS.md` |
-| Cursor | copy `agents/cursor/regressly.mdc` into `.cursor/rules/` |
+| `claude` (Claude Code) | the skill, in `.claude/skills/regressly/` |
+| `codex` (and other agents that read AGENTS.md) | a marked section in your project's `AGENTS.md`; the rest of the file is untouched |
+| `cursor` | a rule, in `.cursor/rules/regressly.mdc` |
+
+Run it again after updating regressly to update the instructions.
 
 Then ask: *"Add regression tests for the prompts in this app."* The agent starts from `regressly scan`, writes a test file
 with real inputs from your repo, runs it, and saves a baseline. Later, *"Shorten the system prompt"* comes with a

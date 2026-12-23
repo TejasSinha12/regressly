@@ -56,6 +56,17 @@ describe("cli (built)", () => {
     expect(JSON.parse(json.stdout).suites[0].broke).toEqual(["refund policy"]);
   });
 
+  it("init --agent adds the agent's instructions, also in a project that has its test files already", async () => {
+    const both = await cli("init", "--agent", "claude,codex");
+    expect(both.code).toBe(0);
+    expect(both.stdout).toContain("Created .claude/skills/regressly/SKILL.md\nCreated AGENTS.md\n");
+    expect(both.stdout).not.toContain("example.yaml");
+    const wrong = await cli("init", "--agent", "copilot");
+    expect(wrong.code).toBe(2);
+    expect(wrong.stderr).toContain('--agent takes claude, cursor, codex, not "copilot"');
+    expect((await cli("init")).code).toBe(2);
+  });
+
   it("--list shows the cases without calling a model, and still catches a broken file", async () => {
     const list = await cli("test", "--list");
     expect(list.code).toBe(0);

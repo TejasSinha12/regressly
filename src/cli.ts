@@ -3,6 +3,7 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { AGENT_NAMES, installAgent } from "./agents.js";
 import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
 import { ConfigError, loadConfig, percentOf } from "./config.js";
@@ -51,6 +52,8 @@ Usage
       --json                     print JSON, for scripts and agents
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)
+      --agent <name>             also teach your coding agent to write the tests: claude, codex or cursor
+                                 (several with commas). Run it again to update its instructions
 
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
@@ -366,7 +369,11 @@ async function scanCommand(args: string[]) {
   else console.log(formatScan(found, config.tests?.[0] ?? DEFAULT_DIR));
 }
 
-async function init() {
+async function init(args: string[]) {
+  const { values } = parseArgs({ args, options: { agent: { type: "string", multiple: true } } });
+  const agents = [...new Set((values.agent ?? []).flatMap((a) => a.split(",")).map((a) => a.trim().toLowerCase()))];
+  const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
+  if (unknown !== undefined) throw new UsageError(`--agent takes ${AGENT_NAMES.join(", ")}, not "${unknown}". For another agent that reads AGENTS.md, use codex.`);
   const files: [string, string][] = [
     [join(DEFAULT_DIR, "example.yaml"), EXAMPLE],
     [".regressly.yaml", CONFIG],
@@ -379,8 +386,10 @@ async function init() {
     await writeFile(file, text);
     created.push(file);
   }
-  if (!created.length) throw new UsageError(`${files.map(([f]) => f).join(" and ")} already exist.`);
-  console.log(`Created ${created.join(" and ")}. Run the tests with: regressly test`);
+  if (!created.length && !agents.length) throw new UsageError(`${files.map(([f]) => f).join(" and ")} already exist.`);
+  if (created.length) console.log(`Created ${created.join(" and ")}. Run the tests with: regressly test`);
+  for (const agent of agents) console.log(await installAgent(agent, ROOT));
+  if (agents.length) console.log('Now ask your agent: "Add regression tests for the prompts in this app."');
 }
 
 async function main() {
@@ -392,7 +401,7 @@ async function main() {
   }
   if (command === "test") return test(rest);
   if (command === "compare") return compareCommand(rest);
-  if (command === "init") return init();
+  if (command === "init") return init(rest);
   if (command === "scan") return scanCommand(rest);
   throw new UsageError(`Unknown command "${command}". Run regressly help to see the commands.`);
 }
