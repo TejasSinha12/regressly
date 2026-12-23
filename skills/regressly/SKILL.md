@@ -128,7 +128,8 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`. A keyword regressly doesn't support is an error, not
   skipped, so simplify `oneOf`/`$ref` into what the code checks.
 - `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
-  (also `one-of: [...]`, `contains: text`, or no test to just require the field). Quote paths with brackets inside
+  (also `one-of: [...]`, `contains: text` (or an item of a list), `icontains: text`, `regex: "/^\\d{4}-/"`, `min` and
+  `max` for a number like a confidence score, or no test to just require the field). Quote paths with brackets inside
   `{ }`: `path: "items[0].sku"`. Use `json-schema` in the file-level `expect` for the shape, `json-field` per case.
 - `language: es` (or a list, `[hi, en]`) when the app must answer in the user's language. Codes: en es fr de pt it
   nl hi ru ar he el th zh ja ko. Very short answers pass if at least the script is right.
@@ -160,7 +161,8 @@ the rule as one clear yes/no question about the answer ("does not promise a refu
 same when `--model` changes, so scores stay comparable.
 
 A check can use the case's vars: a file-level `- icontains: "{{expected}}"` checks each case against its own
-`expected` var. Settings and checks are spelled with dashes (`max-tokens`, `judge-model`); a name regressly doesn't
+`expected` var. In `json-field` and `tool-call` args, a var that reads as a number, true/false or a list matches the
+answer as that value or as text, so a CSV column works for `equals: "{{priority}}"`. Settings and checks are spelled with dashes (`max-tokens`, `judge-model`); a name regressly doesn't
 know is an error that suggests the right one.
 
 **If the repo already has a list of example inputs** (a CSV, JSONL or JSON file of questions, tickets, labelled
@@ -197,6 +199,8 @@ Good cases:
   failure: the comparison names every case that is no longer tested.
 - "Not compared, the model could not be called" is not a prompt problem (a rate limit, an outage, a missing key). The
   run fails because those cases weren't checked: run it again, with a lower `--concurrency` for rate limits.
+- "Every case is new" means the baseline has no tests yet (the branch that adds the first ones). It passes; check that
+  the cases themselves pass with a plain `npx regressly test`.
 - A new case that fails is listed as "new and failing" and doesn't fail the comparison, so it's fine to add a case
   for a known bug before fixing it.
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
@@ -243,6 +247,7 @@ concurrency: 8
 tests: [regressly]                        # where the test files are
 max-cost-increase: 20                     # with --compare, fail if the same tests cost 20% more
 max-slower: 50                            # with --compare, fail if the median answer got 50% slower
+env: .env                                 # read API keys from this file, when it exists
 prices:                                   # dollars per million tokens, for models without a built-in price
   openai:<model>: { input: 1, output: 4 }
 ```
@@ -252,7 +257,8 @@ for the current price (or read it from the provider's pricing page) before addin
 
 ## Rules
 - Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
-  `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment.
+  `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment. If the app keeps them in a `.env`,
+  add `--env .env` (or `env: .env` in `.regressly.yaml`) instead of opening that file or copying a key out of it.
 - Keep the prompts in the test files in sync with the app. If the app's prompt changes, change the test file too.
 - `model: echo` returns the prompt without calling a model: free, and useful for checking that test files and
   placeholders are right before a paid run.

@@ -77,9 +77,9 @@ export function parseConfig(text: string, file: string): Config {
     if (p === undefined) throw new ConfigError(`${file}: "max-slower" must be a percent of 0 or more, e.g. 50`);
     config.maxSlower = p;
   }
-  if (c["env"] !== undefined) {
-    if (typeof c["env"] !== "string" || !c["env"]) throw new ConfigError(`${file}: "env" must be a file, e.g. .env`);
-    config.envFile = c["env"];
+  if (c.env !== undefined) {
+    if (typeof c.env !== "string" || !c.env) throw new ConfigError(`${file}: "env" must be a file, e.g. .env`);
+    config.envFile = c.env;
   }
   if (c.prices !== undefined) config.prices = pricesOf(c.prices, file);
   return config;

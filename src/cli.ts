@@ -192,14 +192,14 @@ async function test(args: string[]) {
       "max-slower": { type: "string" },
       filter: { type: "string" },
       list: { type: "boolean" },
-      "env": { type: "string" },
+      env: { type: "string" },
     },
   });
   const config = await loadConfig();
   // not called --env-file: node takes that option for itself, even after the script name
   // the settings file is shared with CI, which has its keys set and no .env; a file named on the command line must exist
-  const envFile = values["env"] ?? config.envFile;
-  if (envFile && !(await loadEnv(envFile)) && values["env"]) throw new UsageError(`--env: ${envFile} does not exist`);
+  const envFile = values.env ?? config.envFile;
+  if (envFile && !(await loadEnv(envFile)) && values.env) throw new UsageError(`--env: ${envFile} does not exist`);
   const filter = values.filter?.trim();
   if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
   if (values.list) {

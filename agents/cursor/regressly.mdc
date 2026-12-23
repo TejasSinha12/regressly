@@ -16,7 +16,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    `tool-call: { name, args }` (args optional; loose matches for free text: `{ icontains: x }`, `{ regex: x }`, `{ one-of: [...] }`, `{ min, max }`, `{ exists: true }`) and `no-tool-call: [tool]` / `no-tool-call: true`. Use the real model (`anthropic:...`, `openai:...`, `gemini:...`, `groq:...`, `openrouter:...`, `ollama:...`), and 5 to 15 cases from real inputs in the repo, with
    checks for what the code relies on (`json-schema` with the shape the code parses, `max-words`, `icontains`,
    `not-contains` / `not-icontains: [...]` for banned phrases, `max-chars` for character limits, `json-field: { path, equals }` for
-   one field a case must produce (quote paths with brackets), `max-ms` / `max-cost` for speed and cost budgets per answer, `contains-all: [...]` for required sections, `contains-any`, `one-of: [label, ...]` when the answer is a single label (classifiers),
+   one field a case must produce (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets), `max-ms` / `max-cost` for speed and cost budgets per answer, `contains-all: [...]` for required sections, `contains-any`, `one-of: [label, ...]` when the answer is a single label (classifiers),
    `starts-with` for a required opening, `regex`, `not-regex` for forbidden
    shapes like bullets, `language: <code>` for "answer in the user's language", `similar-to` for drift from a
    known good answer). For tone or
@@ -27,12 +27,13 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
 2. Commit the test files. Without git, save a baseline: `npx regressly test --out .regressly/baseline.json`.
 3. After each change: `npx regressly test --compare main` (or `--compare .regressly/baseline.json`). Exit code 1
    means something that passed now fails: fix or undo the change instead of editing or deleting the test (cases that are gone
-   are named). "Not compared, the model could not be called" is an outage or a rate limit: run it again. While fixing one
+   are named). "Not compared, the model could not be called" is an outage or a rate limit: run it again. "Every case is new" means the baseline has no tests yet, which passes. While fixing one
    case, `--filter <part of its name>` reruns only matching cases; run everything before calling it done. Add
    `--max-cost-increase 20` when cost matters: the same tests costing over 20% more then fails too. Add
    `--max-slower 50 --no-cache` when speed matters (median answer time of the same cases). `--html report.html`
    writes one page with every case and its full answer for the user to read.
 4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache`.
-5. Shared defaults and prices for models without a built-in price go in `.regressly.yaml` (never guess a price). On
+5. Shared defaults and prices for models without a built-in price go in `.regressly.yaml` (never guess a price). API keys in
+   the app's `.env`: run with `--env .env` instead of opening that file, and never put keys in test files. On
    GitHub, `uses: TejasSinha12/regressly@main` runs the tests on each pull request and comments the results.
    Other CI tools: `--junit regressly.xml` writes a report they can show.

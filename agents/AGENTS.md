@@ -48,7 +48,8 @@ regressly never runs the tools; it checks which ones the model asked to call.
   `--max-slower 50`, the median answer time of the same cases rose more than 50%): fix or undo
   the change. Don't edit tests just to make them pass, or delete or rename one to hide a failure (the comparison
   names cases that are no longer tested). A new failing case doesn't fail the comparison. "Not compared, the model
-  could not be called" is a rate limit or an outage, not a prompt problem: run it again.
+  could not be called" is a rate limit or an outage, not a prompt problem: run it again. "Every case is new" means the
+  baseline has no tests yet, which passes.
 - While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
   same cases of the baseline. Run the whole suite before calling the change safe.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
@@ -60,7 +61,7 @@ regressly never runs the tools; it checks which ones the model asked to call.
   the answer must open with a verdict. `not-icontains: [as an ai, ...]` for banned phrases, `max-chars: n` for
   character limits (SMS, titles). When code parses the answer, use
   `json-schema:` with the shape the code reads, and `json-field: { path: ticket.category, equals: billing }` for
-  what one case should produce in one field (quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
+  what one case should produce in one field (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
   `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning).
   With `tools:`, use `tool-call: { name: get_order, args: { order_id: "123" } }` when an input must make the model
@@ -72,10 +73,12 @@ regressly never runs the tools; it checks which ones the model asked to call.
   cases are cached and cost nothing to rerun.
 - If the repo already has example inputs in a CSV, JSONL or JSON file, use it: `cases: { file: ../data/questions.csv }`
   makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
+  In `json-field` and `tool-call` args a var like `2` matches the number and the text.
 - Models: `anthropic:`, `openai:`, `gemini:`, `groq:`, `openrouter:` and `ollama:`, each followed by the model name.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
-- Never put API keys in test files. Running against a real model costs money; say how many cases will run first.
+- Never put API keys in test files. If the app keeps them in a `.env`, run with `--env .env` (or set `env: .env` in
+  `.regressly.yaml`) instead of opening that file. Running against a real model costs money; say how many cases will run first.
 - Use `--max-slower 50 --no-cache` when speed matters (a saved answer keeps its first call's time; real API times
   vary, so keep the limit at 30% or more). `--html report.html` writes one page with every case and full answer
   for the user to read.
