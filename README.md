@@ -59,7 +59,7 @@ npx github:TejasSinha12/regressly test      # runs it (free: the example uses th
 To watch it work first, `scripts/demo.sh` in a clone runs a one-minute demo on the echo model (no API key): it saves
 a baseline, rewords a question, and shows regressly catching the case that broke.
 
-Node 20 or newer. (An npm release is coming; until then the GitHub address works with `npx`.)
+Node 20.12 or newer. (An npm release is coming; until then the GitHub address works with `npx`.)
 
 To keep it in your project, so everyone on the team and CI runs the same version, add it as a dev dependency
 straight from GitHub. npm builds it on install:
@@ -551,6 +551,9 @@ them). A refused or cut-off answer fails its case with that reason.
 | `ollama:llama3.2` | a local Ollama | Ollama running (`OLLAMA_HOST` if not on 127.0.0.1:11434) |
 | `echo` | no model: returns the prompt | nothing; free, for checking test files |
 
+Keys come from your environment. If your app keeps them in a `.env`, add `--env .env`, or `env: .env` in
+`.regressly.yaml`. A key that is already set wins, and CI without that file is fine.
+
 `--model` overrides every file's model, which is how you compare models:
 
 ```bash
@@ -572,6 +575,7 @@ concurrency: 8
 tests: [prompts/tests]                   # where the test files are (default: ./regressly)
 max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
 max-slower: 50                           # with --compare, fail if the median answer got 50% slower
+env: .env                                # read API keys from this file, when it exists
 prices:                                  # US dollars per million tokens
   openai:<model>: { input: 1, output: 4 }    # copy the numbers from your provider's pricing page
 ```
@@ -594,6 +598,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
     --junit <file>            also write a JUnit XML report (GitLab, Jenkins, CircleCI, Azure...)
     --html <file>             also write a one-page HTML report with every case and its full answer
+    --env <file>              read API keys from this file, e.g. .env (keys already set win)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>   the same limits and report files as test

@@ -10,6 +10,7 @@ import { ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
+import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
@@ -36,6 +37,7 @@ Usage
                                  (also checks every file loads and every case has its vars)
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
+      --env <file>               read API keys from this file, e.g. .env (keys already set win)
       --concurrency <n>          model calls at once (default 4)
       --judge-model <p:model>    model that grades "judge" checks (default: each file's judge-model, then its model)
       --repeat <n>               run every case n times; it passes only if every run passes
@@ -63,7 +65,7 @@ Models
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
-  max-cost-increase, max-slower, and prices (dollars per million tokens) for models regressly has no price for.
+  max-cost-increase, max-slower, env, and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -126,6 +128,9 @@ const CONFIG = `# regressly project settings. Every line is optional; flags on t
 # with --compare, also fail if answers got this many percent slower (median time of the same cases)
 # max-slower: 50
 
+# read API keys from this file when it exists; keys already set win
+# env: .env
+
 # US dollars per million tokens, for models regressly has no price for (Claude prices are built in)
 # prices:
 #   openai:my-model: { input: 1, output: 4 }
@@ -187,9 +192,14 @@ async function test(args: string[]) {
       "max-slower": { type: "string" },
       filter: { type: "string" },
       list: { type: "boolean" },
+      "env": { type: "string" },
     },
   });
   const config = await loadConfig();
+  // not called --env-file: node takes that option for itself, even after the script name
+  // the settings file is shared with CI, which has its keys set and no .env; a file named on the command line must exist
+  const envFile = values["env"] ?? config.envFile;
+  if (envFile && !(await loadEnv(envFile)) && values["env"]) throw new UsageError(`--env: ${envFile} does not exist`);
   const filter = values.filter?.trim();
   if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
   if (values.list) {

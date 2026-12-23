@@ -67,6 +67,20 @@ describe("cli (built)", () => {
     expect((await cli("init")).code).toBe(2);
   });
 
+  it("reads API keys from --env or the env setting, which may be missing (CI has no .env)", async () => {
+    const project = await mkdtemp(join(tmpdir(), "regressly-envfile-"));
+    const at = (...args: string[]) => exec("node", [CLI, ...args], { cwd: project, env: { PATH: process.env.PATH, HOME: project, NO_COLOR: "1" } }).then((r) => ({ code: 0, ...r }), (e) => e as { code: number; stderr: string });
+    await writeFile(join(project, "t.yaml"), "model: groq:x\nprompt: hi\ncases:\n  - expect: [{ contains: hi }]\n");
+    expect((await at("test", "t.yaml")).stderr).toContain("Set GROQ_API_KEY");
+    expect((await at("test", "t.yaml", "--env", "none.env")).stderr).toContain("--env: none.env does not exist");
+    await writeFile(join(project, ".regressly.yaml"), "env: .env\n");
+    expect((await at("test", "t.yaml")).stderr).toContain("Set GROQ_API_KEY");
+    await writeFile(join(project, ".env"), "OPENAI_BASE_URL=http://127.0.0.1:9/v1\n");
+    // a closed local port: the address was read, so the call is tried and can't connect
+    const tried = await at("test", "t.yaml", "--model", "openai:x");
+    expect(tried.stderr).toContain("Could not reach http://127.0.0.1:9/v1/chat/completions");
+  }, 20_000);
+
   it("--list shows the cases without calling a model, and still catches a broken file", async () => {
     const list = await cli("test", "--list");
     expect(list.code).toBe(0);

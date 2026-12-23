@@ -12,6 +12,7 @@ import { closest } from "./typo.js";
  *   tests: [prompts/tests]                   # where the test files are (default: regressly)
  *   max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
  *   max-slower: 50                           # with --compare, fail if answers got 50% slower (median)
+ *   env: .env                                # read API keys from this file, when it exists
  *   prices:                                  # US dollars per million tokens, for models regressly
  *     openai:my-model: { input: 1, output: 4 }   # has no price for (or to override one)
  */
@@ -24,6 +25,8 @@ export interface Config {
   maxCostIncrease?: number;
   /** With a comparison: fail when the median answer time rose more than this many percent. */
   maxSlower?: number;
+  /** A .env file to read API keys from. */
+  envFile?: string;
   /** Dollars per million tokens, by "provider:model". */
   prices?: Prices;
   /** The file it came from, for error messages. */
@@ -35,7 +38,7 @@ export type Prices = Record<string, { input: number; output: number }>;
 export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
-const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "prices"];
+const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "env", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;
@@ -73,6 +76,10 @@ export function parseConfig(text: string, file: string): Config {
     const p = percentOf(c["max-slower"]);
     if (p === undefined) throw new ConfigError(`${file}: "max-slower" must be a percent of 0 or more, e.g. 50`);
     config.maxSlower = p;
+  }
+  if (c["env"] !== undefined) {
+    if (typeof c["env"] !== "string" || !c["env"]) throw new ConfigError(`${file}: "env" must be a file, e.g. .env`);
+    config.envFile = c["env"];
   }
   if (c.prices !== undefined) config.prices = pricesOf(c.prices, file);
   return config;
