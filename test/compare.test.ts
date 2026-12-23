@@ -265,6 +265,18 @@ describe("speed limit", () => {
   });
 });
 
+describe("cost in a comparison", () => {
+  it("shows what the shared cases cost, so a new test is not shown as a price rise", () => {
+    const priced = (s: SuiteResult, each: number): SuiteResult => ({ ...s, cost: each * s.cases.length, cases: s.cases.map((c) => ({ ...c, cost: each })) });
+    const before = result([priced(suite("support", 100, { a: true, b: true }), 0.01)]);
+    const after = result([priced(suite("support", 100, { a: true, b: true, c: true }), 0.01), priced(suite("extra", 100, { x: true }), 5)]);
+    const c = compare(before, after);
+    expect(c.costBefore).toBeCloseTo(0.02);
+    expect(c.costAfter).toBeCloseTo(0.02);
+    expect(formatComparison(c)).toContain("Cost     $0.02 -> $0.02  (same)");
+  });
+});
+
 describe("run report", () => {
   it("lists failing cases with reasons, and hides passing ones unless verbose", () => {
     const r = result([suite("support", 50, { refund: true, hours: false }, 0.0042)]);

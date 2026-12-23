@@ -32,6 +32,7 @@ export interface Comparison {
   /** Quality of the cases both runs have. undefined when the baseline has no tests at all, e.g. on the pull request that adds the first ones. */
   qualityBefore?: number;
   qualityAfter: number;
+  /** What the cases both runs share cost, so a new test doesn't show up as a price rise. Each run's own cost when they share none. */
   costBefore?: number;
   costAfter?: number;
   /** Median answer time of the cases both runs share, in ms; undefined when they share none. */
@@ -190,7 +191,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   const now = new Set(after.suites.map((s) => s.name));
   let costRise: Comparison["costRise"];
   const limit = options.maxCostIncrease;
-  const cost = limit === undefined ? undefined : sharedCost(sharedBefore, sharedAfter);
+  const cost = sharedCost(sharedBefore, sharedAfter);
   // a baseline that cost nothing (echo, local models) can't rise by a percentage
   if (limit !== undefined && cost && cost.before > 0 && cost.after > cost.before * (1 + limit / 100)) {
     costRise = { ...cost, percent: Math.round((100 * (cost.after - cost.before)) / cost.before), limit };
@@ -206,8 +207,8 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   return {
     qualityBefore: before.suites.length ? sharedBefore.quality : undefined,
     qualityAfter: sharedAfter.quality,
-    costBefore: before.cost,
-    costAfter: after.cost,
+    costBefore: cost ? cost.before : before.cost,
+    costAfter: cost ? cost.after : after.cost,
     ...(speed ? { msBefore: speed.before, msAfter: speed.after } : {}),
     suites,
     removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
