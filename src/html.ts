@@ -68,11 +68,13 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
       ? comparison.suites.every((s) => !s.broke.length && !(s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore)) && comparison.suites.some((s) => s.notCompared.length) && !comparison.costRise && !comparison.slower
         ? "Could not compare every case"
         : "Got worse"
-      : "No regressions"
+      : comparison.qualityBefore === undefined
+        ? "First tests, nothing to compare with yet"
+        : "No regressions"
     : ok
       ? "All cases passed"
       : `${result.total - result.passed} of ${result.total} cases failed`;
-  const quality = comparison && comparison.qualityBefore !== comparison.qualityAfter ? `${comparison.qualityBefore} → ${comparison.qualityAfter}` : String(comparison?.qualityAfter ?? result.quality);
+  const quality = comparison?.qualityBefore !== undefined && comparison.qualityBefore !== comparison.qualityAfter ? `${comparison.qualityBefore} → ${comparison.qualityAfter}` : String(comparison?.qualityAfter ?? result.quality);
   const cost = comparison && (comparison.costBefore !== undefined || comparison.costAfter !== undefined)
     ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
     : formatCost(result.cost);

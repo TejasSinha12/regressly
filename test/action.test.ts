@@ -78,6 +78,24 @@ describe("GitHub Action", () => {
     expect((await runStep(last, repo, {})).code).toBe(2);
   });
 
+  it("passes the pull request that adds the first tests, when the target branch has none", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-action-first-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await git("commit", "-qm", "app without tests", "--allow-empty");
+    await exec("node", [CLI, "init"], { cwd: repo });
+    const run = (await steps()).find((s) => s.id === "run")!;
+    const env = { REGRESSLY_CLI: CLI, INPUT_COMPARE: "main", INPUT_TESTS: "", INPUT_ARGS: "", BASE_REF: "", RUNNER_TEMP: repo, GITHUB_OUTPUT: join(repo, "o"), GITHUB_STEP_SUMMARY: join(repo, "s") };
+    const result = await runStep(run, repo, env);
+    expect(result.stderr).toContain("has none of these tests yet, so every case counts as new");
+    expect(result.stdout).toContain("Every case is new, so nothing got worse.");
+    expect(await readFile(env.GITHUB_OUTPUT, "utf8")).toContain("code=0");
+    const summary = await readFile(env.GITHUB_STEP_SUMMARY, "utf8");
+    expect(summary).toContain("first tests, nothing to compare with yet");
+    expect(summary).toContain("Quality **100**/100");
+    expect(await readFile(join(repo, "regressly-report.html"), "utf8")).toContain("First tests, nothing to compare with yet");
+  });
+
   it('compare: none only runs the tests', async () => {
     const dir = await mkdtemp(join(tmpdir(), "regressly-action-"));
     await exec("node", [CLI, "init"], { cwd: dir });

@@ -229,7 +229,6 @@ async function test(args: string[]) {
     if (!commit) throw new UsageError(`${values.compare} is not a saved run or a git commit. Save a run with: regressly test --out ${values.compare}`);
     baseSuites = await suitesAtRef(values.compare, paths);
     if (filter) baseSuites = filterSuites(baseSuites, filter);
-    if (!baseSuites.length) throw new UsageError(`No test files in ${paths.join(", ")} at ${values.compare}. Commit them there first, or compare with a saved run.`);
     label = `${values.compare} (${commit})`;
   } else if (values.compare) baseline = await load(values.compare);
   let suites = await loadSuites(paths);
@@ -246,8 +245,10 @@ async function test(args: string[]) {
   const calls = (cases + (baseSuites ? count(baseSuites) : 0)) * repeat;
   const quiet = values.json || !process.stderr.isTTY;
   if (!values.json) {
-    const extra = baseSuites ? `, and the same tests at ${label}` : "";
+    const extra = baseSuites?.length ? `, and the same tests at ${label}` : "";
     console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}${extra}...`));
+    // the change that adds the first tests has nothing to compare with, and must not fail for it
+    if (baseSuites && !baseSuites.length) console.error(dim(`${label} has none of these tests yet, so every case counts as new.`));
   }
   let done = 0;
   const options: RunOptions = {

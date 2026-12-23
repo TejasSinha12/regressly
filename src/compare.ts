@@ -29,8 +29,8 @@ export interface SuiteChange {
 }
 
 export interface Comparison {
-  /** Quality of the cases both runs have. */
-  qualityBefore: number;
+  /** Quality of the cases both runs have. undefined when the baseline has no tests at all, e.g. on the pull request that adds the first ones. */
+  qualityBefore?: number;
   qualityAfter: number;
   costBefore?: number;
   costAfter?: number;
@@ -204,7 +204,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   }
   const worse = suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   return {
-    qualityBefore: sharedBefore.quality,
+    qualityBefore: before.suites.length ? sharedBefore.quality : undefined,
     qualityAfter: sharedAfter.quality,
     costBefore: before.cost,
     costAfter: after.cost,

@@ -99,9 +99,12 @@ export function caseChanges(s: SuiteChange): string | undefined {
 /** The terminal summary of a comparison: what broke, what got fixed, and how quality and cost moved. */
 export function formatComparison(c: Comparison): string {
   const lines: string[] = [""];
-  const diff = c.qualityAfter - c.qualityBefore;
-  const arrow = diff > 0 ? green(`+${diff}`) : diff < 0 ? red(String(diff)) : dim("±0");
-  lines.push(`  Quality  ${c.qualityBefore} -> ${bold(c.qualityAfter)}  ${arrow}`);
+  if (c.qualityBefore === undefined) lines.push(`  Quality  ${bold(c.qualityAfter)}  ${dim("(no earlier tests to compare with)")}`);
+  else {
+    const diff = c.qualityAfter - c.qualityBefore;
+    const arrow = diff > 0 ? green(`+${diff}`) : diff < 0 ? red(String(diff)) : dim("±0");
+    lines.push(`  Quality  ${c.qualityBefore} -> ${bold(c.qualityAfter)}  ${arrow}`);
+  }
   if (c.costBefore !== undefined || c.costAfter !== undefined) {
     lines.push(`  Cost     ${formatCost(c.costBefore)} -> ${formatCost(c.costAfter)}  ${percentChange(c.costBefore, c.costAfter)}`);
   }
@@ -122,7 +125,7 @@ export function formatComparison(c: Comparison): string {
   for (const name of c.removed) lines.push(dim(`  ${name}  removed`));
   if (c.costRise) lines.push("", red(costRiseText(c.costRise)));
   if (c.slower) lines.push(...(c.costRise ? [] : [""]), red(slowerText(c.slower)));
-  lines.push("", c.regressed ? red(verdict(c)) : green("No regressions."), "");
+  lines.push("", c.regressed ? red(verdict(c)) : green(c.qualityBefore === undefined ? "Every case is new, so nothing got worse." : "No regressions."), "");
   return lines.join("\n");
 }
 
@@ -139,12 +142,14 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   const headline = comparison
     ? comparison.regressed
       ? `❌ **regressly: ${verdict(comparison).replace(". Failing.", "").toLowerCase()}**`
-      : "✅ **regressly: no regressions**"
+      : comparison.qualityBefore === undefined
+        ? "✅ **regressly: first tests, nothing to compare with yet**"
+        : "✅ **regressly: no regressions**"
     : result.passed === result.total
       ? "✅ **regressly: all cases passed**"
       : `❌ **regressly: ${result.total - result.passed} of ${result.total} cases failed**`;
   lines.push(headline, "");
-  const q = comparison ? `${comparison.qualityBefore} → **${comparison.qualityAfter}**` : `**${result.quality}**`;
+  const q = comparison?.qualityBefore !== undefined ? `${comparison.qualityBefore} → **${comparison.qualityAfter}**` : `**${result.quality}**`;
   const cost = comparison && (comparison.costBefore !== undefined || comparison.costAfter !== undefined)
     ? `${formatCost(comparison.costBefore)} → ${formatCost(comparison.costAfter)}`
     : formatCost(result.cost);

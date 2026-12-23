@@ -607,6 +607,9 @@ unnoticed:
     no longer tested (deleted or renamed): two
 ```
 
+The change that adds your first tests has nothing to compare with yet. Every case counts as new, so that pull request
+passes, and the next one is compared with it.
+
 **When the model can't be reached.** A case whose model call failed (a rate limit, an outage) says nothing about your
 prompt, so it is listed as "not compared" instead of "broke". The run still fails, because that case wasn't checked;
 run it again, and the answers that did arrive come from the cache.
