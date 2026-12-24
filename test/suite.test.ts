@@ -109,6 +109,22 @@ cases:
     expect(() => parseSuite('prompt: hi\ncases:\n  - vars: { low: few }\n    expect: [{ json-field: { path: n, min: "{{low}}" } }]', "a.yaml")).toThrow(/min needs a number/);
   });
 
+  it("takes a check's whole list from a case's var", () => {
+    const s = parseSuite(
+      `prompt: "{{q}}"
+tools: [{ name: move }]
+expect: [{ contains-all: "{{must}}" }, { not-icontains: "{{never}}" }, { json-field: { path: a, one-of: "{{must}}" } }, { tool-call: { name: move, args: { to: { one-of: "{{must}}" } } } }]
+cases:
+  - { name: a, vars: { q: hi, must: [30 days, 5], never: sorry } }
+  - { name: b, vars: { q: hi, must: '["x"]', never: [sorry, "as an AI"] } }`,
+      "a.yaml",
+    );
+    expect(s.cases[0].expect).toMatchObject([{ values: ["30 days", "5"] }, { values: ["sorry"] }, { oneOf: ["30 days", 5] }, { args: { to: { "one-of": ["30 days", 5] } } }]);
+    expect(s.cases[1].expect).toMatchObject([{ values: ["x"] }, { values: ["sorry", "as an AI"] }, { oneOf: ["x"] }, { args: { to: { "one-of": ["x"] } } }]);
+    // text where a list is needed is still an error that names the case
+    expect(() => parseSuite('prompt: hi\nexpect: [{ contains-all: "{{must}}" }]\ncases: [{ name: a, vars: { must: 30 days } }]', "a.yaml")).toThrow(/case "a", check 1: "contains-all" needs a list/);
+  });
+
   it("reads the schema the app asks for, bare, in either API's wrapping, or from a file", () => {
     const schema = { type: "object", properties: { category: { type: "string" } } };
     const read = (value: unknown, file = "") => parseSuite(JSON.stringify({ prompt: "hi", "output-schema": value, cases: [{ expect: [{ json: true }] }] }), "a.yaml", { read: () => file }).outputSchema;

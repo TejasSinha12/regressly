@@ -124,6 +124,21 @@ function fillCheck(value: unknown, vars: Record<string, string>, names: Set<stri
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillCheck(v, vars, names, where, inRegex || k === "regex" || k === "not-regex")]));
 }
 
+/** Checks that take a list of texts, which a case can hold in one var. */
+const LIST_CHECKS = ["contains-all", "contains-any", "one-of", "starts-with", "not-contains", "not-icontains"];
+
+/** The list a "{{var}}" on its own holds, e.g. must_mention: [30 days, receipt], or undefined when it isn't a list. */
+function varList(raw: unknown, vars: Record<string, string>, names: Set<string>): unknown[] | undefined {
+  const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
+  if (key === undefined || !names.has(key)) return undefined;
+  try {
+    const value: unknown = JSON.parse(vars[key]);
+    return Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A check with a case's vars put in. Vars are text (a CSV has nothing else), but a JSON answer or a tool's arguments
  * hold numbers, true/false and lists too. So where such a value is compared, a "{{var}}" on its own that reads as
@@ -132,6 +147,10 @@ function fillCheck(value: unknown, vars: Record<string, string>, names: Set<stri
 function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<string>, where: string): unknown {
   const filled = fillCheck(entry, vars, names, where);
   if (!isMap(entry) || !isMap(filled)) return filled;
+  for (const type of LIST_CHECKS) {
+    const list = varList(entry[type], vars, names);
+    if (list) return { ...filled, [type]: list };
+  }
   const forms = (raw: unknown, text: unknown): unknown[] => {
     const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
     if (key === undefined || !names.has(key)) return [text];
@@ -149,7 +168,9 @@ function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<stri
       const number = forms(raw[k], text[k]).find((v) => typeof v === "number");
       if (number !== undefined) out[k] = number;
     }
-    if (Array.isArray(raw["one-of"])) out["one-of"] = raw["one-of"].flatMap((v, i) => forms(v, (text["one-of"] as unknown[])[i]));
+    const list = varList(raw["one-of"], vars, names);
+    if (list) out["one-of"] = list;
+    else if (Array.isArray(raw["one-of"])) out["one-of"] = raw["one-of"].flatMap((v, i) => forms(v, (text["one-of"] as unknown[])[i]));
     const equals = forms(raw.equals, text.equals);
     if (equals.length > 1) {
       delete out.equals;
