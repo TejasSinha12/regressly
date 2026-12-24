@@ -13,12 +13,14 @@ export interface AnswerCache {
 }
 
 /** The key for one model call. `round` keeps the answers of `--repeat` runs apart. */
-export function cacheKey(model: string, request: Request, round = 0): string {
+export function cacheKey(model: string, request: Request, round = 0, server?: string): string {
   const parts: unknown[] = [model, request.system ?? null, request.prompt, request.temperature, request.maxTokens, request.effort ?? null, round];
   // added only when there is one, so answers saved before chat history existed keep their keys
   if (request.history?.length) parts.push(request.history);
   // same for tools: a changed tool name, description or schema is a new question for the model
   if (request.tools?.length) parts.push({ tools: request.tools });
+  // and for a server the user chose: "openai:local-model" may be a different model on each one
+  if (server) parts.push({ server });
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 

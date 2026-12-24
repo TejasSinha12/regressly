@@ -628,7 +628,8 @@ prompt, so it is listed as "not compared" instead of "broke". The run still fail
 run it again, and the answers that did arrive come from the cache. Before giving up, regressly retries, and waits as
 long as a rate-limited server asks (up to 90 seconds a time). On a free tier, `--concurrency 1` helps too.
 
-**Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings. A case
+**Caching.** Every answer is saved in `.regressly/cache`, keyed by the model, the full prompt and the settings (and the
+server, if you set `OPENAI_BASE_URL` or `OLLAMA_HOST`). A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
 run. Reports still show what a run costs without the cache, so cost comparisons stay fair. `.regressly/` gets its own
 `.gitignore` that keeps the cache out of git.

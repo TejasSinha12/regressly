@@ -121,7 +121,7 @@ export function withPrice<T extends Completion>(id: string, answer: T, prices?: 
 async function complete(provider: Provider, request: Request, round: number, options: RunOptions): Promise<Completion & { cached?: boolean }> {
   const { cache, prices } = options;
   if (!cache || provider.id === "echo") return withPrice(provider.id, await provider.complete(request), prices);
-  const key = cacheKey(provider.id, request, round);
+  const key = cacheKey(provider.id, request, round, provider.server);
   const saved = await cache.get(key);
   // priced after reading, so a changed price applies to saved answers too
   if (saved) return withPrice(provider.id, { ...saved, cached: true }, prices);

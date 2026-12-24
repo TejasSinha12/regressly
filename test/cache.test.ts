@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cacheKey, fileCache, memoryCache } from "../src/cache.js";
-import { ProviderError, type Provider } from "../src/providers.js";
+import { providerFor, ProviderError, type Provider } from "../src/providers.js";
 import { run } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
@@ -115,6 +115,20 @@ describe("run with a cache", () => {
     expect(down.suites[0].cases.map((c) => c.error)).toEqual(Array(5).fill("down"));
     fail = false;
     expect((await run([same], { providerFor: fake, cache: other })).passed).toBe(5);
+  });
+
+  it("keeps the answers of two servers apart, even for the same model name", async () => {
+    const server = (name: string) => (async () => Response.json({ choices: [{ message: { content: `from ${name}` } }] })) as unknown as typeof fetch;
+    const local = parseSuite("model: openai:local-model\nprompt: hi\ncases: [{ expect: [{ contains: from }] }]", "s.yaml");
+    const cache = memoryCache();
+    const answer = async (url: string, name: string) => {
+      const result = await run([local], { cache, providerFor: (spec) => providerFor(spec, { OPENAI_BASE_URL: url }, server(name)) });
+      return result.suites[0].cases[0].output;
+    };
+    expect(await answer("http://a/v1", "a")).toBe("from a");
+    expect(await answer("http://b/v1", "b")).toBe("from b");
+    // the same server, written with a slash at the end
+    expect(await answer("http://a/v1/", "new a")).toBe("from a");
   });
 
   it("does not cache failed calls or the echo model", async () => {

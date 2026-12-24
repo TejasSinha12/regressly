@@ -46,6 +46,8 @@ export interface Request {
 export interface Provider {
   /** "provider:model", as written in the test file, e.g. "anthropic:claude-opus-5-5". */
   id: string;
+  /** The server's address, when the user chose it: the same model name on another server is another model. */
+  server?: string;
   complete(request: Request): Promise<Completion>;
 }
 
@@ -153,7 +155,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
  * Retries network and server errors twice, with a growing pause. A rate limit is retried up to four times, after the
  * pause the server asks for: free tiers often allow only a few calls a minute.
  */
-export function openaiCompatibleProvider(id: string, model: string, baseUrl: string, apiKey?: string, fetchImpl: typeof fetch = fetch): Provider {
+export function openaiCompatibleProvider(id: string, model: string, baseUrl: string, apiKey?: string, fetchImpl: typeof fetch = fetch, server?: string): Provider {
   const url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
   // OpenAI's reasoning models refuse max_tokens (they want max_completion_tokens) and any temperature but their own.
   // Other servers know only max_tokens. So the first refusal decides, and later calls to this model start out right.
@@ -161,6 +163,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
   let sendTemperature = true;
   return {
     id,
+    ...(server ? { server: server.replace(/\/+$/, "") } : {}),
     async complete(request) {
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
@@ -319,11 +322,11 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
       const key = env.OPENAI_API_KEY;
       const base = env.OPENAI_BASE_URL || "https://api.openai.com/v1";
       if (!key && !env.OPENAI_BASE_URL) throw new ProviderError("Set OPENAI_API_KEY to use openai: models.");
-      return openaiCompatibleProvider(spec, model, base, key);
+      return openaiCompatibleProvider(spec, model, base, key, fetchImpl, env.OPENAI_BASE_URL);
     }
     case "ollama": {
       const host = (env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/+$/, "");
-      return openaiCompatibleProvider(spec, model, (/^https?:\/\//.test(host) ? host : `http://${host}`) + "/v1");
+      return openaiCompatibleProvider(spec, model, (/^https?:\/\//.test(host) ? host : `http://${host}`) + "/v1", undefined, fetchImpl, env.OLLAMA_HOST);
     }
     default:
       throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
