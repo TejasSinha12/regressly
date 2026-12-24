@@ -7,7 +7,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
-import type { Tool } from "./providers.js";
+import type { Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
 /**
@@ -60,6 +60,8 @@ export interface Case {
   vars: Record<string, string>;
   /** This case's own earlier turns, instead of the file's. */
   history?: Turn[];
+  /** Tools the model already called after the prompt, with their results: the case tests what it does next. */
+  toolResults?: ToolResult[];
   expect: Check[];
 }
 
@@ -69,7 +71,7 @@ export type Effort = (typeof EFFORTS)[number];
 export class SuiteError extends Error {}
 
 const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "expect", "cases"];
-const CASE_KEYS = ["name", "vars", "history", "expect"];
+const CASE_KEYS = ["name", "vars", "history", "tool-results", "expect"];
 
 /**
  * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever
@@ -202,6 +204,44 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
     throw new SuiteError(`${where}: history must end with an assistant message, since the prompt is the user's next message`);
   }
   return turns;
+}
+
+/**
+ * What the app's tools gave back, written as
+ *   tool-results:
+ *     - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }
+ * A result is text, { file: path } or any other value, which is sent as JSON. Texts can use the case's vars.
+ */
+function toolResultsOf(value: unknown, vars: Record<string, string>, where: string, file: string, read: ReadText): ToolResult[] {
+  if (value === undefined || value === null) return [];
+  const shape = `"tool-results" must be a list like - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }`;
+  if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: ${shape}`);
+  // filled before it becomes JSON, so a value with quotes in it can't break the JSON
+  const fill = (v: unknown): unknown => {
+    if (typeof v === "string") return render(v, vars, where);
+    if (Array.isArray(v)) return v.map(fill);
+    return isMap(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+  };
+  return value.map((entry, i): ToolResult => {
+    const at = `${where}, tool result ${i + 1}`;
+    if (!isMap(entry) || typeof entry.call !== "string" || !entry.call.trim() || entry.result === undefined) throw new SuiteError(`${at}: ${shape}`);
+    checkKeys(entry, ["call", "args", "result"], at);
+    const args = entry.args ?? {};
+    if (!isMap(args)) throw new SuiteError(`${at}: "args" must be a map of argument: value`);
+    let result: string;
+    if (isFileRef(entry.result)) {
+      const path = resolveFileRef(entry.result.file, file);
+      try {
+        result = read(path);
+      } catch {
+        throw new SuiteError(`${at}: "result" points to ${entry.result.file}, which could not be read (looked for ${path})`);
+      }
+    } else {
+      const filled = fill(entry.result);
+      result = typeof filled === "string" ? filled : JSON.stringify(filled);
+    }
+    return { name: entry.call.trim(), input: fill(args), result };
+  });
 }
 
 const TOOL_SHAPE = `each tool needs a name, and may have a description and input_schema (or parameters), e.g.
@@ -518,7 +558,10 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const lines = missing.map((key) => `  ${key}${filled[key] ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
       throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
-    return { name, vars, ...(own ? { history: own } : {}), expect: checksOf(fillAll(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
+    const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
+    const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
+    if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
+    return { name, vars, ...(own ? { history: own } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case

@@ -31,6 +31,11 @@ export interface ToolCall {
   input: unknown;
 }
 
+/** A tool the model already called in this turn, and what the app gave back. */
+export interface ToolResult extends ToolCall {
+  result: string;
+}
+
 export interface Request {
   system?: string;
   /** Earlier turns of the chat, before the prompt. */
@@ -41,6 +46,8 @@ export interface Request {
   effort?: Effort;
   /** Tools the model may call. The calls are returned, not run: regressly tests the model's choice. */
   tools?: Tool[];
+  /** After the prompt: the calls the model made and their results, in order. The answer is what it says or calls next. */
+  toolResults?: ToolResult[];
 }
 
 export interface Provider {
@@ -124,7 +131,14 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           ...(request.tools?.length
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
-          messages: [...(request.history ?? []), { role: "user", content: request.prompt }],
+          messages: [
+            ...(request.history ?? []),
+            { role: "user", content: request.prompt },
+            ...(request.toolResults ?? []).flatMap((t, i): Anthropic.MessageParam[] => [
+              { role: "assistant", content: [{ type: "tool_use", id: `call_${i + 1}`, name: t.name, input: t.input }] },
+              { role: "user", content: [{ type: "tool_result", tool_use_id: `call_${i + 1}`, content: t.result }] },
+            ]),
+          ],
         };
         const response = request.maxTokens > STREAM_ABOVE ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
         const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
@@ -173,6 +187,10 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         ...(request.system ? [{ role: "system", content: request.system }] : []),
         ...(request.history ?? []),
         { role: "user", content: request.prompt },
+        ...(request.toolResults ?? []).flatMap((t, i) => [
+          { role: "assistant", content: null, tool_calls: [{ id: `call_${i + 1}`, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } }] },
+          { role: "tool", tool_call_id: `call_${i + 1}`, content: t.result },
+        ]),
       ];
       const tools = request.tools?.length
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }

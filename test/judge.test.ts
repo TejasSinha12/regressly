@@ -44,6 +44,13 @@ describe("judge verdicts", () => {
   });
 });
 
+describe("a judge and tool results", () => {
+  it("shows the judge what the tools returned, so it can see an answer that made things up", () => {
+    const r = judgeRequest("says only what the lookup returned", "Where is order 123?", "It ships Friday.", [], [], [{ name: "get_order", input: { order_id: "123" }, result: '{"eta":"Friday"}' }]);
+    expect(r.prompt).toContain('</question>\n\n<tool_results>\nget_order({"order_id":"123"}) returned:\n{"eta":"Friday"}\n</tool_results>\n\n<answer>');
+  });
+});
+
 describe("judge checks in a run", () => {
   const suite = parseSuite(
     `

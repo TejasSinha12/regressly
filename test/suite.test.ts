@@ -109,6 +109,21 @@ cases:
     expect(() => parseSuite('prompt: hi\ncases:\n  - vars: { low: few }\n    expect: [{ json-field: { path: n, min: "{{low}}" } }]', "a.yaml")).toThrow(/min needs a number/);
   });
 
+  it("reads the results of tools the model already called, with the case's vars filled in", () => {
+    const file = (results: string, tools = "tools: [{ name: get_order }]") => `prompt: hi\n${tools}\ncases:\n  - name: a\n    vars: { id: "12", note: 'say "hi"' }\n    tool-results: ${results}\n    expect: [{ contains: x }]`;
+    const read = (results: string) => parseSuite(file(results), "t/a.yaml", { read: (path) => `text of ${path}` }).cases[0].toolResults;
+    expect(read(`[{ call: get_order, args: { id: "{{id}}", n: 2 }, result: { note: "{{note}}", items: [1] } }, { call: get_order, result: "none for {{id}}" }, { call: get_order, result: { file: order.json } }]`)).toEqual([
+      { name: "get_order", input: { id: "12", n: 2 }, result: '{"note":"say \\"hi\\"","items":[1]}' },
+      { name: "get_order", input: {}, result: "none for 12" },
+      { name: "get_order", input: {}, result: "text of t/order.json" },
+    ]);
+    expect(() => read("[{ call: get_ordr, result: x }]")).toThrow('"tool-results" names "get_ordr", but the file\'s tools are get_order');
+    expect(() => parseSuite(file("[{ call: get_order, result: x }]", ""), "a.yaml")).toThrow('the file has no "tools:" list');
+    expect(() => read("[{ call: get_order }]")).toThrow(/tool result 1: "tool-results" must be a list like/);
+    expect(() => read("[{ call: get_order, arg: {}, result: x }]")).toThrow(/unknown setting "arg". Did you mean "args"/);
+    expect(() => read('[{ call: get_order, result: "{{nope}}" }]')).toThrow(/no var called "nope"/);
+  });
+
   it("reads chat history for the file and per case, with placeholders", () => {
     const yaml = `prompt: "{{reply}}"
 history:

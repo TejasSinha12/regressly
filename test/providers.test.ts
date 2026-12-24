@@ -131,6 +131,24 @@ describe("anthropic provider", () => {
     expect(plain).not.toHaveProperty("toolCalls");
   });
 
+  it("sends tool calls already made and their results after the prompt", async () => {
+    reply = { status: 200, body: message("It ships Friday.") };
+    await anthropicProvider("claude-opus-5-5", client).complete({
+      ...request,
+      toolResults: [
+        { name: "find", input: { q: "lamp" }, result: "123" },
+        { name: "get_order", input: { id: "123" }, result: '{"eta":"Friday"}' },
+      ],
+    });
+    expect(lastBody.messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: [{ type: "tool_use", id: "call_1", name: "find", input: { q: "lamp" } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "call_1", content: "123" }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "call_2", name: "get_order", input: { id: "123" } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "call_2", content: '{"eta":"Friday"}' }] },
+    ]);
+  });
+
   it("explains API errors in plain words", async () => {
     reply = { status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } };
     await expect(anthropicProvider("claude-opus-5-5", client).complete(request)).rejects.toThrow(/ANTHROPIC_API_KEY/);
@@ -168,6 +186,20 @@ describe("openai-compatible provider", () => {
     ];
     await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, history });
     expect(body.messages).toEqual([{ role: "system", content: "Be brief." }, ...history, { role: "user", content: "Hi" }]);
+  });
+
+  it("sends tool calls already made and their results after the prompt", async () => {
+    let body: Record<string, unknown> = {};
+    const fake = (async (_: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, system: undefined, toolResults: [{ name: "get_order", input: { id: "123" }, result: "shipped" }] });
+    expect(body.messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_order", arguments: '{"id":"123"}' } }] },
+      { role: "tool", tool_call_id: "call_1", content: "shipped" },
+    ]);
   });
 
   it("offers tools as functions and reads tool_calls, keeping broken arguments as text", async () => {

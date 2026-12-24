@@ -1,5 +1,5 @@
 import { formatToolCall, type CheckResult } from "./checks.js";
-import type { Completion, Request, ToolCall } from "./providers.js";
+import type { Completion, Request, ToolCall, ToolResult } from "./providers.js";
 import type { Turn } from "./suite.js";
 
 /**
@@ -15,16 +15,17 @@ Reply with PASS or FAIL on the first line, then one short sentence that says why
 /**
  * `history` is the chat before the question, so the judge can grade a reply that depends on earlier turns.
  * `toolCalls` are the tools the assistant asked to call, so a rule like "looks the order up before answering" can
- * be graded.
+ * be graded. `toolResults` are what the tools already gave back, so it can see whether an answer sticks to them.
  */
-export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = [], toolCalls: ToolCall[] = []): Request {
+export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = [], toolCalls: ToolCall[] = [], toolResults: ToolResult[] = []): Request {
   const earlier = history.length
     ? `<earlier_messages>\n${history.map((t) => `${t.role}: ${t.content}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";
   const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => formatToolCall(c, 2000)).join("\n")}\n</tool_calls>` : "";
+  const results = toolResults.length ? `<tool_results>\n${toolResults.map((t) => `${formatToolCall(t, 2000)} returned:\n${t.result}`).join("\n\n")}\n</tool_results>\n\n` : "";
   return {
     system: JUDGE_SYSTEM,
-    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${prompt}\n</question>\n\n<answer>\n${answer}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
+    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${prompt}\n</question>\n\n${results}<answer>\n${answer}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
     temperature: 0,
     // room for thinking models to reason before the verdict
     maxTokens: 8000,

@@ -75,7 +75,7 @@ function fromJsonLines(text: string): unknown[] {
 }
 
 /**
- * The cases in a .csv, .jsonl or .json file. An entry with vars, expect or history is a case as in a test file; any
+ * The cases in a .csv, .jsonl or .json file. An entry with vars, expect, history or tool-results is a case as in a test file; any
  * other is a row of data, whose fields are the case's vars. A row is named by its `name`, or else by its first
  * field, so a case keeps its name (and its baseline) when rows are added above it.
  */
@@ -97,7 +97,7 @@ export function readDataset(text: string, file: string): DataCase[] {
   return entries.map((entry, i): DataCase => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new DatasetError(`entry ${i + 1} is not a map of fields`);
     const row = entry as Record<string, unknown>;
-    if (["vars", "expect", "history"].some((k) => row[k] && typeof row[k] === "object")) return row;
+    if (["vars", "expect", "history", "tool-results"].some((k) => row[k] && typeof row[k] === "object")) return row;
     // null is an empty field
     const vars = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? ""]));
     if (typeof row.name === "string" && row.name.trim()) return { name: row.name, vars };

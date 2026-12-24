@@ -25,6 +25,9 @@ describe("cache keys", () => {
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [] })).toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [tool] })).not.toBe(base);
     expect(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [{ ...tool, description: "Find an order" }] })).not.toBe(cacheKey("anthropic:claude-opus-5-5", { ...request, tools: [tool] }));
+    const toolResults = [{ name: "get_order", input: {}, result: "shipped" }];
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, toolResults })).not.toBe(base);
+    expect(cacheKey("anthropic:claude-opus-5-5", { ...request, toolResults: [{ ...toolResults[0], result: "lost" }] })).not.toBe(cacheKey("anthropic:claude-opus-5-5", { ...request, toolResults }));
     const history = [
       { role: "user" as const, content: "a" },
       { role: "assistant" as const, content: "b" },

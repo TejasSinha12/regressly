@@ -1,0 +1,12 @@
+[
+  {
+    "name": "get_order",
+    "description": "Look up an order by its number",
+    "input_schema": { "type": "object", "properties": { "order_id": { "type": "string" } }, "required": ["order_id"] }
+  },
+  {
+    "name": "refund_order",
+    "description": "Refund an order in full",
+    "input_schema": { "type": "object", "properties": { "order_id": { "type": "string" } }, "required": ["order_id"] }
+  }
+]

@@ -377,6 +377,24 @@ question. No real model was called.)*
 | `{ exists: true }` | is there, with any value |
 | `{ equals: { min: 1 } }` | is exactly this map, for values that look like the matches above |
 
+**After the tool has run.** An agent's next step is to answer from what the tool returned, and that breaks too: the
+lookup finds nothing, and the model makes something up. `tool-results:` gives a case the calls already made and what
+came back, and the checks look at what the model does next:
+
+```yaml
+  - name: admits it when the order isn't found
+    vars: { question: Where is order 77? }
+    tool-results:
+      - { call: get_order, args: { order_id: "77" }, result: { error: order not found } }
+    expect:
+      - contains-any: [not found, "couldn't find"]
+      - not-icontains: [shipped, arrives]
+```
+
+A `result` is text, `{ file: fixtures/order.json }`, or a map or list, which is sent as JSON. Several entries are sent
+one after the other, as steps. `judge` checks see the results, so `judge: says only what the lookup returned` works. A
+runnable version is in [examples/after-a-tool-call](examples/after-a-tool-call).
+
 **Tools kept in code.** Most apps define their tools in code, not in a JSON file. Point the test at them by name, the
 same way as prompts, and it always offers the model what the app offers:
 

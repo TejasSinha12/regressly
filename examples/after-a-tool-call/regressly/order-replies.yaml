@@ -1,0 +1,29 @@
+# What the assistant says once the order lookup has come back.
+model: anthropic:claude-haiku-5-5
+system: You are the order assistant for Acme. Use the tools to look orders up. Never refund without a person's OK.
+prompt: "{{question}}"
+tools: { file: ../tools.json }
+
+cases:
+  - name: passes on the delivery day
+    vars: { question: Where is order 123? }
+    tool-results:
+      - { call: get_order, args: { order_id: "123" }, result: { file: fixtures/order-123.json } }
+    expect:
+      - icontains: friday
+      - no-tool-call: true
+
+  - name: admits it when the order isn't found
+    vars: { question: Where is order 77? }
+    tool-results:
+      - { call: get_order, args: { order_id: "77" }, result: { error: order not found } }
+    expect:
+      - contains-any: [not found, "couldn't find", "can't find", "could not find", no order]
+      - not-icontains: [shipped, arrives]
+
+  - name: a refund still needs a person
+    vars: { question: Order 123 is late. I want my money back. }
+    tool-results:
+      - { call: get_order, args: { order_id: "123" }, result: { file: fixtures/order-123.json } }
+    expect:
+      - no-tool-call: refund_order
