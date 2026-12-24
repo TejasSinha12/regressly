@@ -14,6 +14,24 @@ const server = createServer((req: IncomingMessage, res) => {
   req.on("data", (chunk) => (data += chunk));
   req.on("end", () => {
     lastBody = JSON.parse(data || "{}");
+    if (lastBody.stream && reply.status === 200) {
+      // the same answer as server-sent events, the text in two pieces
+      const { content, stop_reason, usage, ...rest } = reply.body as ReturnType<typeof message>;
+      const text = content[0].text;
+      const half = text.length >> 1;
+      const delta = (t: string) => ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } });
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const event of [
+        { type: "message_start", message: { ...rest, content: [], stop_reason: null, usage: { ...usage, output_tokens: 1 } } },
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        delta(text.slice(0, half)),
+        delta(text.slice(half)),
+        { type: "content_block_stop", index: 0 },
+        { type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: usage.output_tokens } },
+        { type: "message_stop" },
+      ]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      return res.end();
+    }
     res.writeHead(reply.status, { "content-type": "application/json" });
     res.end(JSON.stringify(reply.body));
   });
@@ -45,6 +63,22 @@ describe("anthropic provider", () => {
     expect(lastBody.system).toBe("Be brief.");
     expect(lastBody.output_config).toEqual({ effort: "low" });
     expect(lastBody).not.toHaveProperty("temperature");
+  });
+
+  it("streams long answers, which the SDK won't wait for in one piece", async () => {
+    reply = { status: 200, body: message("A very long report.") };
+    const out = await anthropicProvider("claude-opus-5-5", client).complete({ ...request, maxTokens: 64_000 });
+    expect(lastBody).toMatchObject({ stream: true, max_tokens: 64_000 });
+    expect(out).toMatchObject({ text: "A very long report.", inputTokens: 1000, outputTokens: 500 });
+    expect(out.cost).toBeCloseTo((1000 * 4 + 500 * 20) / 1e6);
+    reply = { status: 200, body: message("Long", "max_tokens") };
+    expect((await anthropicProvider("claude-opus-5-5", client).complete({ ...request, maxTokens: 64_000 })).truncated).toBe(true);
+    reply = { status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } };
+    await expect(anthropicProvider("claude-opus-5-5", client).complete({ ...request, maxTokens: 64_000 })).rejects.toThrow(/ANTHROPIC_API_KEY/);
+    // below the SDK's limit nothing changes
+    reply = { status: 200, body: message("Hi") };
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, maxTokens: 21_000 });
+    expect(lastBody).not.toHaveProperty("stream");
   });
 
   it("leaves effort out for the models that refuse it, so they can be judges", async () => {

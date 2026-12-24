@@ -103,6 +103,9 @@ export function echoProvider(): Provider {
 /** Claude models that refuse the effort setting. Judge calls always ask for low effort, so it is left out for them. */
 const NO_EFFORT = /^claude-(haiku|sonnet)-4-5(-20\d{6})?$/;
 
+/** Above this many max tokens the SDK refuses to wait for the whole answer at once (it could take over 10 minutes), so it is streamed. */
+const STREAM_ABOVE = 21_000;
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
 export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
@@ -113,7 +116,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
         // created on first use, so a missing key is reported as a clear error for this model only
         client ??= new Anthropic();
         // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
-        const response = await client.messages.create({
+        const params: Anthropic.MessageCreateParamsNonStreaming = {
           model,
           max_tokens: request.maxTokens,
           ...(request.system ? { system: request.system } : {}),
@@ -122,7 +125,8 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
           messages: [...(request.history ?? []), { role: "user", content: request.prompt }],
-        });
+        };
+        const response = request.maxTokens > STREAM_ABOVE ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
         const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
         const toolCalls = response.content.flatMap((block) => (block.type === "tool_use" ? [{ name: block.name, input: block.input }] : []));
         const { input_tokens: inputTokens, output_tokens: outputTokens } = response.usage;
@@ -133,7 +137,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           cost: priceOf(model, inputTokens, outputTokens),
           ms: Math.round(performance.now() - start),
           refused: response.stop_reason === "refusal" || undefined,
-          truncated: response.stop_reason === "max_tokens" || undefined,
+          truncated: response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded" || undefined,
           ...(toolCalls.length ? { toolCalls } : {}),
         };
       } catch (error) {
