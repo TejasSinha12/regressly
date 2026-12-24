@@ -76,6 +76,33 @@ describe("run with a cache", () => {
     expect(second.cost).toBeCloseTo(0.02);
   });
 
+  it("asks once when several cases send the same prompt at the same time", async () => {
+    const same = parseSuite(`model: x:y\nprompt: hi\ncases:\n${[1, 2, 3, 4, 5].map((n) => `  - { name: c${n}, expect: [{ contains: h }] }`).join("\n")}`, "same.yaml");
+    let calls = 0;
+    let fail = false;
+    const fake = (spec: string): Provider => ({
+      id: spec,
+      async complete(r) {
+        calls++;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (fail) throw new ProviderError("down");
+        return { text: r.prompt, ms: 5, cost: 0.01 };
+      },
+    });
+    const cache = fileCache(await mkdtemp(join(tmpdir(), "regressly-cache-")));
+    const result = await run([same], { providerFor: fake, cache, concurrency: 5 });
+    expect(result.passed).toBe(5);
+    expect(calls).toBe(1);
+    expect(result.cached).toBe(4);
+    // a failed call is reported for every case that waited for it, and isn't kept
+    fail = true;
+    const other = memoryCache();
+    const down = await run([same], { providerFor: fake, cache: other, concurrency: 5 });
+    expect(down.suites[0].cases.map((c) => c.error)).toEqual(Array(5).fill("down"));
+    fail = false;
+    expect((await run([same], { providerFor: fake, cache: other })).passed).toBe(5);
+  });
+
   it("does not cache failed calls or the echo model", async () => {
     const cache = memoryCache();
     await run([suite], { model: "echo", cache });

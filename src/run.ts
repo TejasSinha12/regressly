@@ -125,10 +125,25 @@ async function complete(provider: Provider, request: Request, round: number, opt
   const saved = await cache.get(key);
   // priced after reading, so a changed price applies to saved answers too
   if (saved) return withPrice(provider.id, { ...saved, cached: true }, prices);
-  const answer = await provider.complete(request);
-  await cache.set(key, answer);
-  return withPrice(provider.id, answer, prices);
+  // another case may be sending this very prompt right now: wait for its answer instead of paying for a second one
+  const calls = inFlight.get(cache) ?? new Map<string, Promise<Completion>>();
+  inFlight.set(cache, calls);
+  const asked = calls.get(key);
+  if (asked) return withPrice(provider.id, { ...(await asked), cached: true }, prices);
+  const call = provider.complete(request).then(async (answer) => {
+    await cache.set(key, answer);
+    return answer;
+  });
+  calls.set(key, call);
+  try {
+    return withPrice(provider.id, await call, prices);
+  } finally {
+    calls.delete(key);
+  }
 }
+
+/** The model calls being made right now, by cache key, for each cache. */
+const inFlight = new WeakMap<AnswerCache, Map<string, Promise<Completion>>>();
 
 interface Job {
   suite: Suite;

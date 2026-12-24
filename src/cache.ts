@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Completion, Request } from "./providers.js";
@@ -38,7 +38,7 @@ export function fileCache(dir = join(".regressly", "cache")): AnswerCache {
       const file = path(key);
       await mkdir(join(dir, key.slice(0, 2)), { recursive: true });
       // write then rename, so a run stopped halfway never leaves a broken answer behind
-      const temp = `${file}.${process.pid}.tmp`;
+      const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
       await writeFile(temp, JSON.stringify(answer));
       await rename(temp, file);
     },
