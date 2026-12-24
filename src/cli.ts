@@ -150,10 +150,15 @@ const GITIGNORE = "# written by regressly: commit your baseline, not the cache\n
 
 async function save(result: RunResult, out?: string) {
   const text = JSON.stringify(result, null, 2) + "\n";
-  await mkdir(".regressly", { recursive: true });
-  const ignore = join(".regressly", ".gitignore");
-  if (!(await exists(ignore))) await writeFile(ignore, GITIGNORE);
-  await writeFile(join(".regressly", "last.json"), text);
+  try {
+    await mkdir(".regressly", { recursive: true });
+    const ignore = join(".regressly", ".gitignore");
+    if (!(await exists(ignore))) await writeFile(ignore, GITIGNORE);
+    await writeFile(join(".regressly", "last.json"), text);
+  } catch (error) {
+    // the answers are already paid for: show them, whatever happened to this copy
+    console.error(`Could not write .regressly/last.json: ${(error as Error).message}`);
+  }
   if (out) {
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, text);
@@ -272,7 +277,7 @@ async function test(args: string[]) {
     concurrency,
     repeat,
     judgeModel: values["judge-model"],
-    cache: values["no-cache"] ? undefined : fileCache(),
+    cache: values["no-cache"] ? undefined : fileCache(undefined, (error) => console.error(`Could not save answers for the next run, so it will pay for them again: ${error.message}`)),
     onCase: () => {
       done++;
       if (!quiet) process.stderr.write(`\r${dim(`${done}/${calls}`)}`);

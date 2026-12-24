@@ -52,6 +52,20 @@ describe("file cache", () => {
   });
 });
 
+describe("a cache that can't be written", () => {
+  it("doesn't stop the run, and says so once", async () => {
+    // a file where the cache folder should be: nothing can be created under it
+    const blocked = join(await mkdtemp(join(tmpdir(), "regressly-cache-")), "file");
+    await writeFile(blocked, "");
+    const errors: string[] = [];
+    const cache = fileCache(blocked, (error) => errors.push(error.message));
+    const suite = parseSuite("model: x:y\nprompt: '{{q}}'\nexpect: [{ min-words: 1 }]\ncases: [{ vars: { q: a } }, { vars: { q: b } }]", "s.yaml");
+    const result = await run([suite], { cache, providerFor: (id) => ({ id, complete: async (r) => ({ text: r.prompt, ms: 1 }) }) });
+    expect(result.passed).toBe(2);
+    expect(errors).toHaveLength(1);
+  });
+});
+
 describe("run with a cache", () => {
   const suite = parseSuite("model: anthropic:claude-haiku-5-5\nprompt: '{{q}}'\ncases:\n  - vars: { q: a }\n    expect: [{ contains: a }]\n  - vars: { q: b }\n    expect: [{ contains: b }]\n", "s.yaml");
 

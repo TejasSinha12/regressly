@@ -22,8 +22,13 @@ export function cacheKey(model: string, request: Request, round = 0): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-/** One small JSON file per answer under `dir` (default .regressly/cache). Unreadable files count as a miss. */
-export function fileCache(dir = join(".regressly", "cache")): AnswerCache {
+/**
+ * One small JSON file per answer under `dir` (default .regressly/cache). Unreadable files count as a miss. An answer
+ * that can't be saved (a full disk, a read-only folder) is still a good answer, so the run goes on without saving:
+ * `onSaveError` hears about the first one.
+ */
+export function fileCache(dir = join(".regressly", "cache"), onSaveError?: (error: Error) => void): AnswerCache {
+  let failed = false;
   const path = (key: string) => join(dir, key.slice(0, 2), `${key}.json`);
   return {
     async get(key) {
@@ -36,11 +41,16 @@ export function fileCache(dir = join(".regressly", "cache")): AnswerCache {
     },
     async set(key, answer) {
       const file = path(key);
-      await mkdir(join(dir, key.slice(0, 2)), { recursive: true });
-      // write then rename, so a run stopped halfway never leaves a broken answer behind
-      const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-      await writeFile(temp, JSON.stringify(answer));
-      await rename(temp, file);
+      try {
+        await mkdir(join(dir, key.slice(0, 2)), { recursive: true });
+        // write then rename, so a run stopped halfway never leaves a broken answer behind
+        const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+        await writeFile(temp, JSON.stringify(answer));
+        await rename(temp, file);
+      } catch (error) {
+        if (!failed) onSaveError?.(error as Error);
+        failed = true;
+      }
     },
   };
 }

@@ -28,6 +28,18 @@ beforeAll(async () => {
 });
 
 describe("cli (built)", () => {
+  it("shows the results even when .regressly can't be written", async () => {
+    const home = dir;
+    dir = await mkdtemp(join(tmpdir(), "regressly-cli-"));
+    await writeFile(join(dir, "t.yaml"), "model: echo\nprompt: hi\ncases: [{ expect: [{ contains: hi }] }]");
+    await writeFile(join(dir, ".regressly"), "a file, not a folder");
+    const out = await cli("test", "t.yaml");
+    dir = home;
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain("All cases passed.");
+    expect(out.stderr).toContain("Could not write .regressly/last.json");
+  });
+
   it("init, test, then catches a regression against the saved baseline", async () => {
     expect((await cli("init")).stdout).toContain("Created regressly/example.yaml and .regressly.yaml");
     const first = await cli("test", "--out", ".regressly/base.json");
