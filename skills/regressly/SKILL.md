@@ -127,6 +127,10 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   or a TypeScript type next to the call): `type`, `properties`, `required`, `enum`, `items`, `additionalProperties`,
   `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`. A keyword regressly doesn't support is an error, not
   skipped, so simplify `oneOf`/`$ref` into what the code checks.
+- If the app sends a schema with the request (`output_config.format`, `response_format`, a `parse()` helper), send the
+  same one: `output-schema: { file: ../schemas/ticket.json }`, or the schema written in the test file. The bare schema
+  and a pasted `response_format` value both work. When a helper builds it from a Pydantic or zod model, write out the
+  JSON Schema the app sends.
 - `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
   (also `one-of: [...]`, `contains: text` (or an item of a list), `icontains: text`, `regex: "/^\\d{4}-/"`, `min` and
   `max` for a number like a confidence score, or no test to just require the field). Quote paths with brackets inside
@@ -148,6 +152,11 @@ For files with `tools:`:
 - `no-tool-call: [refund_order]` for tools the model must not use on this input (a refund without a person's OK, a
   delete), and `no-tool-call: true` when it should just answer (small talk, a question the prompt already answers).
 - A tool check can only name a tool in the file's `tools:`; a typo is an error before any model call.
+- **Test the step after the tool too.** Give the case `tool-results:`, the calls already made and what came back, and
+  check what the model does next: `tool-results: [{ call: get_order, args: { order_id: "77" }, result: { error: order
+  not found } }]`. `result` is text, `{ file: fixtures/order.json }`, or a map or list (sent as JSON). Copy the shape
+  the app's tool really returns. Cover the normal result, an empty one and an error: that is where models make things
+  up. `judge: says only what the lookup returned` sees the results.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the
@@ -162,7 +171,8 @@ same when `--model` changes, so scores stay comparable.
 
 A check can use the case's vars: a file-level `- icontains: "{{expected}}"` checks each case against its own
 `expected` var. In `json-field` and `tool-call` args, a var that reads as a number, true/false or a list matches the
-answer as that value or as text, so a CSV column works for `equals: "{{priority}}"`. Settings and checks are spelled with dashes (`max-tokens`, `judge-model`); a name regressly doesn't
+answer as that value or as text, so a CSV column works for `equals: "{{priority}}"`. A var can hold a whole list too:
+`contains-all: "{{must_mention}}"` with `must_mention: [30 days, receipt]`. Settings and checks are spelled with dashes (`max-tokens`, `judge-model`); a name regressly doesn't
 know is an error that suggests the right one.
 
 **If the repo already has a list of example inputs** (a CSV, JSONL or JSON file of questions, tickets, labelled

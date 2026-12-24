@@ -67,13 +67,17 @@ regressly never runs the tools; it checks which ones the model asked to call.
   With `tools:`, use `tool-call: { name: get_order, args: { order_id: "123" } }` when an input must make the model
   call a tool (args are optional; listed ones must match; free-text args can match loosely with
   `{ icontains: x }`, `{ regex: x }`, `{ one-of: [...] }`, `{ min, max }` or `{ exists: true }`), `no-tool-call: [refund_order]` for tools it must not use on
-  that input, and `no-tool-call: true` when it should just answer. For tone or "doesn't invent facts", add
+  that input, and `no-tool-call: true` when it should just answer. Test the reply after a tool returned as well: a
+  case's `tool-results: [{ call: get_order, args: {...}, result: {...} }]` holds the calls already made and their
+  results (text, `{ file: ... }`, or a map sent as JSON); cover an empty result and an error. If the app sends a schema
+  for structured output, send the same one with `output-schema:` (the schema, or `{ file: schema.json }`). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
   cases are cached and cost nothing to rerun.
 - If the repo already has example inputs in a CSV, JSONL or JSON file, use it: `cases: { file: ../data/questions.csv }`
   makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
-  In `json-field` and `tool-call` args a var like `2` matches the number and the text.
+  In `json-field` and `tool-call` args a var like `2` matches the number and the text. A var can hold a whole list:
+  `contains-all: "{{must_mention}}"`.
 - Models: `anthropic:`, `openai:`, `gemini:`, `groq:`, `openrouter:` and `ollama:`, each followed by the model name.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
