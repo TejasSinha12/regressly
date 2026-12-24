@@ -31,6 +31,15 @@ export interface ToolCall {
   input: unknown;
 }
 
+/** The JSON Schema the app asks the model to answer in (structured outputs). */
+export interface OutputSchema {
+  /** OpenAI wants a name for it; Claude has none. */
+  name: string;
+  schema: Record<string, unknown>;
+  /** OpenAI's strict mode. Claude always holds the answer to the schema. */
+  strict: boolean;
+}
+
 /** A tool the model already called in this turn, and what the app gave back. */
 export interface ToolResult extends ToolCall {
   result: string;
@@ -48,6 +57,7 @@ export interface Request {
   tools?: Tool[];
   /** After the prompt: the calls the model made and their results, in order. The answer is what it says or calls next. */
   toolResults?: ToolResult[];
+  outputSchema?: OutputSchema;
 }
 
 export interface Provider {
@@ -123,11 +133,15 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
         // created on first use, so a missing key is reported as a clear error for this model only
         client ??= new Anthropic();
         // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
+        const outputConfig = {
+          ...(request.effort && !NO_EFFORT.test(model) ? { effort: request.effort } : {}),
+          ...(request.outputSchema ? { format: { type: "json_schema" as const, schema: request.outputSchema.schema } } : {}),
+        };
         const params: Anthropic.MessageCreateParamsNonStreaming = {
           model,
           max_tokens: request.maxTokens,
           ...(request.system ? { system: request.system } : {}),
-          ...(request.effort && !NO_EFFORT.test(model) ? { output_config: { effort: request.effort } } : {}),
+          ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
           ...(request.tools?.length
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
@@ -195,11 +209,12 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       const tools = request.tools?.length
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
         : {};
+      const format = request.outputSchema ? { response_format: { type: "json_schema", json_schema: request.outputSchema } } : {};
       for (let attempt = 0; ; attempt++) {
         // timed per attempt: waiting out a rate limit says nothing about how fast the model answers
         const start = performance.now();
         const sent = { limitField, sendTemperature };
-        const body = JSON.stringify({ model, messages, ...(sendTemperature ? { temperature: request.temperature } : {}), [limitField]: request.maxTokens, ...tools });
+        const body = JSON.stringify({ model, messages, ...(sendTemperature ? { temperature: request.temperature } : {}), [limitField]: request.maxTokens, ...tools, ...format });
         let response: Response;
         try {
           response = await fetchImpl(url, {

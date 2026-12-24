@@ -197,6 +197,7 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     maxTokens: suite.maxTokens,
     effort: suite.effort,
     ...(suite.tools?.length ? { tools: suite.tools } : {}),
+    ...(suite.outputSchema ? { outputSchema: suite.outputSchema } : {}),
     ...(c.toolResults?.length ? { toolResults: c.toolResults } : {}),
   };
   const checks = [...suite.expect, ...c.expect];

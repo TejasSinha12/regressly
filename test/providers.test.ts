@@ -149,6 +149,16 @@ describe("anthropic provider", () => {
     ]);
   });
 
+  it("asks for an answer in the app's schema, next to the effort setting", async () => {
+    reply = { status: 200, body: message("{}") };
+    const outputSchema = { name: "answer", schema: { type: "object", properties: {} }, strict: true };
+    const format = { type: "json_schema", schema: outputSchema.schema };
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, effort: "low", outputSchema });
+    expect(lastBody.output_config).toEqual({ effort: "low", format });
+    await anthropicProvider("claude-haiku-4-5", client).complete({ ...request, effort: "low", outputSchema });
+    expect(lastBody.output_config).toEqual({ format });
+  });
+
   it("explains API errors in plain words", async () => {
     reply = { status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } };
     await expect(anthropicProvider("claude-opus-5-5", client).complete(request)).rejects.toThrow(/ANTHROPIC_API_KEY/);
@@ -200,6 +210,19 @@ describe("openai-compatible provider", () => {
       { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_order", arguments: '{"id":"123"}' } }] },
       { role: "tool", tool_call_id: "call_1", content: "shipped" },
     ]);
+  });
+
+  it("sends the app's schema as response_format", async () => {
+    let body: Record<string, unknown> = {};
+    const fake = (async (_: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return Response.json({ choices: [{ message: { content: "{}" } }] });
+    }) as unknown as typeof fetch;
+    const outputSchema = { name: "ticket", schema: { type: "object" }, strict: false };
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, outputSchema });
+    expect(body.response_format).toEqual({ type: "json_schema", json_schema: outputSchema });
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete(request);
+    expect(body).not.toHaveProperty("response_format");
   });
 
   it("offers tools as functions and reads tool_calls, keeping broken arguments as text", async () => {

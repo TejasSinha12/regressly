@@ -7,7 +7,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
-import type { Tool, ToolResult } from "./providers.js";
+import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
 /**
@@ -44,6 +44,8 @@ export interface Suite {
   history: Turn[];
   /** Tools (functions) the model may call. Calls are recorded and checked, never run. */
   tools: Tool[];
+  /** The JSON Schema the app asks the model to answer in, sent with every case. */
+  outputSchema?: OutputSchema;
   /** Checks applied to every case, on top of the case's own. */
   expect: Check[];
   cases: Case[];
@@ -70,7 +72,7 @@ export type Effort = (typeof EFFORTS)[number];
 
 export class SuiteError extends Error {}
 
-const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "expect", "cases"];
+const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "output-schema", "expect", "cases"];
 const CASE_KEYS = ["name", "vars", "history", "tool-results", "expect"];
 
 /**
@@ -204,6 +206,43 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
     throw new SuiteError(`${where}: history must end with an assistant message, since the prompt is the user's next message`);
   }
   return turns;
+}
+
+/**
+ * `output-schema:` is the schema the app sends to get its answer as JSON: the bare JSON Schema, Claude's
+ * `{ type: json_schema, schema }`, OpenAI's whole `response_format`, or `{ file: schema.json }` holding any of these.
+ * A bare schema is sent in OpenAI's strict mode; a response_format keeps its own setting.
+ */
+function outputSchemaOf(value: unknown, file: string, read: ReadText): OutputSchema | undefined {
+  if (value === undefined || value === null) return undefined;
+  let where = `${file}: "output-schema"`;
+  if (isFileRef(value)) {
+    const ref = value.file;
+    const path = resolveFileRef(ref, file);
+    let text: string;
+    try {
+      text = read(path);
+    } catch {
+      throw new SuiteError(`${where} points to ${ref}, which could not be read (looked for ${path})`);
+    }
+    try {
+      value = parse(text);
+    } catch (error) {
+      throw new SuiteError(`${where}: ${ref} is not valid JSON or YAML: ${(error as Error).message.split("\n")[0]}`);
+    }
+    where += ` (from ${ref})`;
+  }
+  const wrapped = isMap(value) && value.type === "json_schema" ? (isMap(value.json_schema) ? value.json_schema : value) : undefined;
+  const schema = wrapped ? wrapped.schema : value;
+  if (!isMap(schema) || (schema.type !== "object" && !("$ref" in schema) && !("anyOf" in schema))) {
+    throw new SuiteError(`${where} must be the JSON Schema the app sends, e.g. { type: object, properties: { category: { type: string } }, required: [category], additionalProperties: false }`);
+  }
+  return {
+    name: typeof wrapped?.name === "string" ? wrapped.name : "answer",
+    schema,
+    // OpenAI's own default, when a pasted response_format says nothing, is not strict
+    strict: isMap(wrapped) && "json_schema" in (value as object) ? wrapped.strict === true : true,
+  };
 }
 
 /**
@@ -537,6 +576,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const sharedVars = varsOf(s.vars, file, file, read);
   const history = historyOf(s.history, file) ?? [];
   const tools = toolsOf(s.tools, file, read);
+  const outputSchema = outputSchemaOf(s["output-schema"], file, read);
   const names = new Set<string>();
   const cases = written.map(({ entry: c, from }, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
@@ -601,6 +641,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     effort: s.effort as Effort | undefined,
     history,
     tools,
+    ...(outputSchema ? { outputSchema } : {}),
     expect: shared,
     cases,
   };

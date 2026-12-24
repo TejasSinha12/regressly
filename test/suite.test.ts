@@ -109,6 +109,20 @@ cases:
     expect(() => parseSuite('prompt: hi\ncases:\n  - vars: { low: few }\n    expect: [{ json-field: { path: n, min: "{{low}}" } }]', "a.yaml")).toThrow(/min needs a number/);
   });
 
+  it("reads the schema the app asks for, bare, in either API's wrapping, or from a file", () => {
+    const schema = { type: "object", properties: { category: { type: "string" } } };
+    const read = (value: unknown, file = "") => parseSuite(JSON.stringify({ prompt: "hi", "output-schema": value, cases: [{ expect: [{ json: true }] }] }), "a.yaml", { read: () => file }).outputSchema;
+    expect(read(schema)).toEqual({ name: "answer", schema, strict: true });
+    expect(read({ type: "json_schema", schema })).toEqual({ name: "answer", schema, strict: true });
+    expect(read({ type: "json_schema", json_schema: { name: "ticket", schema } })).toEqual({ name: "ticket", schema, strict: false });
+    const openai = { type: "json_schema", json_schema: { name: "ticket", schema, strict: true } };
+    expect(read({ file: "s.json" }, JSON.stringify(openai))).toEqual({ name: "ticket", schema, strict: true });
+    expect(read(undefined)).toBeUndefined();
+    expect(() => read({ category: "string" })).toThrow(/"output-schema" must be the JSON Schema the app sends/);
+    expect(() => read({ file: "s.json" }, "[1]")).toThrow(/\(from s.json\) must be the JSON Schema/);
+    expect(() => read({ file: "../../s.json" })).toThrow(/outside the project folder/);
+  });
+
   it("reads the results of tools the model already called, with the case's vars filled in", () => {
     const file = (results: string, tools = "tools: [{ name: get_order }]") => `prompt: hi\n${tools}\ncases:\n  - name: a\n    vars: { id: "12", note: 'say "hi"' }\n    tool-results: ${results}\n    expect: [{ contains: x }]`;
     const read = (results: string) => parseSuite(file(results), "t/a.yaml", { read: (path) => `text of ${path}` }).cases[0].toolResults;

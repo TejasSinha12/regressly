@@ -457,6 +457,17 @@ cases:
       - answer looks like English (en), not Spanish (es)
 ```
 
+**If the app asks for structured output** (Claude's `output_config.format`, OpenAI's `response_format`), the test should
+ask the same way, or it tests a different request:
+
+```yaml
+output-schema: { file: ../schemas/ticket.json }   # or the schema written here
+```
+
+It takes the bare JSON Schema, or the whole `format` / `response_format` value pasted from the app, and sends it in the
+form each API wants. A bare schema goes to OpenAI-compatible APIs in strict mode. The answer then has the right shape,
+so spend the checks on the values: `json-field: { path: category, equals: billing }`.
+
 Prompts that answer with a single label (a classifier, a router, a yes/no grader) get `one-of`, which accepts the
 label however the model dresses it (`"Positive."`, `**positive**`) but not a sentence around it, just like code
 that compares the label would. `starts-with` is for answers that must open with a verdict:

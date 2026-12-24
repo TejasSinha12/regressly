@@ -20,6 +20,7 @@ export function cacheKey(model: string, request: Request, round = 0, server?: st
   // same for tools: a changed tool name, description or schema is a new question for the model
   if (request.tools?.length) parts.push({ tools: request.tools });
   if (request.toolResults?.length) parts.push({ toolResults: request.toolResults });
+  if (request.outputSchema) parts.push({ outputSchema: request.outputSchema });
   // and for a server the user chose: "openai:local-model" may be a different model on each one
   if (server) parts.push({ server });
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
