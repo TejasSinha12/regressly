@@ -48,7 +48,7 @@ describe("--budget", () => {
     await run([suite], { model: "openai:x", prices: own, providerFor: paid(1_000_000), concurrency: 1, budget });
     expect(budget.spent).toBe(4);
     calls = 0;
-    await expect(run([suite], { model: "openai:y", providerFor: paid(1), budget: new Budget(1) })).rejects.toThrow(/--budget needs the price of openai:y/);
+    await expect(run([suite], { model: "openai:y", providerFor: paid(1), budget: new Budget(1) })).rejects.toThrow(/a budget needs the price of openai:y/);
     expect(calls).toBe(0);
     await expect(run([suite], { model: "echo", budget: new Budget(1) })).resolves.toBeDefined();
   });
@@ -82,7 +82,7 @@ describe("--budget", () => {
       expect(stopped.code).toBe(1);
       expect(served).toBe(2);
       expect(stopped.stderr).toContain("Spent $0.20 of the $0.2 budget.");
-      expect(stopped.stdout).toContain("run again with a higher --budget to go on from here");
+      expect(stopped.stdout).toContain("run again with a higher budget (--budget, or budget: in .regressly.yaml) to go on from here");
       const rest = await cli("--budget", "1");
       expect(rest.code).toBe(0);
       expect(served).toBe(5);
@@ -91,5 +91,14 @@ describe("--budget", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("a budget that comes from .regressly.yaml", () => {
+  it("is named as a setting too, not only as a flag", () => {
+    const budget = new Budget(0.5);
+    expect(() => budget.needsPrice("openai:mystery")).toThrow("a budget needs the price of openai:mystery");
+    budget.spent = 0.5;
+    expect(() => budget.check()).toThrow("budget: in .regressly.yaml");
   });
 });

@@ -19,13 +19,13 @@ export class Budget {
   needsPrice(model: string): void {
     if (model === "echo" || model.startsWith("ollama:") || this.prices?.[model]) return;
     if (model.startsWith("anthropic:") && priceOf(model.slice("anthropic:".length), 0, 0) !== undefined) return;
-    throw new ProviderError(`--budget needs the price of ${model}. Add it under "prices:" in .regressly.yaml, e.g. "${model}: { input: 1, output: 4 }" (dollars per million tokens)`);
+    throw new ProviderError(`a budget needs the price of ${model}. Add it under "prices:" in .regressly.yaml, e.g. "${model}: { input: 1, output: 4 }" (dollars per million tokens)`);
   }
 
   /** Called before each paid call. */
   check(): void {
     if (this.unknown) throw new ProviderError(`not called, to stay in the budget: ${this.unknown} didn't say how many tokens it used, so its cost is unknown`);
-    if (this.spent >= this.limit) throw new ProviderError(`not called: the budget of $${this.limit} is used up. The answers so far are saved, so run again with a higher --budget to go on from here`);
+    if (this.spent >= this.limit) throw new ProviderError(`not called: the budget of $${this.limit} is used up. The answers so far are saved, so run again with a higher budget (--budget, or budget: in .regressly.yaml) to go on from here`);
   }
 
   add(model: string, answer: Completion): void {
