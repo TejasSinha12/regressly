@@ -115,6 +115,7 @@ function pricesOf(value: unknown, file: string): Prices {
     const input = amount(p?.input);
     const output = amount(p?.output);
     if (!p || typeof p !== "object" || !(input >= 0) || !(output >= 0)) throw new ConfigError(`${file}: the price of "${model}" needs input and output, ${example}`);
+    if (!/^[^:]+:./.test(model)) throw new ConfigError(`${file}: the price of "${model}" would never be used: write the model as provider:model, e.g. "openai:${model}"`);
     prices[model] = { input, output };
   }
   return prices;

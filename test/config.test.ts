@@ -91,3 +91,9 @@ describe("prices left empty", () => {
     expect(parseConfig('prices: { "openai:x": { input: 0, output: "$4.50" } }', "f").prices).toEqual({ "openai:x": { input: 0, output: 4.5 } });
   });
 });
+
+describe("a price for a model without its provider", () => {
+  it("is refused, since no model has that name", () => {
+    expect(() => parseConfig("prices: { my-model: { input: 1, output: 4 } }", "f")).toThrow('write the model as provider:model, e.g. "openai:my-model"');
+  });
+});
