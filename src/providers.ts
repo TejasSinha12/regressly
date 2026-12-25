@@ -254,7 +254,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             await sleep(asked ?? 1000 * 2 ** attempt);
             continue;
           }
-          if (response.status === 429) throw new ProviderError(`${id} rate limit hit, even after retries. Run with a lower --concurrency. ${(await response.text()).slice(0, 200)}`.trim());
+          if (response.status === 429) throw new ProviderError(`${id} rate limit hit, even after retries. Run with a lower --concurrency. ${errorMessage(await response.text())}`.trim());
         }
         if (!response.ok) {
           const full = await response.text();
@@ -270,7 +270,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             attempt--;
             continue;
           }
-          const detail = full.slice(0, 300);
+          const detail = errorMessage(full);
           if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
           throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
         }
@@ -312,6 +312,19 @@ export function retryAfter(header: string | null, now = Date.now()): number | un
   const seconds = Number(header);
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
   return Number.isNaN(ms) ? undefined : Math.max(0, ms);
+}
+
+/** What went wrong, from a server's error body: { error: { message } }, Gemini's list of these, Ollama's { error }, or plain text. */
+function errorMessage(body: string): string {
+  let data: any;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+  }
+  const first = Array.isArray(data) ? data[0] : data;
+  const message = first?.error?.message ?? first?.error ?? first?.message ?? first?.detail;
+  return (typeof message === "string" ? message.replace(/\s+/g, " ").trim() : body).slice(0, 300);
 }
 
 /** The setting a 400 answer says this model doesn't take, from OpenAI's { error: { param, code } } body. */

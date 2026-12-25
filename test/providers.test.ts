@@ -459,3 +459,13 @@ describe("API keys", () => {
     expect(() => providerFor("groq:x", { GROQ_API_KEY: " \n" }, fetchImpl)).toThrow(/Set GROQ_API_KEY/);
   });
 });
+
+describe("a server's error", () => {
+  const fail = (status: number, body: unknown) => openaiCompatibleProvider("openai:x", "x", "http://test", undefined, replies({ status, body }).fetchImpl).complete(request);
+  it("is shown as its message, whatever the body looks like", async () => {
+    await expect(fail(404, { error: { message: "The model `x` does not exist", type: "invalid_request_error" } })).rejects.toThrow("openai:x returned 404: The model `x` does not exist");
+    await expect(fail(400, [{ error: { code: 400, message: "API key not valid." } }])).rejects.toThrow("openai:x returned 400: API key not valid.");
+    await expect(fail(400, { error: "invalid format" })).rejects.toThrow("openai:x returned 400: invalid format");
+    await expect(fail(403, "<html><h1>Forbidden</h1></html>")).rejects.toThrow("openai:x returned 403: Forbidden");
+  });
+});
