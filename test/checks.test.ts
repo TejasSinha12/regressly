@@ -275,3 +275,13 @@ group("one-of labels", () => {
     expect(run({ "one-of": ["positive"] }, "not positive").pass).toBe(false);
   });
 });
+
+group("words in languages without spaces", () => {
+  it("counts the words of a Chinese, Japanese or Thai answer", () => {
+    expect(countWords("我们提供三十天内的退款服务")).toBeGreaterThan(5);
+    expect(countWords("返金は三十日以内に可能です")).toBeGreaterThan(4);
+    expect(countWords("คืนเงินได้ภายในสามสิบวัน")).toBeGreaterThan(3);
+    expect(run({ "max-words": 3 }, "我们提供三十天内的退款服务").pass).toBe(false);
+    expect(countWords("Refunds take 30 days - well-known, isn't it?")).toBe(8);
+  });
+});
