@@ -91,7 +91,8 @@ runs:
           { echo "❌ **regressly: the tests could not run**"; echo; echo '~~~'; tail -n 15 "$RUNNER_TEMP/regressly-errors.txt" | cut -c1-500; echo '~~~'; } > "$summary"
         fi
         if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
-        if [ -f .regressly/last.json ]; then
+        # after exit code 2 this file can be from an earlier run
+        if [ "$code" != 2 ] && [ -f .regressly/last.json ]; then
           node -e 'const r = require("./.regressly/last.json"); console.log(`quality=${r.quality}\npassed=${r.passed}\ntotal=${r.total}`)' >> "$GITHUB_OUTPUT"
         fi
         echo "summary=$summary" >> "$GITHUB_OUTPUT"

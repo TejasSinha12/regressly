@@ -119,4 +119,16 @@ describe("GitHub Action", () => {
     expect(summary).toContain('unknown setting "expects". Did you mean "expect"?');
     expect(await readFile(join(temp, "output"), "utf8")).toContain("code=2");
   });
+
+  it("gives no score from an earlier run when the tests can't start", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-action-old-"));
+    await exec("node", [CLI, "init"], { cwd: repo });
+    await exec("node", [CLI, "test"], { cwd: repo });
+    const temp = await mkdtemp(join(tmpdir(), "regressly-runner-"));
+    const run = (await steps()).find((s) => s.id === "run")!;
+    await runStep(run, repo, { REGRESSLY_CLI: CLI, INPUT_COMPARE: "none", INPUT_TESTS: "missing.yaml", INPUT_ARGS: "", BASE_REF: "", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output"), GITHUB_STEP_SUMMARY: join(temp, "step-summary") });
+    const output = await readFile(join(temp, "output"), "utf8");
+    expect(output).toContain("code=2");
+    expect(output).not.toContain("quality=");
+  });
 });
