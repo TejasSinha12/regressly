@@ -1,6 +1,9 @@
+import { isIPv4, isIPv6 } from "node:net";
+
 /**
  * A small JSON Schema checker for the `json-schema` check. It covers the parts apps use to describe a model's JSON
- * answer: type, properties, required, additionalProperties, items, enum, const, lengths, ranges and pattern.
+ * answer, and all that Pydantic and zod write for one: type, properties, required, additionalProperties, items,
+ * prefixItems, enum, const, lengths, ranges, pattern, format, $ref to $defs, anyOf, oneOf and allOf.
  * Errors name the place in the answer, e.g. `$.items[2].price must be a number`.
  */
 
@@ -12,9 +15,33 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  // accepted and ignored, so schemas copied from an app still load
-  "$schema", "$id", "title", "description", "default", "examples",
+  "multipleOf", "uniqueItems", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
+  "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
 ]);
+
+/** A real calendar day, so 2026-02-30 is not a date. */
+function isDate(text: string): boolean {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text);
+  if (!m) return false;
+  const day = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
+}
+// the time zone may be left out: Pydantic takes such a datetime, and so do most date parsers
+const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d(:([0-5]\d|60)(\.\d+)?)?(z|[+-]\d\d:?\d\d)?$/i.test(text);
+
+const FORMATS: Record<string, (text: string) => boolean> = {
+  date: isDate,
+  time: isTime,
+  "date-time": (text) => /^.{10}[T ]/i.test(text) && isDate(text.slice(0, 10)) && isTime(text.slice(11)),
+  duration: (text) => /^P(?=.)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/.test(text),
+  email: (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),
+  hostname: (text) => text.length <= 253 && /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/i.test(text),
+  uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text),
+  uuid: (text) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(text),
+  ipv4: isIPv4,
+  ipv6: isIPv6,
+};
 
 function typeOf(value: unknown): string {
   if (value === null) return "null";
@@ -27,8 +54,20 @@ function isMap(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+/** The schema a "$ref" points to in the same document: "#", "#/$defs/Address". undefined when there is none. */
+function resolveRef(ref: unknown, root: Schema): Schema | undefined {
+  if (typeof ref !== "string" || !ref.startsWith("#")) return undefined;
+  let node: unknown = root;
+  for (const part of ref.slice(1).split("/").slice(1)) {
+    const key = decodeURIComponent(part).replace(/~1/g, "/").replace(/~0/g, "~");
+    if (!node || typeof node !== "object" || !Object.hasOwn(node, key)) return undefined;
+    node = (node as Record<string, unknown>)[key];
+  }
+  return isMap(node) ? node : undefined;
+}
+
 /** Check that a schema only uses keywords this checker understands, so nothing is silently skipped. */
-export function validateSchema(schema: unknown, path = "schema"): asserts schema is Schema {
+export function validateSchema(schema: unknown, path = "schema", root: unknown = schema): asserts schema is Schema {
   if (!isMap(schema)) throw new SchemaError(`${path} must be a map, e.g. { type: object, required: [name] }`);
   for (const key of Object.keys(schema)) {
     if (!KEYWORDS.has(key)) throw new SchemaError(`${path} uses "${key}", which regressly's json-schema check does not support`);
@@ -37,14 +76,32 @@ export function validateSchema(schema: unknown, path = "schema"): asserts schema
   for (const t of types) if (!TYPES.includes(t as string)) throw new SchemaError(`${path}: unknown type "${t}". Types: ${TYPES.join(", ")}`);
   if (schema.properties !== undefined) {
     if (!isMap(schema.properties)) throw new SchemaError(`${path}.properties must be a map`);
-    for (const [k, v] of Object.entries(schema.properties)) validateSchema(v, `${path}.properties.${k}`);
+    for (const [k, v] of Object.entries(schema.properties)) validateSchema(v, `${path}.properties.${k}`, root);
   }
   if (schema.required !== undefined && !(Array.isArray(schema.required) && schema.required.every((k) => typeof k === "string"))) {
     throw new SchemaError(`${path}.required must be a list of key names`);
   }
-  if (schema.items !== undefined) validateSchema(schema.items, `${path}.items`);
+  if (schema.items !== undefined) validateSchema(schema.items, `${path}.items`, root);
+  if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
+  for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
+    const list = schema[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || !list.length) throw new SchemaError(`${path}.${key} must be a list of schemas`);
+    list.forEach((s, i) => validateSchema(s, `${path}.${key}[${i}]`, root));
+  }
+  for (const key of ["$defs", "definitions"]) {
+    if (schema[key] === undefined) continue;
+    if (!isMap(schema[key])) throw new SchemaError(`${path}.${key} must be a map`);
+    for (const [k, v] of Object.entries(schema[key])) validateSchema(v, `${path}.${key}.${k}`, root);
+  }
+  if (schema.$ref !== undefined && !resolveRef(schema.$ref, root as Schema)) {
+    throw new SchemaError(`${path}: "$ref" points to ${JSON.stringify(schema.$ref)}, which is not in this schema. Write it like "#/$defs/Address"`);
+  }
+  if (schema.format !== undefined && !(typeof schema.format === "string" && Object.hasOwn(FORMATS, schema.format))) {
+    throw new SchemaError(`${path}: unknown format ${JSON.stringify(schema.format)}. Formats: ${Object.keys(FORMATS).join(", ")}`);
+  }
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
-    validateSchema(schema.additionalProperties, `${path}.additionalProperties`);
+    validateSchema(schema.additionalProperties, `${path}.additionalProperties`, root);
   }
   if (schema.enum !== undefined && !Array.isArray(schema.enum)) throw new SchemaError(`${path}.enum must be a list`);
   if (schema.pattern !== undefined) {
@@ -56,18 +113,58 @@ export function validateSchema(schema: unknown, path = "schema"): asserts schema
   }
 }
 
+/** The same JSON value, whatever order an object's keys are in. */
 function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+const article = (type: string) => `${/^[aeiou]/.test(type) ? "an" : "a"} ${type}`;
+
+/** The types a schema allows at its top, through $ref; undefined when it doesn't say. */
+function typesOf(schema: Schema, root: Schema): string[] | undefined {
+  for (let n = 0; schema.type === undefined && schema.$ref !== undefined && n < 20; n++) schema = resolveRef(schema.$ref, root) ?? {};
+  return schema.type === undefined ? undefined : ((Array.isArray(schema.type) ? schema.type : [schema.type]) as string[]);
+}
+
+/** Why a value fits none of a union's schemas: the errors of the one it was most likely meant to be. */
+function unionErrors(variants: Schema[], value: unknown, path: string, root: Schema, refs: Set<string>): string[] {
+  const actual = typeOf(value);
+  const possible = variants.filter((v) => typesOf(v, root)?.some((t) => t === actual || (t === "number" && actual === "integer")) ?? true);
+  if (!possible.length) {
+    const types = [...new Set(variants.flatMap((v) => typesOf(v, root)!))];
+    return [`${path} must be ${types.map(article).join(" or ")}, got ${actual === "integer" ? "number" : actual}`];
+  }
+  const closest = possible.map((v) => errorsIn(v, value, path, root, refs)).reduce((a, b) => (b.length < a.length ? b : a));
+  return possible.length === 1 ? closest : [`${path} fits none of the ${variants.length} shapes allowed (closest: ${closest.slice(0, 2).join("; ")})`];
 }
 
 /** Every way `value` breaks `schema`, as readable sentences. An empty list means it fits. */
 export function schemaErrors(schema: Schema, value: unknown, path = "$"): string[] {
+  return errorsIn(schema, value, path, schema, new Set());
+}
+
+/** `refs` holds the $refs already followed for this same value, so a schema that only points at itself ends. */
+function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, refs: Set<string>): string[] {
   const errors: string[] = [];
   const actual = typeOf(value);
   if (schema.type !== undefined) {
     const types = (Array.isArray(schema.type) ? schema.type : [schema.type]) as string[];
     const ok = types.some((t) => t === actual || (t === "number" && actual === "integer"));
-    if (!ok) return [`${path} must be ${types.map((t) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`)).join(" or ")}, got ${actual === "integer" ? "number" : actual}`];
+    if (!ok) return [`${path} must be ${types.map(article).join(" or ")}, got ${actual === "integer" ? "number" : actual}`];
+  }
+  if (typeof schema.$ref === "string" && !refs.has(schema.$ref)) {
+    errors.push(...errorsIn(resolveRef(schema.$ref, root) ?? {}, value, path, root, new Set([...refs, schema.$ref])));
+  }
+  for (const part of (schema.allOf ?? []) as Schema[]) errors.push(...errorsIn(part, value, path, root, refs));
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const variants = schema[key] as Schema[] | undefined;
+    if (!variants) continue;
+    const fits = variants.filter((v) => !errorsIn(v, value, path, root, refs).length).length;
+    if (!fits) errors.push(...unionErrors(variants, value, path, root, refs));
+    else if (key === "oneOf" && fits > 1) errors.push(`${path} fits ${fits} of the shapes in oneOf, which allows exactly one`);
   }
   if (schema.const !== undefined && !same(schema.const, value)) errors.push(`${path} must be ${JSON.stringify(schema.const)}`);
   if (schema.enum && !(schema.enum as unknown[]).some((e) => same(e, value))) {
@@ -79,7 +176,15 @@ export function schemaErrors(schema: Schema, value: unknown, path = "$"): string
     if (typeof schema.maxLength === "number" && length > schema.maxLength) errors.push(`${path} is ${length} characters, longer than ${schema.maxLength}`);
     if (typeof schema.pattern === "string" && !new RegExp(schema.pattern, "u").test(value)) errors.push(`${path} does not match /${schema.pattern}/`);
   }
+  if (typeof value === "string" && typeof schema.format === "string" && !FORMATS[schema.format]?.(value)) {
+    errors.push(`${path} is ${JSON.stringify(value.length > 40 ? value.slice(0, 39) + "…" : value)}, not a valid ${schema.format}`);
+  }
   if (typeof value === "number") {
+    if (typeof schema.multipleOf === "number") {
+      // 0.3 / 0.1 is 2.9999999999999996, so allow for how computers store decimals
+      const times = value / schema.multipleOf;
+      if (Math.abs(times - Math.round(times)) > 1e-9 * Math.max(1, Math.abs(times))) errors.push(`${path} is ${value}, not a multiple of ${schema.multipleOf}`);
+    }
     if (typeof schema.minimum === "number" && value < schema.minimum) errors.push(`${path} is ${value}, below ${schema.minimum}`);
     if (typeof schema.maximum === "number" && value > schema.maximum) errors.push(`${path} is ${value}, above ${schema.maximum}`);
     if (typeof schema.exclusiveMinimum === "number" && value <= schema.exclusiveMinimum) errors.push(`${path} is ${value}, must be above ${schema.exclusiveMinimum}`);
@@ -88,16 +193,26 @@ export function schemaErrors(schema: Schema, value: unknown, path = "$"): string
   if (Array.isArray(value)) {
     if (typeof schema.minItems === "number" && value.length < schema.minItems) errors.push(`${path} has ${value.length} items, fewer than ${schema.minItems}`);
     if (typeof schema.maxItems === "number" && value.length > schema.maxItems) errors.push(`${path} has ${value.length} items, more than ${schema.maxItems}`);
-    if (isMap(schema.items)) value.forEach((item, i) => errors.push(...schemaErrors(schema.items as Schema, item, `${path}[${i}]`)));
+    if (schema.uniqueItems === true) {
+      const twice = value.find((item, i) => value.slice(0, i).some((earlier) => same(earlier, item)));
+      if (twice !== undefined) errors.push(`${path} has ${JSON.stringify(twice)} more than once`);
+    }
+    // a tuple: the first items have their own schemas, and `items` is for the rest
+    const fixed = (schema.prefixItems ?? []) as Schema[];
+    value.forEach((item, i) => {
+      const own = fixed[i] ?? schema.items;
+      if (isMap(own)) errors.push(...errorsIn(own, item, `${path}[${i}]`, root, new Set()));
+    });
   }
   if (isMap(value)) {
     const properties = (schema.properties ?? {}) as Record<string, Schema>;
-    for (const key of (schema.required ?? []) as string[]) if (!(key in value)) errors.push(`${path} is missing "${key}"`);
+    for (const key of (schema.required ?? []) as string[]) if (!Object.hasOwn(value, key)) errors.push(`${path} is missing "${key}"`);
     for (const [key, child] of Object.entries(value)) {
       const where = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
-      if (key in properties) errors.push(...schemaErrors(properties[key], child, where));
+      if (isMap(schema.propertyNames) && errorsIn(schema.propertyNames, key, "", root, new Set()).length) errors.push(`${path} has the key ${JSON.stringify(key)}, which the schema does not allow`);
+      if (Object.hasOwn(properties, key)) errors.push(...errorsIn(properties[key], child, where, root, new Set()));
       else if (schema.additionalProperties === false) errors.push(`${path} has "${key}", which the schema does not allow`);
-      else if (isMap(schema.additionalProperties)) errors.push(...schemaErrors(schema.additionalProperties, child, where));
+      else if (isMap(schema.additionalProperties)) errors.push(...errorsIn(schema.additionalProperties, child, where, root, new Set()));
     }
   }
   return errors;

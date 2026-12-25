@@ -34,10 +34,63 @@ describe("json-schema", () => {
   });
 
   it("refuses schema keywords it does not understand instead of skipping them", () => {
-    expect(() => validateSchema({ type: "object", oneOf: [] })).toThrow(/"oneOf"/);
+    expect(() => validateSchema({ type: "object", if: {} })).toThrow(/"if"/);
+    expect(() => validateSchema({ type: "string", format: "phone" })).toThrow(/unknown format "phone"/);
+    expect(() => validateSchema({ properties: { a: { $ref: "#/$defs/Gone" } } })).toThrow(/schema.properties.a: "\$ref" points to "#\/\$defs\/Gone"/);
+    expect(() => validateSchema({ anyOf: [] })).toThrow(/anyOf must be a list/);
     expect(() => validateSchema({ type: "text" })).toThrow(/unknown type "text"/);
     expect(() => validateSchema({ properties: { a: { pattern: "(" } } })).toThrow(/schema.properties.a.pattern/);
     expect(() => parseCheck({ "json-schema": { minLenght: 3 } }, "f.yaml, case 1")).toThrow(/f.yaml, case 1: schema uses "minLenght"/);
+  });
+
+  it("follows $ref into $defs, as Pydantic writes nested models, also when a model holds itself", () => {
+    const tree = {
+      $defs: { Node: { type: "object", required: ["name"], properties: { name: { type: "string" }, children: { type: "array", items: { $ref: "#/$defs/Node" } } } } },
+      $ref: "#/$defs/Node",
+    };
+    expect(() => validateSchema(tree)).not.toThrow();
+    expect(schemaErrors(tree, { name: "a", children: [{ name: "b", children: [] }] })).toEqual([]);
+    expect(schemaErrors(tree, { name: "a", children: [{ name: "b", children: [{ name: 3 }] }] })).toEqual(["$.children[0].children[0].name must be a string, got number"]);
+    // points only at itself: says nothing, and must end
+    expect(schemaErrors({ $defs: { A: { anyOf: [{ $ref: "#/$defs/A" }] } }, $ref: "#/$defs/A" }, 1)).toEqual([]);
+  });
+
+  it("explains a value that fits no shape of a union by the one it was meant to be", () => {
+    const nullable = { anyOf: [{ type: "string", format: "date" }, { type: "null" }] };
+    expect(schemaErrors(nullable, null)).toEqual([]);
+    expect(schemaErrors(nullable, "2026-02-28")).toEqual([]);
+    expect(schemaErrors(nullable, "2026-02-30")).toEqual(['$ is "2026-02-30", not a valid date']);
+    expect(schemaErrors(nullable, 5)).toEqual(["$ must be a string or a null, got number"]);
+    const shapes = {
+      oneOf: [
+        { type: "object", required: ["kind", "km"], properties: { kind: { const: "walk" }, km: { type: "number" } } },
+        { type: "object", required: ["kind", "line"], properties: { kind: { const: "bus" }, line: { type: "string" } } },
+      ],
+      discriminator: { propertyName: "kind" },
+    };
+    expect(() => validateSchema(shapes)).not.toThrow();
+    expect(schemaErrors(shapes, { kind: "bus", line: "M1" })).toEqual([]);
+    expect(schemaErrors(shapes, { kind: "bus", line: 4 })).toEqual(["$ fits none of the 2 shapes allowed (closest: $.line must be a string, got number)"]);
+    expect(schemaErrors({ oneOf: [{ type: "number" }, { type: "integer" }] }, 4)[0]).toMatch(/fits 2 of the shapes/);
+    expect(schemaErrors({ allOf: [{ type: "string" }, { minLength: 3 }] }, "ab")).toEqual(["$ is 2 characters, shorter than 3"]);
+  });
+
+  it("checks formats, multiples, tuples and repeated items", () => {
+    const ok = (format: string, text: string) => schemaErrors({ format }, text).length === 0;
+    expect([ok("date-time", "2026-12-25T10:30:00Z"), ok("date-time", "2026-12-25T10:30:00"), ok("date-time", "25/12/2026")]).toEqual([true, true, false]);
+    expect([ok("email", "a@example.com"), ok("email", "a at example")]).toEqual([true, false]);
+    expect([ok("uuid", "123e4567-e89b-12d3-a456-426614174000"), ok("uuid", "123")]).toEqual([true, false]);
+    expect([ok("uri", "https://example.com"), ok("uri", "example")]).toEqual([true, false]);
+    expect([ok("duration", "P1DT2H"), ok("duration", "P"), ok("time", "25:00")]).toEqual([true, false, false]);
+    expect(schemaErrors({ multipleOf: 0.1 }, 0.3)).toEqual([]);
+    expect(schemaErrors({ multipleOf: 5 }, 12)).toEqual(["$ is 12, not a multiple of 5"]);
+    expect(schemaErrors({ uniqueItems: true }, [{ a: 1, b: 2 }, { b: 2, a: 1 }])).toEqual(['$ has {"b":2,"a":1} more than once']);
+    expect(schemaErrors({ prefixItems: [{ type: "integer" }, { type: "string" }] }, [1, 2])).toEqual(["$[1] must be a string, got number"]);
+    expect(schemaErrors({ propertyNames: { enum: ["a"] } }, { b: 1 })).toEqual(['$ has the key "b", which the schema does not allow']);
+  });
+
+  it("asks for a key named like something every object has", () => {
+    expect(schemaErrors({ required: ["constructor"] }, {})).toEqual(['$ is missing "constructor"']);
   });
 
   it("works as a check on fenced JSON and shows at most three reasons", () => {

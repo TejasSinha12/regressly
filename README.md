@@ -544,9 +544,10 @@ quotes around a path with `[0]` inside `{ ... }`, or YAML reads the bracket as a
 model call; a cached answer keeps the time of the call that made it, so add `--no-cache` to time it again. `max-cost`
 counts the answer, not the judge's calls, and fails when the model has no known price (add one under `prices:`).
 
-`json-schema` supports `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
-`minLength`/`maxLength`, `minimum`/`maximum` (and the exclusive ones), `minItems`/`maxItems` and `pattern`. Any other
-keyword is an error rather than silently skipped. `language` knows en, es, fr, de, pt, it, nl, hi, ru, ar, he, el,
+`json-schema` supports what Pydantic and zod write: `type`, `properties`, `required`, `additionalProperties`, `items`,
+`prefixItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
+email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf` and `allOf`. Any other keyword is an error rather than
+silently skipped. `language` knows en, es, fr, de, pt, it, nl, hi, ru, ar, he, el,
 th, zh, ja and ko. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
 and a `judge` check is the better tool when the wording is free to change.
 
