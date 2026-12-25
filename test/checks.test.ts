@@ -296,3 +296,13 @@ group("similar-to in other scripts", () => {
     expect(similarity("café crème", "cafe\u0301 cre\u0300me")).toBeCloseTo(1);
   });
 });
+
+group("true and false as text", () => {
+  it("can be labels or texts to look for, as YAML reads them without quotes", () => {
+    expect(run({ "one-of": [true, false] }, "True.").pass).toBe(true);
+    expect(run({ "one-of": [true, false] }, "maybe").reason).toBe('answer "maybe" is not one of "true", "false"');
+    expect(run({ equals: false }, "false").pass).toBe(true);
+    expect(run({ "not-contains": true }, "It is true").pass).toBe(false);
+    expect(run({ "starts-with": [true] }, "true, because").pass).toBe(true);
+  });
+});

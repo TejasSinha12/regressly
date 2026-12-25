@@ -62,6 +62,10 @@ export interface CheckResult {
 
 export class CheckError extends Error {}
 
+/** Text to look for. YAML reads a bare 30 or true as a number or a boolean, and both can be what an answer says. */
+const isText = (v: unknown): v is string | number | boolean => (typeof v === "string" && v !== "") || typeof v === "number" || typeof v === "boolean";
+const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
+
 const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
@@ -82,33 +86,33 @@ export function parseCheck(entry: unknown, where: string): Check {
   switch (type) {
     case "contains":
     case "icontains":
-      if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "${type}" needs text`);
+      if (typeof value !== "string" && !isText(value)) throw new CheckError(`${where}: "${type}" needs text`);
       return { type: "contains", value: String(value), ignoreCase: type === "icontains" };
     case "not-contains":
     case "not-icontains": {
       const list = Array.isArray(value) ? value : [value];
-      if (!list.length || !list.every((v) => (typeof v === "string" && v) || typeof v === "number")) {
+      if (!list.length || !list.every(isText)) {
         throw new CheckError(`${where}: "${type}" needs text or a list of texts, e.g. "${type}: [As an AI, I cannot]"`);
       }
       return { type: "not-contains", values: list.map(String), ignoreCase: type === "not-icontains" };
     }
     case "contains-all":
     case "contains-any":
-      if (!Array.isArray(value) || !value.length || !value.every((v) => (typeof v === "string" && v) || typeof v === "number")) {
+      if (!Array.isArray(value) || !value.length || !value.every(isText)) {
         throw new CheckError(`${where}: "${type}" needs a list of texts, e.g. "${type}: [MAIN POINTS:, TAKEAWAYS:]"`);
       }
       return { type, values: value.map(String) };
     case "equals":
-      if (typeof value !== "string" && typeof value !== "number") throw new CheckError(`${where}: "equals" needs text`);
+      if (value !== "" && !isText(value)) throw new CheckError(`${where}: "equals" needs text`);
       return { type, value: String(value) };
     case "one-of":
-      if (!Array.isArray(value) || !value.length || !value.every((v) => (typeof v === "string" && v.trim()) || typeof v === "number")) {
+      if (!Array.isArray(value) || !value.length || !value.every(isLabel)) {
         throw new CheckError(`${where}: "one-of" needs a list of allowed answers, e.g. "one-of: [positive, negative, neutral]"`);
       }
       return { type, values: value.map(String) };
     case "starts-with": {
       const list = Array.isArray(value) ? value : [value];
-      if (!list.length || !list.every((v) => (typeof v === "string" && v.trim()) || typeof v === "number")) {
+      if (!list.length || !list.every(isLabel)) {
         throw new CheckError(`${where}: "starts-with" needs text or a list of texts, e.g. "starts-with: [Yes, No]"`);
       }
       return { type, values: list.map(String) };
