@@ -266,3 +266,12 @@ group("tool checks", () => {
     expect(runCheck(parseCheck({ "tool-call": "a" }, "t"), "hi").pass).toBe(false);
   });
 });
+
+group("one-of labels", () => {
+  it("reads the label however it is dressed", () => {
+    for (const text of ['"positive".', '"Positive."', "**positive.**", "**Positive**.", "“positive”", "_positive_", "`positive`", "Positive!"]) {
+      expect([text, run({ "one-of": ["positive", "negative"] }, text).pass]).toEqual([text, true]);
+    }
+    expect(run({ "one-of": ["positive"] }, "not positive").pass).toBe(false);
+  });
+});

@@ -452,12 +452,13 @@ function sameJson(a: unknown, b: unknown): boolean {
 
 /** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
 export function label(text: string): string {
-  return text
-    .trim()
-    .replace(/^(["'`*]+)(.*)\1$/s, "$2")
-    .replace(/\.$/, "")
-    .trim()
-    .toLowerCase();
+  let label = text.trim();
+  // the period can be inside or outside the quotes: "positive." and "positive".
+  for (let before = ""; before !== label; ) {
+    before = label;
+    label = label.replace(/^(["'`*_]+)(.*)\1$/s, "$2").replace(/^“(.*)”$/s, "$1").replace(/[.!]$/, "").trim();
+  }
+  return label.toLowerCase();
 }
 
 /** $0.0042, $1.5: two significant digits, enough to see how far over a limit an answer went. */
