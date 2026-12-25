@@ -55,6 +55,8 @@ export interface Guess {
 }
 
 export function guessLanguage(text: string): Guess {
+  // code, links and email addresses are the same in every language, and é is one letter however it is stored
+  text = text.normalize("NFC").replace(/(```|~~~)[\s\S]*?(\1|$)/g, " ").replace(/`[^`\n]*`/g, " ").replace(/\b(?:https?:\/\/|www\.)\S+|\S+@\S+\.\w+/g, " ");
   const counts = new Map<string, number>();
   for (const char of text) {
     for (const [name, pattern] of SCRIPTS) {

@@ -66,3 +66,11 @@ describe("more languages in Latin letters", () => {
     ).toEqual(["pl", "tr", "id", "vi", "sv", "nl", "pt", "fr"]);
   });
 });
+
+describe("answers with code or links", () => {
+  it("are judged by their sentences", () => {
+    expect(lang("请运行下面的代码：\n```js\nconst total = items.reduce((sum, item) => sum + item.price, 0); // the sum of all the items in the cart\n```\n然后重试。")).toBe("zh");
+    expect(lang("詳しくは https://example.com/help/returns-and-refunds-policy をご覧ください。")).toBe("ja");
+    expect(lang("El área está aquí y puede ver los datos.".normalize("NFD"))).toBe("es");
+  });
+});
