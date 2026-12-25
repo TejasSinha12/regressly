@@ -344,3 +344,12 @@ group("tool-call times", () => {
     expect(() => parseCheck({ "tool-call": { name: "refund", times: 0 } }, "t")).toThrow(/use no-tool-call/);
   });
 });
+
+group("json-field from the end of a list", () => {
+  it("[-1] is the last item", () => {
+    const answer = '{"steps":[{"do":"ask"},{"do":"refund"}]}';
+    expect(run({ "json-field": { path: "steps[-1].do", equals: "refund" } }, answer).pass).toBe(true);
+    expect(run({ "json-field": { path: "steps[-2].do", equals: "refund" } }, answer).reason).toBe('$.steps[-2].do is "ask", not "refund"');
+    expect(run({ "json-field": { path: "steps[-3].do" } }, answer).reason).toBe("$.steps[-3] is missing");
+  });
+});

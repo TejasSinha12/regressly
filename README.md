@@ -564,7 +564,7 @@ cases:
 `json-field` is the short way to check what one input should produce (this ticket is `billing`); `json-schema` checks
 the shape every answer must have. For values that vary, `{ path: confidence, min: 0, max: 1 }` checks a number range,
 `{ path: due, regex: "/^\\d{4}-/" }` a pattern, and `{ path: ticket.tags, contains: refund }` that a list has an
-item. `equals` compares JSON values, so `2` and `"2"` differ, as they would in code. Put
+item. `steps[-1]` is a list's last item. `equals` compares JSON values, so `2` and `"2"` differ, as they would in code. Put
 quotes around a path with `[0]` inside `{ ... }`, or YAML reads the bracket as a list. `max-ms` uses the time of the
 model call; a cached answer keeps the time of the call that made it, so add `--no-cache` to time it again. `max-cost`
 counts the answer, not the judge's calls, and fails when the model has no known price (add one under `prices:`).

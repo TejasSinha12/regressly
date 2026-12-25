@@ -458,7 +458,8 @@ export function extractJson(text: string): unknown {
 export function parsePath(path: string, where: string): (string | number)[] {
   const segments: (string | number)[] = [];
   const rest = path.trim().replace(/^\$\.?/, "");
-  const part = /\.?([^.[\]]+)|\[(\d+)\]|\["([^"]*)"\]/y;
+  // [-1] is the last item
+  const part = /\.?([^.[\]]+)|\[(-?\d+)\]|\["([^"]*)"\]/y;
   let at = 0;
   while (at < rest.length) {
     part.lastIndex = at;
@@ -603,10 +604,10 @@ export function runCheck(check: Check, output: string): CheckResult {
       }
       let at = "$";
       for (const segment of check.segments) {
-        const holds = typeof segment === "number" ? Array.isArray(node) && segment < node.length : !!node && typeof node === "object" && !Array.isArray(node) && Object.hasOwn(node, segment);
+        const holds = typeof segment === "number" ? Array.isArray(node) && (segment < 0 ? -segment <= node.length : segment < node.length) : !!node && typeof node === "object" && !Array.isArray(node) && Object.hasOwn(node, segment);
         at += typeof segment === "number" ? `[${segment}]` : /^[\p{L}_][\p{L}\p{N}_]*$/u.test(segment) ? `.${segment}` : `["${segment}"]`;
         if (!holds) return fail(`${at} is missing`);
-        node = (node as Record<string | number, unknown>)[segment];
+        node = typeof segment === "number" ? (node as unknown[]).at(segment) : (node as Record<string, unknown>)[segment];
       }
       const shown = shorten(JSON.stringify(node) ?? "undefined", 40);
       if ("equals" in check && !sameJson(node, check.equals)) return fail(`${at} is ${shown}, not ${JSON.stringify(check.equals)}`);
