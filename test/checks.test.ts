@@ -315,3 +315,12 @@ group("checks that could never fail", () => {
     expect(run({ contains: "\n\n" }, "a\n\nb").pass).toBe(true);
   });
 });
+
+group("typographic quotes and spaces", () => {
+  it("icontains and not-icontains read them like the plain ones; contains stays exact", () => {
+    expect(run({ "not-icontains": ["I'm sorry", "can't"] }, "I’m sorry, I can’t").reason).toBe('answer contains "I\'m sorry", "can\'t"');
+    expect(run({ icontains: "30 days" }, "within 30\u00A0Days").pass).toBe(true);
+    expect(run({ icontains: "say “yes”" }, 'Say "yes"').pass).toBe(true);
+    expect(run({ contains: "I'm" }, "I’m").pass).toBe(false);
+  });
+});

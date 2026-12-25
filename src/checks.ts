@@ -470,6 +470,11 @@ function sameJson(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
+/** For the checks that ignore case: models write ’ for ', “ ” for ", a non-breaking space or hyphen, whenever they like. */
+function loose(text: string): string {
+  return text.normalize("NFC").toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/[\u00A0\u202F]/g, " ").replace(/\u2011/g, "-");
+}
+
 /** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
 export function label(text: string): string {
   let label = text.trim();
@@ -496,12 +501,12 @@ export function runCheck(check: Check, output: string): CheckResult {
   const fail = (reason: string): CheckResult => ({ check: name, pass: false, reason });
   switch (check.type) {
     case "contains": {
-      const ok = check.ignoreCase ? output.toLowerCase().includes(check.value.toLowerCase()) : output.includes(check.value);
+      const ok = check.ignoreCase ? loose(output).includes(loose(check.value)) : output.includes(check.value);
       return ok ? { check: name, pass: true } : fail(`answer does not contain "${check.value}"`);
     }
     case "not-contains": {
-      const text = check.ignoreCase ? output.toLowerCase() : output;
-      const found = check.values.filter((v) => text.includes(check.ignoreCase ? v.toLowerCase() : v));
+      const text = check.ignoreCase ? loose(output) : output;
+      const found = check.values.filter((v) => text.includes(check.ignoreCase ? loose(v) : v));
       return found.length ? fail(`answer contains ${found.map((v) => `"${v}"`).join(", ")}`) : { check: name, pass: true };
     }
     case "contains-all": {
