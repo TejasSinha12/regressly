@@ -42,3 +42,10 @@ describe("languages of India", () => {
     expect(runCheck(parseCheck({ language: "ta" }, "t"), "You can get your money back.").reason).toBe("answer looks like English (en), not Tamil (ta)");
   });
 });
+
+describe("languages that share a script", () => {
+  it("Ukrainian is not Russian, and Urdu and Persian are not Arabic", () => {
+    expect(["Ви можете повернути гроші протягом 30 днів, і це безкоштовно.", "Вы можете вернуть деньги.", "آپ 30 دن کے اندر رقم واپس لے سکتے ہیں۔", "شما می‌توانید پول خود را پس بگیرید.", "يمكنك استرداد أموالك خلال 30 يومًا."].map(lang)).toEqual(["uk", "ru", "ur", "fa", "ar"]);
+    expect(runCheck(parseCheck({ language: "ar" }, "t"), "آپ 30 دن کے اندر رقم واپس لے سکتے ہیں۔").pass).toBe(false);
+  });
+});

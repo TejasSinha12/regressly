@@ -8,6 +8,7 @@ export const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", nl: "Dutch",
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
   ko: "Korean", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
+  uk: "Ukrainian", ur: "Urdu", fa: "Persian",
 };
 
 const SCRIPTS: [string, RegExp][] = [
@@ -67,6 +68,10 @@ export function guessLanguage(text: string): Guess {
     counts.delete("zh");
   }
   const [script] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  // languages that share a script have letters of their own: Ukrainian і ї є ґ, Urdu ٹ ڈ ڑ ں ے ہ, Persian پ چ ژ گ
+  if (script === "ru" && /[іїєґ]/i.test(text)) return { language: "uk", script };
+  if (script === "ar" && /[ٹڈڑںےہھ]/.test(text)) return { language: "ur", script };
+  if (script === "ar" && /[پچژگ]/.test(text)) return { language: "fa", script };
   if (script !== "latin") return { language: script, script };
 
   const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -80,5 +85,6 @@ export function guessLanguage(text: string): Guess {
 
 /** The script a language is written in, as guessLanguage reports it. */
 export function scriptOf(language: string): string {
-  return ["en", "es", "fr", "de", "pt", "it", "nl"].includes(language) ? "latin" : language;
+  if (Object.hasOwn(COMMON_WORDS, language)) return "latin";
+  return language === "uk" ? "ru" : language === "ur" || language === "fa" ? "ar" : language;
 }
