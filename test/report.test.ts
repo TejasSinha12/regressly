@@ -33,7 +33,7 @@ describe("markdown report", () => {
     // a | in a name would break the table
     expect(md).toContain("| support\\|bot | 1/2 | 50 | `anthropic:claude-haiku-5-5` |  |");
     expect(md).toContain("<details><summary>1 failing case</summary>");
-    expect(md).toContain('  - answer does not contain "9am"');
+    expect(md).toContain('  - `answer does not contain "9am"`');
   });
 
   it("shows what broke and what got fixed against a baseline", () => {
@@ -73,5 +73,13 @@ describe("terminal output", () => {
     expect(text).toContain('- answer was "ok"');
     expect(text).toContain("answer: ab");
     expect(text).not.toMatch(/\x1b|\x07/);
+  });
+});
+
+describe("text from a model in a pull request comment", () => {
+  it("can't post images, links or mentions through a failure's reason", () => {
+    const md = formatMarkdown(runOf([kase("ask @team <b>", false, 'answer was "@someone ![x](http://example.com/a.png) `code`"')]));
+    expect(md).toContain('  - `` answer was "@someone ![x](http://example.com/a.png) `code`" ``');
+    expect(md).toContain("ask @\u200bteam &lt;b>");
   });
 });

@@ -162,8 +162,11 @@ function code(text: string): string {
   return ticks.length > 1 ? `${ticks} ${text} ${ticks}` : `\`${text}\``;
 }
 
+const oneLine = (text: string) => plain(text).replace(/\s+/g, " ").trim();
+
+/** Names from the test files: a | would break the table, and <b> or @name would be read as HTML or a mention. */
 function cell(text: string): string {
-  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+  return oneLine(text).replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/@(?=\w)/g, "@\u200b");
 }
 
 /** GitHub refuses a comment over 65,536 characters, and then nobody sees any result. Some room is left for the action's own line. */
@@ -236,8 +239,9 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
       const start = lines.length;
       const runs = c.runs && c.runs > 1 ? ` (passed ${c.passes} of ${c.runs} runs)` : "";
       lines.push(`- **${cell(suite)}: ${cell(c.name)}**${runs}`);
-      if (c.error) lines.push(`  - ${cell(c.error)}`);
-      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(`  - ${cell(check.reason ?? check.check)}`);
+      // a reason quotes the answer, so it is shown as code too
+      if (c.error) lines.push(`  - ${code(oneLine(c.error))}`);
+      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(`  - ${code(oneLine(check.reason ?? check.check))}`);
       const answers = changes.get(suite)?.answers[c.name];
       const change = answers && answerChange(answers.before, answers.after, 300);
       if (change) lines.push(`  - before: ${code(change.before)}`, `  - now: ${code(change.after)}`);
