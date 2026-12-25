@@ -1,4 +1,4 @@
-import { formatToolCall } from "./checks.js";
+import { formatToolCall, plain } from "./checks.js";
 import type { Comparison, SuiteChange } from "./compare.js";
 import type { RunResult } from "./run.js";
 
@@ -23,7 +23,7 @@ export function formatMs(ms: number): string {
 }
 
 function shorten(text: string, max = 100): string {
-  const one = text.replace(/\s+/g, " ").trim();
+  const one = plain(text).replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
 
@@ -64,8 +64,8 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
       if (c.pass && !options.verbose) continue;
       const runs = c.runs && c.runs > 1 ? dim(`  passed ${c.passes} of ${c.runs} runs${c.flaky ? " (flaky)" : ""}`) : "";
       lines.push(`    ${c.pass ? green("✓") : red("✗")} ${c.name}${runs}`);
-      if (c.error) lines.push(red(`      ${c.error}`));
-      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${check.reason}`));
+      if (c.error) lines.push(red(`      ${plain(c.error)}`));
+      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${plain(check.reason ?? "")}`));
       if (options.verbose && c.output) lines.push(dim(`      answer: ${shorten(c.output)}`));
       if (options.verbose || !c.pass) for (const call of c.toolCalls ?? []) lines.push(dim(`      called: ${formatToolCall(call)}`));
     }

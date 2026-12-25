@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
-import { formatCost, formatMarkdown } from "../src/report.js";
+import { formatCost, formatMarkdown, formatRun } from "../src/report.js";
 import type { CaseResult, RunResult } from "../src/run.js";
 
 const kase = (name: string, pass: boolean, reason?: string): CaseResult => ({
@@ -63,5 +63,15 @@ describe("small amounts", () => {
   it("shows what a cheap answer costs instead of $0.0000", () => {
     expect([0, 0.00001, 0.000123, 0.0005, 0.0000004, 0.0042, 0.05, 1.5].map((n) => formatCost(n))).toEqual(["$0", "$0.00001", "$0.00012", "$0.0005", "$0.0000004", "$0.0042", "$0.05", "$1.50"]);
     expect(formatCost(undefined)).toBe("-");
+  });
+});
+
+describe("terminal output", () => {
+  it("drops escape codes in an answer, which could clear the screen or hide a failure", () => {
+    const bad = kase("refund", false, 'answer was "\x1b[2J\x1b[32mok\x1b]0;title\x07"');
+    const text = formatRun(runOf([{ ...bad, output: "a\x1b[1Ab" }]), { verbose: true });
+    expect(text).toContain('- answer was "ok"');
+    expect(text).toContain("answer: ab");
+    expect(text).not.toMatch(/\x1b|\x07/);
   });
 });

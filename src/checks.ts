@@ -491,8 +491,13 @@ export function dollars(amount: number): string {
   return `$${Number(amount.toPrecision(2))}`;
 }
 
+/** Text from a model without the control characters that could move the cursor, clear the screen or color a terminal. */
+export function plain(text: string): string {
+  return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "");
+}
+
 function shorten(text: string, max = 60) {
-  const one = text.replace(/\s+/g, " ").trim();
+  const one = plain(text).replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
 
