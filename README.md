@@ -330,7 +330,8 @@ cases:
 `refund_order` too eagerly. No real model was called.)*
 
 - `tool-call: name` passes when the model asked to call that tool. With `args`, one of its calls must have those
-  arguments with those values (other arguments may be there too).
+  arguments with those values (other arguments may be there too). `times: 1` also fails a second matching call, like a
+  refund paid twice: `tool-call: { name: refund_order, times: 1 }`.
 - `no-tool-call: [names]` fails if the model called any of them; `no-tool-call: true` fails on any tool call.
 - `tools:` takes Claude's shape (`name`, `description`, `input_schema`), OpenAI's (`parameters`), or OpenAI's
   `{ type: function, function: {...} }` entries, so definitions can be pasted from the app. `{ file: tools.json }`

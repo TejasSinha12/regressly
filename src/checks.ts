@@ -45,9 +45,9 @@ export type Check =
   | { type: "max-cost"; value: number }
   /**
    * The model asked to call this tool (from the file's `tools:`), and when `args` is given, with at least these
-   * arguments. Checked in run.ts, which has the tool calls.
+   * arguments. With `times`, exactly that many calls match. Checked in run.ts, which has the tool calls.
    */
-  | { type: "tool-call"; name: string; args?: Record<string, unknown> }
+  | { type: "tool-call"; name: string; args?: Record<string, unknown>; times?: number }
   /** The model called none of these tools; with no names, no tool at all. */
   | { type: "no-tool-call"; names: string[] }
   /** Graded by a model against a rule in plain words; see judge.ts. */
@@ -205,11 +205,12 @@ export function parseCheck(entry: unknown, where: string): Check {
       const spec = value as Record<string, unknown>;
       const example = `e.g. "tool-call: get_order" or "tool-call: { name: get_order, args: { order_id: '123' } }"`;
       if (!spec || typeof spec !== "object" || Array.isArray(spec) || typeof spec.name !== "string" || !spec.name.trim()) throw new CheckError(`${where}: "tool-call" needs a tool name, ${example}`);
-      const extra = Object.keys(spec).filter((k) => k !== "name" && k !== "args");
-      if (extra.length) throw new CheckError(`${where}: "tool-call" takes name and args, not ${extra.join(", ")}`);
+      const extra = Object.keys(spec).filter((k) => k !== "name" && k !== "args" && k !== "times");
+      if (extra.length) throw new CheckError(`${where}: "tool-call" takes name, args and times, not ${extra.join(", ")}`);
       if (spec.args !== undefined && (!spec.args || typeof spec.args !== "object" || Array.isArray(spec.args))) throw new CheckError(`${where}: "tool-call" args must be a map of argument: value, ${example}`);
       for (const [arg, want] of Object.entries((spec.args ?? {}) as Record<string, unknown>)) checkMatcher(want, `${where}: "tool-call" args.${arg}`);
-      return { type, name: spec.name.trim(), ...(spec.args ? { args: spec.args as Record<string, unknown> } : {}) };
+      if (spec.times !== undefined && !(Number.isInteger(spec.times) && (spec.times as number) >= 1)) throw new CheckError(`${where}: "tool-call" times must be a whole number from 1 (for none, use no-tool-call), got ${JSON.stringify(spec.times)}`);
+      return { type, name: spec.name.trim(), ...(spec.args ? { args: spec.args as Record<string, unknown> } : {}), ...(spec.times ? { times: spec.times as number } : {}) };
     }
     case "no-tool-call": {
       if (value === true) return { type, names: [] };
@@ -272,7 +273,7 @@ export function describe(check: Check): string {
       return `similar-to "${shorten(check.value, 40)}" >= ${check.threshold}`;
     case "tool-call": {
       const args = Object.entries(check.args ?? {}).map(([k, v]) => (isMatcher(v) && !("equals" in v) ? `${k} ${describeWant(v)}` : `${k}=${describeWant(v)}`));
-      return `tool-call ${check.name}${args.length ? ` with ${args.join(", ")}` : ""}`;
+      return `tool-call ${check.name}${args.length ? ` with ${args.join(", ")}` : ""}${check.times ? ` ${times(check.times)}` : ""}`;
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
@@ -280,6 +281,8 @@ export function describe(check: Check): string {
       return `judge "${shorten(check.rule, 50)}"`;
   }
 }
+
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
 /** A tool call as a person reads it: get_order({"order_id":"123"}). */
 export function formatToolCall(call: { name: string; input: unknown }, max = 80): string {
@@ -303,6 +306,12 @@ export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-too
   if (!calls.length) return fail(`the model called no tool${output.trim() ? ` (it answered "${shorten(output, 50)}")` : ""}`);
   const mine = calls.filter((c) => c.name === check.name);
   if (!mine.length) return fail(`the model called ${[...new Set(calls.map((c) => c.name))].join(", ")}, not ${check.name}`);
+  if (check.times) {
+    const n = mine.filter((c) => !argumentProblem(c, check.args ?? {})).length;
+    if (n === check.times) return { check: name, pass: true };
+    // no call matches: the reason below says what was wrong with the first one
+    if (n) return fail(`the model called ${check.name}${check.args ? " with these arguments" : ""} ${times(n)}, not ${times(check.times)}: ${mine.map((c) => formatToolCall(c, 60)).join(", ")}`);
+  }
   if (!check.args) return { check: name, pass: true };
   // passes if any call of this tool has every expected argument; otherwise explain the first call
   let first: string | undefined;

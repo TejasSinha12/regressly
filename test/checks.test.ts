@@ -260,7 +260,7 @@ group("tool checks", () => {
     expect(formatToolCall({ name: "f", input: {} })).toBe("f({})");
     expect(() => parseCheck({ "tool-call": { args: {} } }, "t")).toThrow(/needs a tool name/);
     expect(() => parseCheck({ "tool-call": { name: "a", args: [1] } }, "t")).toThrow(/args must be a map/);
-    expect(() => parseCheck({ "tool-call": { name: "a", with: {} } }, "t")).toThrow(/takes name and args, not with/);
+    expect(() => parseCheck({ "tool-call": { name: "a", with: {} } }, "t")).toThrow(/takes name, args and times, not with/);
     expect(() => parseCheck({ "no-tool-call": false }, "t")).toThrow(/takes true/);
     // on plain text (no tool calls known), a tool-call check fails instead of passing by accident
     expect(runCheck(parseCheck({ "tool-call": "a" }, "t"), "hi").pass).toBe(false);
@@ -329,5 +329,18 @@ group("JSON in a code fence", () => {
   it("is read whatever the fence looks like", () => {
     for (const text of ['```JSON\n{"a":1}\n```', '```json\r\n{"a":1}\r\n```', '~~~json\n{"a":1}\n~~~', '````\n{"a":1}\n````', '\uFEFF{"a":1}']) expect([text, run({ json: ["a"] }, text).pass]).toEqual([text, true]);
     expect(run({ json: true }, 'Here you go:\n```json\n{"a":1}\n```').pass).toBe(false);
+  });
+});
+
+group("tool-call times", () => {
+  const call = (id: string) => ({ name: "refund", input: { id } });
+  const check = (spec: unknown, calls: { name: string; input: unknown }[]) => runToolCheck(parseCheck({ "tool-call": spec }, "t") as never, calls, "");
+  it("fails when a tool is called more often than it should, e.g. a refund paid twice", () => {
+    expect(check({ name: "refund", times: 1 }, [call("7")]).pass).toBe(true);
+    const twice = check({ name: "refund", times: 1 }, [call("7"), call("7")]);
+    expect(twice).toEqual({ check: "tool-call refund once", pass: false, reason: 'the model called refund twice, not once: refund({"id":"7"}), refund({"id":"7"})' });
+    expect(check({ name: "refund", args: { id: "7" }, times: 1 }, [call("7"), call("8")]).pass).toBe(true);
+    expect(check({ name: "refund", args: { id: "9" }, times: 2 }, [call("7")]).reason).toBe('refund was called with id "7", not "9"');
+    expect(() => parseCheck({ "tool-call": { name: "refund", times: 0 } }, "t")).toThrow(/use no-tool-call/);
   });
 });
