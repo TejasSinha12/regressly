@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { anthropicProvider, echoProvider, openaiCompatibleProvider, priceOf, providerFor, ProviderError, retryAfter } from "../src/providers.js";
+import { anthropicProvider, echoProvider, ollamaUrl, openaiCompatibleProvider, priceOf, providerFor, ProviderError, retryAfter } from "../src/providers.js";
 
 const request = { system: "Be brief.", prompt: "Hi", temperature: 0, maxTokens: 100 };
 
@@ -408,5 +408,27 @@ describe("choosing a provider", () => {
     expect(priceOf("claude-haiku-5-5", 100_000, 1000)).toBeCloseTo(0.0105);
     expect(priceOf("claude-haiku-5-5", 100_001, 1000)).toBeCloseTo(0.0525);
     expect(priceOf("someone-elses-model", 10, 10)).toBeUndefined();
+  });
+});
+
+/** A server that gives these replies, one after the other (the last one from then on), and keeps what it was asked. */
+function replies(...list: { status?: number; body: unknown; headers?: Record<string, string> }[]) {
+  const asked: { url: string; headers: Headers; body: Record<string, any> }[] = [];
+  const fetchImpl = (async (url: unknown, init: RequestInit) => {
+    asked.push({ url: String(url), headers: new Headers(init.headers), body: JSON.parse(String(init.body)) });
+    const { status = 200, body, headers } = list[Math.min(asked.length, list.length) - 1];
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+  }) as typeof fetch;
+  return { asked, fetchImpl };
+}
+const answer = (message: unknown) => ({ body: { choices: [{ message }] } });
+
+describe("OLLAMA_HOST", () => {
+  it("is read as Ollama reads it", () => {
+    const urls = ["", "0.0.0.0", "0.0.0.0:8080", ":8080", "gpu-box", "192.168.1.5:11434", "https://ollama.example.com/", "http://localhost:11434", "https://example.com/ollama"].map(ollamaUrl);
+    expect(urls).toEqual([
+      "http://127.0.0.1:11434", "http://127.0.0.1:11434", "http://127.0.0.1:8080", "http://127.0.0.1:8080", "http://gpu-box:11434",
+      "http://192.168.1.5:11434", "https://ollama.example.com", "http://localhost:11434", "https://example.com/ollama",
+    ]);
   });
 });

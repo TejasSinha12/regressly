@@ -342,6 +342,21 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * The address of an Ollama server from OLLAMA_HOST, read as Ollama itself reads it: "0.0.0.0", "myhost" and ":8080" are
+ * all valid there. Without a port it is 11434, and 0.0.0.0 (listen everywhere) is reached at 127.0.0.1.
+ */
+export function ollamaUrl(host = ""): string {
+  const [, scheme, rest] = /^(?:(https?):\/\/)?(.*?)\/*$/.exec(host.trim())!;
+  if (!rest) return "http://127.0.0.1:11434";
+  const slash = rest.indexOf("/");
+  const [address, path] = slash < 0 ? [rest, ""] : [rest.slice(0, slash), rest.slice(slash)];
+  const [, name, port] = /^(.*?)(?::(\d+))?$/.exec(address)!;
+  // with a scheme, no port means the usual one of that scheme, e.g. https://ollama.example.com
+  const at = port ? `:${port}` : scheme ? "" : ":11434";
+  return `${scheme ?? "http"}://${!name || name === "0.0.0.0" ? "127.0.0.1" : name}${at}${path}`;
+}
+
 /** Hosted models that speak OpenAI's chat API, each with its own address and key. */
 const HOSTED: Record<string, { url: string; key: string }> = {
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY" },
@@ -378,8 +393,7 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
       return openaiCompatibleProvider(spec, model, base, key, fetchImpl, env.OPENAI_BASE_URL);
     }
     case "ollama": {
-      const host = (env.OLLAMA_HOST || "http://127.0.0.1:11434").replace(/\/+$/, "");
-      return openaiCompatibleProvider(spec, model, (/^https?:\/\//.test(host) ? host : `http://${host}`) + "/v1", undefined, fetchImpl, env.OLLAMA_HOST);
+      return openaiCompatibleProvider(spec, model, `${ollamaUrl(env.OLLAMA_HOST)}/v1`, undefined, fetchImpl, env.OLLAMA_HOST);
     }
     default:
       throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
