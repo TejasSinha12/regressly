@@ -441,8 +441,8 @@ export function countWords(text: string): number {
 
 /** Models often wrap JSON in a ```json fence. Accept that, since apps usually strip it too. */
 export function extractJson(text: string): unknown {
-  const fenced = /^\s*```(?:json)?\s*\n([\s\S]*?)\n?```\s*$/.exec(text);
-  return JSON.parse(fenced ? fenced[1] : text);
+  const fenced = /^\s*(```+|~~~+)[ \t]*(?:json[5c]?)?[ \t]*\r?\n([\s\S]*?)\r?\n?\1\s*$/i.exec(text);
+  return JSON.parse((fenced ? fenced[2] : text).replace(/^\uFEFF/, ""));
 }
 
 /** "ticket.tags[0]" or "$.ticket.tags[0]" -> ["ticket", "tags", 0]. Keys with dots or spaces: ["my key"]. */

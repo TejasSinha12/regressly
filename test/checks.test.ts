@@ -324,3 +324,10 @@ group("typographic quotes and spaces", () => {
     expect(run({ contains: "I'm" }, "I’m").pass).toBe(false);
   });
 });
+
+group("JSON in a code fence", () => {
+  it("is read whatever the fence looks like", () => {
+    for (const text of ['```JSON\n{"a":1}\n```', '```json\r\n{"a":1}\r\n```', '~~~json\n{"a":1}\n~~~', '````\n{"a":1}\n````', '\uFEFF{"a":1}']) expect([text, run({ json: ["a"] }, text).pass]).toEqual([text, true]);
+    expect(run({ json: true }, 'Here you go:\n```json\n{"a":1}\n```').pass).toBe(false);
+  });
+});
