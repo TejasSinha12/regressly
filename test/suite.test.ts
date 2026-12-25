@@ -417,3 +417,10 @@ describe("names YAML reads as something else", () => {
     expect(() => parseSuite("prompt: Hi\ncases:\n  - { name: 1, expect: [{ contains: Hi }] }\n  - { name: 1, expect: [{ contains: Hi }] }\n", "a.yaml")).toThrow(/two cases are called "1"/);
   });
 });
+
+describe("empty vars", () => {
+  it("puts nothing in the prompt for a var without a value, not the word null", () => {
+    const s = parseSuite('prompt: "Name: {{name}}."\ncases:\n  - vars:\n      name:\n    expect: [{ contains: Name }]\n', "a.yaml");
+    expect(render(s.prompt, s.cases[0].vars, "t")).toBe("Name: .");
+  });
+});

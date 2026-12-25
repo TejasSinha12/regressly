@@ -494,6 +494,8 @@ function varsOf(value: unknown, where: string, file: string, read: ReadText): Re
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).map(([k, v]) => {
       if (typeof v === "string") return [k, v];
+      // `name:` with nothing after it is an empty value, as an empty CSV cell is, not the word null
+      if (v === null) return [k, ""];
       if (isFileRef(v)) {
         const path = resolveFileRef(v.file, file);
         try {
