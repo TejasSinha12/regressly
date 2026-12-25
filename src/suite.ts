@@ -604,6 +604,12 @@ function rawCases(value: unknown, file: string, read: ReadText): RawCase[] {
   return value.flatMap((entry) => (isFileRef(entry) ? rawCases(entry, file, read) : [{ entry, from: file }]));
 }
 
+/** A name as written. YAML reads `name: 404` as a number and `name: true` as a boolean, and both are fine names. */
+function nameOf(value: unknown): string | undefined {
+  const name = typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value).trim() : "";
+  return name || undefined;
+}
+
 /** Parse and validate one suite. Errors name the file and the case, in words a person can act on. */
 export function parseSuite(text: string, file: string, options: ParseOptions = {}): Suite {
   const read = options.read ?? readFromDisk;
@@ -641,7 +647,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const cases = written.map(({ entry: c, from }, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
     const entry = c as Record<string, unknown>;
-    const name = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : `case ${i + 1}`;
+    const name = nameOf(entry.name) ?? `case ${i + 1}`;
     if (names.has(name)) throw new SuiteError(`${file}: two cases are called "${name}". Names must be unique so results can be compared.`);
     names.add(name);
     const where = `${from}, case "${name}"`;
@@ -691,7 +697,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     }
   }
   return {
-    name: typeof s.name === "string" && s.name.trim() ? s.name.trim() : basename(file, extname(file)),
+    name: nameOf(s.name) ?? basename(file, extname(file)),
     file,
     model: typeof s.model === "string" ? s.model : undefined,
     system: typeof s.system === "string" ? s.system : undefined,

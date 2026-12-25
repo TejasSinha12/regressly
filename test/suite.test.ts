@@ -409,3 +409,11 @@ describe("names every JavaScript object has", () => {
     expect(runCheck({ type: "json", keys: ["toString"] }, "{}").reason).toBe('JSON is missing "toString"');
   });
 });
+
+describe("names YAML reads as something else", () => {
+  it("keeps a case or file named 404", () => {
+    const s = parseSuite("name: 2026\nprompt: Hi\ncases:\n  - { name: 404, expect: [{ contains: Hi }] }\n", "a.yaml");
+    expect([s.name, s.cases[0].name]).toEqual(["2026", "404"]);
+    expect(() => parseSuite("prompt: Hi\ncases:\n  - { name: 1, expect: [{ contains: Hi }] }\n  - { name: 1, expect: [{ contains: Hi }] }\n", "a.yaml")).toThrow(/two cases are called "1"/);
+  });
+});
