@@ -9,7 +9,7 @@ export type DataCase = Record<string, unknown>;
  * Split CSV text into rows of cells: quoted cells may hold commas, line breaks and "" for a quote. Each row keeps
  * the line it starts on, for error messages.
  */
-export function parseCsv(text: string): { line: number; cells: string[] }[] {
+export function parseCsv(text: string, separator = ","): { line: number; cells: string[] }[] {
   const rows: { line: number; cells: string[] }[] = [];
   let cells: string[] = [];
   let cell = "";
@@ -33,7 +33,7 @@ export function parseCsv(text: string): { line: number; cells: string[] }[] {
       else if (input[i + 1] === '"') cell += input[++i];
       else quoted = false;
     } else if (c === '"' && !cell && !wasQuoted) quoted = wasQuoted = true;
-    else if (c === ",") {
+    else if (c === separator) {
       cells.push(cell);
       cell = "";
       wasQuoted = false;
@@ -47,8 +47,14 @@ export function parseCsv(text: string): { line: number; cells: string[] }[] {
   return rows;
 }
 
-function fromCsv(text: string): DataCase[] {
-  const [header, ...rows] = parseCsv(text);
+/** Excel writes ; between cells in countries that write 1,5 for 1.5, and a copied table has tabs. The first row tells. */
+function separatorOf(text: string): string {
+  const line = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, "");
+  return line.includes(",") ? "," : line.includes("\t") ? "\t" : line.includes(";") ? ";" : ",";
+}
+
+function fromCsv(text: string, separator = separatorOf(text)): DataCase[] {
+  const [header, ...rows] = parseCsv(text, separator);
   if (!header) return [];
   const names = header.cells.map((n) => n.trim());
   const empty = names.findIndex((n) => !n);
@@ -57,7 +63,7 @@ function fromCsv(text: string): DataCase[] {
   if (twice) throw new DatasetError(`two columns are called "${twice}"`);
   return rows.map(({ line, cells }) => {
     if (cells.length !== names.length) {
-      throw new DatasetError(`line ${line} has ${cells.length} cell${cells.length === 1 ? "" : "s"}, but the first row names ${names.length} column${names.length === 1 ? "" : "s"} (put quotes around text with a comma)`);
+      throw new DatasetError(`line ${line} has ${cells.length} cell${cells.length === 1 ? "" : "s"}, but the first row names ${names.length} column${names.length === 1 ? "" : "s"} (put quotes around text with a ${separator === "," ? "comma" : separator === ";" ? "semicolon" : "tab"})`);
     }
     return Object.fromEntries(names.map((n, i) => [n, cells[i]]));
   });
@@ -75,7 +81,7 @@ function fromJsonLines(text: string): unknown[] {
 }
 
 /**
- * The cases in a .csv, .jsonl or .json file. An entry with vars, expect, history or tool-results is a case as in a test file; any
+ * The cases in a .csv, .tsv, .jsonl or .json file. An entry with vars, expect, history or tool-results is a case as in a test file; any
  * other is a row of data, whose fields are the case's vars. A row is named by its `name`, or else by its first
  * field, so a case keeps its name (and its baseline) when rows are added above it.
  */
@@ -83,6 +89,7 @@ export function readDataset(text: string, file: string): DataCase[] {
   const kind = extname(file).toLowerCase();
   let entries: unknown;
   if (kind === ".csv") entries = fromCsv(text);
+  else if (kind === ".tsv") entries = fromCsv(text, "\t");
   else if (kind === ".jsonl" || kind === ".ndjson") entries = fromJsonLines(text);
   else if (kind === ".json") {
     try {
@@ -90,7 +97,7 @@ export function readDataset(text: string, file: string): DataCase[] {
     } catch (error) {
       throw new DatasetError(`not valid JSON: ${(error as Error).message}`);
     }
-  } else throw new DatasetError("cases can be read from a .csv, .jsonl or .json file");
+  } else throw new DatasetError("cases can be read from a .csv, .tsv, .jsonl or .json file");
   if (!Array.isArray(entries)) throw new DatasetError("must hold a list of cases");
   if (!entries.length) throw new DatasetError("has no cases");
   const taken = new Map<string, number>();

@@ -35,7 +35,7 @@ describe("cases from a data file", () => {
     expect(() => readDataset("q,a", "q.csv")).toThrow("has no cases");
     expect(() => readDataset('{"q":1}\n{oops', "q.jsonl")).toThrow("line 2 is not valid JSON");
     expect(() => readDataset('{"q":1}', "q.json")).toThrow("must hold a list");
-    expect(() => readDataset("q", "q.txt")).toThrow(".csv, .jsonl or .json");
+    expect(() => readDataset("q", "q.txt")).toThrow(".csv, .tsv, .jsonl or .json");
   });
 
   it("fills a test file's cases, alone or next to written ones, with paths relative to the data file", () => {
@@ -56,5 +56,16 @@ describe("cases from a data file", () => {
     expect(() => suite("{ file: nope.csv }")).toThrow(/"cases" points to nope.csv, which could not be read/);
     expect(() => suite("{ file: ../../secret.csv }")).toThrow(/outside the project/);
     expect(() => suite("[]")).toThrow(/at least one case/);
+  });
+});
+
+describe("CSV files from a spreadsheet", () => {
+  it("reads cells separated by semicolons (Excel in many countries) or tabs", () => {
+    const vars = (text: string, file: string) => readDataset(text, file).map((c) => c.vars);
+    expect(vars('question;expected\r\n"Refund; how?";30,5\r\n', "q.csv")).toEqual([{ question: "Refund; how?", expected: "30,5" }]);
+    expect(vars("question\texpected\nRefund, please?\t30\n", "q.csv")).toEqual([{ question: "Refund, please?", expected: "30" }]);
+    expect(vars("question;x,y\ta\nRefund?\t30\n", "q.tsv")).toEqual([{ "question;x,y": "Refund?", a: "30" }]);
+    expect(vars("question\nRefund; how?\n", "q.csv")).toEqual([{ question: "Refund; how?" }]);
+    expect(() => readDataset("a;b\n1;2;3\n", "q.csv")).toThrow(/line 2 has 3 cells.*text with a semicolon/);
   });
 });
