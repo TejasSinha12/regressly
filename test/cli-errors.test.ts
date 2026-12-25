@@ -78,3 +78,13 @@ describe("--failed after a rename (built)", () => {
     expect(r.stderr).toContain("don't have the case that failed in the last run (old name)");
   });
 });
+
+describe("--filter given twice (built)", () => {
+  it("runs the cases that match either text, not only the last one", async () => {
+    await writeFile(join(dir, "many.yaml"), "model: echo\nprompt: Hi\nexpect: [{ contains: Hi }]\ncases: [{ name: refund }, { name: hours }, { name: delivery }]\n");
+    const r = await cli("test", "many.yaml", "--filter", "refund", "--filter", "HOURS");
+    expect(r.stdout).toContain("Cases 2/2 passed");
+    expect(r.stdout).toContain('only cases matching "refund" or "HOURS"');
+    expect((await cli("test", "many.yaml", "--filter", "zebra", "--filter", "lion")).stderr).toContain('contains "zebra" or "lion"');
+  });
+});

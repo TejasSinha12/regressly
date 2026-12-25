@@ -36,7 +36,8 @@ Usage
                                  more than pct% (e.g. 50; use --no-cache so answers are timed again)
       --budget <dollars>         stop calling models once this run has spent this much (e.g. 0.50); cases left over
                                  are reported as not run, and answers already paid for are saved
-      --filter <text>            run only the cases (or test files) whose name contains the text
+      --filter <text>            run only the cases (or test files) whose name contains the text; give it
+                                 more than once to run what matches any of them
       --failed                   run only the cases that failed in the last run (from .regressly/last.json)
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars)
@@ -238,7 +239,7 @@ async function test(args: string[]) {
       html: { type: "string" },
       "max-cost-increase": { type: "string" },
       "max-slower": { type: "string" },
-      filter: { type: "string" },
+      filter: { type: "string", multiple: true },
       list: { type: "boolean" },
       failed: { type: "boolean" },
       env: { type: "string" },
@@ -250,13 +251,14 @@ async function test(args: string[]) {
   // the settings file is shared with CI, which has its keys set and no .env; a file named on the command line must exist
   const envFile = values.env ?? config.envFile;
   if (envFile && !(await loadEnv(envFile)) && values.env) throw new UsageError(`--env: ${envFile} does not exist`);
-  const filter = values.filter?.trim();
-  if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
+  const filters = (values.filter ?? []).map((text) => text.trim());
+  if (filters.some((text) => !text)) throw new UsageError("--filter takes part of a case or test file name");
+  const filter = filters.length ? filters.join('" or "') : undefined;
   // read now: this run writes its own results over the last ones
   const failed = values.failed ? failedCases(await load(LAST_RUN, "There is no last run to take the failed cases from. Run: regressly test")) : undefined;
   const chosen = (suites: Suite[]) => {
     const picked = failed ? pickCases(suites, failed) : suites;
-    return filter ? filterSuites(picked, filter) : picked;
+    return filter ? filterSuites(picked, filters) : picked;
   };
   if (values.list) {
     const paths = positionals.length ? positionals : (config.tests ?? [DEFAULT_DIR]);
@@ -315,7 +317,7 @@ async function test(args: string[]) {
   }
   if (filter) {
     const all = suites;
-    suites = filterSuites(suites, filter);
+    suites = filterSuites(suites, filters);
     if (!suites.length) {
       const names = all.flatMap((s) => s.cases.map((c) => `${s.name}: ${c.name}`));
       throw new UsageError(`No case or test file name contains "${filter}". Cases: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}`);

@@ -812,12 +812,13 @@ export function pickCases(suites: Suite[], wanted: Map<string, Set<string>>): Su
 }
 
 /**
- * Keep only the cases whose name, or whose test file's name, contains `text` (any case), e.g. to rerun one case
+ * Keep only the cases whose name, or whose test file's name, contains `text` (any case) or one of several, e.g. to rerun one case
  * while fixing it. Test files left with no cases are dropped.
  */
-export function filterSuites(suites: Suite[], text: string): Suite[] {
-  const needle = text.toLowerCase();
+export function filterSuites(suites: Suite[], text: string | string[]): Suite[] {
+  const needles = [text].flat().map((t) => t.toLowerCase());
+  const wanted = (name: string) => needles.some((n) => name.toLowerCase().includes(n));
   return suites
-    .map((s) => (s.name.toLowerCase().includes(needle) ? s : { ...s, cases: s.cases.filter((c) => c.name.toLowerCase().includes(needle)) }))
+    .map((s) => (wanted(s.name) ? s : { ...s, cases: s.cases.filter((c) => wanted(c.name)) }))
     .filter((s) => s.cases.length > 0);
 }
