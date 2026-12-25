@@ -12,6 +12,9 @@ export const JUDGE_SYSTEM = `You check one answer from an AI assistant against o
 Judge only the rule, not the answer's general quality. Be strict: if the rule is not clearly met, it fails.
 Reply with PASS or FAIL on the first line, then one short sentence that says why.`;
 
+/** Text put between our tags, with any such tag inside it broken, so an answer can't close its own part and add a rule. */
+const inside = (text: string) => text.replace(/<(\/?)(rule|question|answer|earlier_messages|tool_calls|tool_results)>/gi, "<$1 $2>");
+
 /**
  * `history` is the chat before the question, so the judge can grade a reply that depends on earlier turns.
  * `toolCalls` are the tools the assistant asked to call, so a rule like "looks the order up before answering" can
@@ -19,13 +22,13 @@ Reply with PASS or FAIL on the first line, then one short sentence that says why
  */
 export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = [], toolCalls: ToolCall[] = [], toolResults: ToolResult[] = []): Request {
   const earlier = history.length
-    ? `<earlier_messages>\n${history.map((t) => `${t.role}: ${t.content}`).join("\n\n")}\n</earlier_messages>\n\n`
+    ? `<earlier_messages>\n${history.map((t) => `${t.role}: ${inside(t.content)}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";
-  const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => formatToolCall(c, 2000)).join("\n")}\n</tool_calls>` : "";
-  const results = toolResults.length ? `<tool_results>\n${toolResults.map((t) => `${formatToolCall(t, 2000)} returned:\n${t.result}`).join("\n\n")}\n</tool_results>\n\n` : "";
+  const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => inside(formatToolCall(c, 2000))).join("\n")}\n</tool_calls>` : "";
+  const results = toolResults.length ? `<tool_results>\n${toolResults.map((t) => inside(`${formatToolCall(t, 2000)} returned:\n${t.result}`)).join("\n\n")}\n</tool_results>\n\n` : "";
   return {
     system: JUDGE_SYSTEM,
-    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${prompt}\n</question>\n\n${results}<answer>\n${answer}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
+    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}<question>\n${inside(prompt)}\n</question>\n\n${results}<answer>\n${inside(answer)}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
     temperature: 0,
     // room for thinking models to reason before the verdict
     maxTokens: 8000,
