@@ -12,7 +12,8 @@ every prompt or model change against it. Never claim a change is safe without ru
 - Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
   code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
   prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
-  `tools:` line to paste, or the reason it can't read one, such as an enum imported from a package).
+  `tools:` line to paste, or the reason it can't read one, such as an enum imported from a package), and the Pydantic
+  models and zod schemas the app asks its answers in (with the `output-schema:` line).
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
@@ -123,14 +124,16 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
 - `not-regex:` for what the prompt forbids in a shape, not a word: `not-regex: /^\s*[-*] /m` for "no bullet points".
   The failure shows the line that matched.
 
-- `json-schema:` when the code parses the answer. Copy the shape the code really reads (often a zod/pydantic model
-  or a TypeScript type next to the call): `type`, `properties`, `required`, `enum`, `items`, `additionalProperties`,
-  `minimum`/`maximum`, `minLength`/`maxLength`, `pattern`. A keyword regressly doesn't support is an error, not
-  skipped, so simplify `oneOf`/`$ref` into what the code checks.
+- `json-schema:` when the code parses the answer. If the shape is a Pydantic model or a zod schema in the code, point
+  at it: `json-schema: { file: ../app/models.py, name: Ticket }`. Otherwise write the shape the code really reads (often
+  a TypeScript type next to the call) as JSON Schema; `$ref`, `anyOf`, `oneOf` and `format` work too. A keyword
+  regressly doesn't support is an error, not skipped.
 - If the app sends a schema with the request (`output_config.format`, `response_format`, a `parse()` helper), send the
-  same one: `output-schema: { file: ../schemas/ticket.json }`, or the schema written in the test file. The bare schema
-  and a pasted `response_format` value both work. When a helper builds it from a Pydantic or zod model, write out the
-  JSON Schema the app sends.
+  same one. When a helper builds it from a Pydantic or zod model (`parse(response_format=Ticket)`,
+  `zodResponseFormat(Ticket, ...)`, `generateObject({ schema })`), name the model: `output-schema: { file:
+  ../app/models.py, name: Ticket }`. It is sent as the OpenAI and Anthropic SDKs send it. A schema file
+  (`{ file: ../schemas/ticket.json }`), a schema written in the test file and a pasted `response_format` work too.
+  Dataclasses, TypedDicts and models that hold themselves can't be read: write out the JSON Schema for those.
 - `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
   (also `one-of: [...]`, `contains: text` (or an item of a list), `icontains: text`, `regex: "/^\\d{4}-/"`, `min` and
   `max` for a number like a confidence score, or no test to just require the field). Quote paths with brackets inside
@@ -156,7 +159,8 @@ For files with `tools:`:
   check what the model does next: `tool-results: [{ call: get_order, args: { order_id: "77" }, result: { error: order
   not found } }]`. `result` is text, `{ file: fixtures/order.json }`, or a map or list (sent as JSON). Copy the shape
   the app's tool really returns. Cover the normal result, an empty one and an error: that is where models make things
-  up. `judge: says only what the lookup returned` sees the results.
+  up. `judge: says only what the lookup returned` sees the results. If the app lets the model call several tools in one
+  message, put those calls in a list of their own inside the list: `[[{ call: a, ... }, { call: b, ... }]]`.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the
@@ -199,13 +203,15 @@ Good cases:
   the prompt, unless the user agrees the current answer is wrong. Cases that fail today stay marked as known
   failures and don't block later changes.
 - Running against a real model costs money. Tell the user how many cases will run before the first real run. The
-  report shows the cost of each run for Claude models.
+  report shows the cost of each run for Claude models. If the user names an amount, pass it: `--budget 0.50` stops
+  calling models once the run has spent that many dollars. Cases left over are reported as not run; the answers paid for
+  are saved, so a later run goes on from there. Don't raise a budget without asking.
 
 ## 4. Check every change
 - After changing a prompt, a model, or code that builds the prompt:
   `npx regressly test --compare main` (or `--compare .regressly/baseline.json`)
-- Exit code 1 means a case that used to pass now fails, or quality dropped. Show the user which cases broke and why,
-  then fix the change or undo it. Don't edit a test just to make it pass, and don't delete or rename one to hide a
+- Exit code 1 means a case that used to pass now fails, or quality dropped. The report shows what each broken case
+  answered before and what it answers now: tell the user which cases broke and what changed in the answer, then fix the change or undo it. Don't edit a test just to make it pass, and don't delete or rename one to hide a
   failure: the comparison names every case that is no longer tested.
 - "Not compared, the model could not be called" is not a prompt problem (a rate limit, an outage, a missing key). The
   run fails because those cases weren't checked: run it again, with a lower `--concurrency` for rate limits.
@@ -215,8 +221,8 @@ Good cases:
   for a known bug before fixing it.
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
   test files) whose name contains the text, and compares them with the same cases of the baseline. Run the whole
-  suite once more before saying the change is safe. `--filter` can't be combined with `--out`: a baseline holds
-  every case.
+  suite once more before saying the change is safe. `--failed` reruns only the cases that failed in the last run, which
+  suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case.
 - `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), and
   checks every file loads and every case has its vars, without calling a model. Run it after writing or editing
   tests, before the first paid run, and use the case count when telling the user what the run will cost.
@@ -257,6 +263,7 @@ concurrency: 8
 tests: [regressly]                        # where the test files are
 max-cost-increase: 20                     # with --compare, fail if the same tests cost 20% more
 max-slower: 50                            # with --compare, fail if the median answer got 50% slower
+budget: 0.50                              # stop calling models once a run has spent this many dollars
 env: .env                                 # read API keys from this file, when it exists
 prices:                                   # dollars per million tokens, for models without a built-in price
   openai:<model>: { input: 1, output: 4 }

@@ -5,7 +5,8 @@ This project tests its LLM prompts with [regressly](https://github.com/TejasSinh
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
 variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
 placeholders become vars; add `return: 2` to read a function's second returned prompt instead of its first).
-`npx regressly scan` lists the prompts in the code with the line to paste, and the tool lists the app gives the model. Code in a
+`npx regressly scan` lists the prompts in the code with the line to paste, the tool lists the app gives the model, and the
+Pydantic or zod models it asks its answers in. Code in a
 placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
 prompts a prompt uses by name are filled in. Only prompts that code assembles (joins, `if`, `%`) are copied
 exactly as the app sends them. Long inputs live in files
@@ -50,8 +51,9 @@ regressly never runs the tools; it checks which ones the model asked to call.
   names cases that are no longer tested). A new failing case doesn't fail the comparison. "Not compared, the model
   could not be called" is a rate limit or an outage, not a prompt problem: run it again. "Every case is new" means the
   baseline has no tests yet, which passes.
+- The report shows what a broken case answered before and what it answers now; use that to explain the change.
 - While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
-  same cases of the baseline. Run the whole suite before calling the change safe.
+  same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
   calling a model. Run it after editing tests and before a paid run.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`...). `contains-all: [...]` for required
@@ -60,7 +62,8 @@ regressly never runs the tools; it checks which ones the model asked to call.
   `one-of: [positive, negative, neutral]` (ignores case, quotes and a final period); `starts-with: [Yes, No]` when
   the answer must open with a verdict. `not-icontains: [as an ai, ...]` for banned phrases, `max-chars: n` for
   character limits (SMS, titles). When code parses the answer, use
-  `json-schema:` with the shape the code reads, and `json-field: { path: ticket.category, equals: billing }` for
+  `json-schema:` with the shape the code reads (`{ file: ../app/models.py, name: Ticket }` for a Pydantic model or zod
+  schema), and `json-field: { path: ticket.category, equals: billing }` for
   what one case should produce in one field (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
   `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning).
@@ -69,8 +72,10 @@ regressly never runs the tools; it checks which ones the model asked to call.
   `{ icontains: x }`, `{ regex: x }`, `{ one-of: [...] }`, `{ min, max }` or `{ exists: true }`), `no-tool-call: [refund_order]` for tools it must not use on
   that input, and `no-tool-call: true` when it should just answer. Test the reply after a tool returned as well: a
   case's `tool-results: [{ call: get_order, args: {...}, result: {...} }]` holds the calls already made and their
-  results (text, `{ file: ... }`, or a map sent as JSON); cover an empty result and an error. If the app sends a schema
-  for structured output, send the same one with `output-schema:` (the schema, or `{ file: schema.json }`). For tone or "doesn't invent facts", add
+  results (text, `{ file: ... }`, or a map sent as JSON; calls made at once go in a list inside the list); cover an empty
+  result and an error. If the app sends a schema for structured output, send the same one with `output-schema:` (the
+  schema, `{ file: schema.json }`, or `{ file: ../app/models.py, name: Ticket }` for the Pydantic model or zod schema a
+  helper like `parse()`, `zodResponseFormat` or `generateObject` is given). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
   cases are cached and cost nothing to rerun.
@@ -82,11 +87,12 @@ regressly never runs the tools; it checks which ones the model asked to call.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
 - Never put API keys in test files. If the app keeps them in a `.env`, run with `--env .env` (or set `env: .env` in
-  `.regressly.yaml`) instead of opening that file. Running against a real model costs money; say how many cases will run first.
+  `.regressly.yaml`) instead of opening that file. Running against a real model costs money; say how many cases will run first. `--budget 0.50`
+  stops calling models once a run has spent that many dollars (paid answers are saved); don't raise it without asking.
 - Use `--max-slower 50 --no-cache` when speed matters (a saved answer keeps its first call's time; real API times
   vary, so keep the limit at 30% or more). `--html report.html` writes one page with every case and full answer
   for the user to read.
-- Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, max-slower, prices for models without a built-in price) go in
+- Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, max-slower, budget, prices for models without a built-in price) go in
   `.regressly.yaml`. Never guess a price: ask the user or read the provider's pricing page.
 - On GitHub, `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
   posts the results as one PR comment (its `report` output is the HTML report, for `actions/upload-artifact`). Other
