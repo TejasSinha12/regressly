@@ -28,8 +28,9 @@ export async function resolveRef(ref: string, cwd?: string): Promise<string | un
 export async function suitesAtRef(ref: string, paths: string[], cwd?: string): Promise<Suite[]> {
   const files = new Set<string>();
   for (const path of paths) {
-    const listed = await git(["ls-tree", "-r", "--name-only", ref, "--", path], cwd);
-    for (const file of listed.split("\n")) {
+    const listed = await git(["ls-tree", "-r", "-z", "--name-only", ref, "--", path], cwd);
+    // -z: without it git writes a name like café.yaml in quotes with escapes, and the file would be skipped
+    for (const file of listed.split("\0")) {
       if (!file || !/\.ya?ml$/.test(extname(file))) continue;
       if (file.split("/").some((part) => part.startsWith(".") || part === "node_modules")) continue;
       files.add(file);

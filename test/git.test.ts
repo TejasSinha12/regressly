@@ -33,6 +33,18 @@ describe("reading test files at a git commit", () => {
     expect(await suitesAtRef("main", ["missing"], app)).toEqual([]);
   });
 
+  it("finds test files whose names are not plain ASCII", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-names-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, "regressly"));
+    await writeFile(join(repo, "regressly/caf\u00e9 menu.yaml"), suite("old"));
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    const suites = await suitesAtRef("main", ["regressly"], repo);
+    expect(suites.map((s) => [s.name.normalize("NFC"), s.prompt])).toEqual([["caf\u00e9 menu", "old {{q}}"]]);
+  });
+
   it("reads prompt files at the same commit as the test files", async () => {
     const repo = await mkdtemp(join(tmpdir(), "regressly-ref-files-"));
     const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
