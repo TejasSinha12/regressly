@@ -424,3 +424,15 @@ describe("empty vars", () => {
     expect(render(s.prompt, s.cases[0].vars, "t")).toBe("Name: .");
   });
 });
+
+describe("numbers in vars", () => {
+  it("reach the prompt as they are written", () => {
+    const s = parseSuite('prompt: "{{a}} {{b}} {{c}} {{d}} {{e}}"\nvars: { a: 1.10 }\ncases:\n  - vars: { b: 007, c: 12345678901234567890, d: 3, e: "2.50" }\n    expect: [{ contains: x }]\n', "a.yaml");
+    expect(render(s.prompt, s.cases[0].vars, "t")).toBe("1.10 007 12345678901234567890 3 2.50");
+  });
+
+  it("keep their type inside a list or map, which is sent as JSON", () => {
+    const s = parseSuite('prompt: "{{order}}"\ncases:\n  - vars: { order: { items: 2, price: 9.50 } }\n    expect: [{ contains: x }]\n', "a.yaml");
+    expect(s.cases[0].vars.order).toBe('{"items":2,"price":9.5}');
+  });
+});

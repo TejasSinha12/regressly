@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
-import { parse } from "yaml";
+import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
@@ -606,6 +606,31 @@ function rawCases(value: unknown, file: string, read: ReadText): RawCase[] {
   return value.flatMap((entry) => (isFileRef(entry) ? rawCases(entry, file, read) : [{ entry, from: file }]));
 }
 
+/**
+ * YAML reads 1.10 as the number 1.1, 007 as 7, and rounds a 20-digit id. In a place that holds text (a var, a text to
+ * look for) such a number is kept as it was written.
+ */
+function keepWritten(node: unknown): void {
+  if (isScalar(node) && typeof node.value === "number" && node.source !== undefined && String(node.value) !== node.source) node.value = node.source;
+}
+
+/** A test file as plain data, or the error of the YAML parser. */
+function parseYaml(text: string): unknown {
+  const doc = parseDocument(text);
+  if (doc.errors.length) throw doc.errors[0];
+  const root = doc.contents;
+  if (isYamlMap(root)) {
+    const cases = root.get("cases", true);
+    for (const part of [root, ...(isSeq(cases) ? cases.items : [])]) {
+      if (!isYamlMap(part)) continue;
+      // numbers inside a list or map stay numbers: those are sent as JSON
+      const vars = part.get("vars", true);
+      if (isYamlMap(vars)) for (const pair of vars.items) keepWritten(pair.value);
+    }
+  }
+  return doc.toJS();
+}
+
 /** A name as written. YAML reads `name: 404` as a number and `name: true` as a boolean, and both are fine names. */
 function nameOf(value: unknown): string | undefined {
   const name = typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value).trim() : "";
@@ -617,7 +642,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const read = options.read ?? readFromDisk;
   let raw: unknown;
   try {
-    raw = parse(text);
+    raw = parseYaml(text);
   } catch (error) {
     const first = (error as Error).message.split("\n")[0];
     // the most common slip: text with [ or { inside a { ... } map, e.g. { path: items[0].sku }
