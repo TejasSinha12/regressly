@@ -153,7 +153,7 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; judged?: { cost?: number } }> {
+async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; judged?: { cost?: number }; error?: string }> {
   const name = describe(check);
   if (check.type === "max-ms") {
     if (answer.ms <= check.value) return { result: { check: name, pass: true } };
@@ -180,7 +180,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     return { result: judgeResult(name, reply), judged: { cost: reply.cost } };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
-    return { result: { check: name, pass: false, reason: `the judge could not be called: ${error.message}` } };
+    return { result: { check: name, pass: false, reason: "not run" }, error: `the judge could not be called: ${error.message}` };
   }
 }
 
@@ -211,9 +211,14 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     const cost = judged.length ? sum([provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
+    // without its judge a case has no verdict, so it must not count as broken; unless another check failed anyway
+    const unjudged = graded.find((g) => g.error)?.error;
+    const failed = results.some((r) => !r.pass && !graded.some((g) => g.error && g.result === r));
+    if (unjudged && failed) for (const g of graded) if (g.error) g.result.reason = g.error;
     return {
       name: c.name,
       pass: results.every((r) => r.pass),
+      ...(unjudged && !failed ? { error: unjudged } : {}),
       checks: results,
       output: answer.text,
       ...(answer.toolCalls?.length ? { toolCalls: answer.toolCalls } : {}),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCheck } from "../src/checks.js";
+import { compare } from "../src/compare.js";
 import { judgeRequest, parseVerdict } from "../src/judge.js";
 import { ProviderError, type Provider, type Request } from "../src/providers.js";
 import { run } from "../src/run.js";
@@ -116,7 +117,7 @@ cases:
     expect(seen.some((s) => s.id === "ollama:judge")).toBe(true);
   });
 
-  it("fails the check with a clear reason when the judge is echo or can't be reached", async () => {
+  it("fails the check when the judge is echo, and gives a case no verdict when the judge can't be reached", async () => {
     const echoJudge = await run([suite], { model: "echo", judgeModel: "echo" });
     expect(echoJudge.suites[0].cases[0].checks[0].reason).toMatch(/echo model can't judge/);
 
@@ -128,8 +129,22 @@ cases:
       },
     });
     const result = await run([suite], { providerFor: down });
-    expect(result.suites[0].cases[0].checks[0].reason).toBe("the judge could not be called: Claude API error 529: overloaded");
-    expect(result.suites[0].cases[0].error).toBeUndefined();
+    const [unjudged] = result.suites[0].cases;
+    expect(unjudged).toMatchObject({ pass: false, error: "the judge could not be called: Claude API error 529: overloaded" });
+    expect(unjudged.output).not.toBe("");
+    // it passed before; an outage must not be reported as the prompt's fault
+    const before = structuredClone(result);
+    for (const c of before.suites[0].cases) Object.assign(c, { pass: true, error: undefined, checks: c.checks.map((k) => ({ check: k.check, pass: true })) });
+    const change = compare(before, result);
+    expect(change.suites[0].broke).toEqual([]);
+    expect(change.suites[0].notCompared).toContain(unjudged.name);
+    expect(change.regressed).toBe(true);
+
+    // another check failed for real, so there is a verdict: the case is broken whatever the judge would have said
+    const wrong = parseSuite("model: m\nprompt: hi\ncases: [{ expect: [{ contains: bye }, { judge: is polite }] }]", "w.yaml");
+    const [c] = (await run([wrong], { providerFor: down })).suites[0].cases;
+    expect(c.error).toBeUndefined();
+    expect(c.checks.map((k) => k.reason)).toEqual(['answer does not contain "bye"', "the judge could not be called: Claude API error 529: overloaded"]);
   });
 
   it("does not judge a refused answer", async () => {
