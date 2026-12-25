@@ -128,6 +128,9 @@ function fillCheck(value: unknown, vars: Record<string, string>, names: Set<stri
 /** Checks that take a list of texts, which a case can hold in one var. */
 const LIST_CHECKS = ["contains-all", "contains-any", "one-of", "starts-with", "not-contains", "not-icontains"];
 
+/** Checks that look for the text they are given. */
+const TEXT_CHECKS = [...LIST_CHECKS, "contains", "icontains", "equals"];
+
 /** The list a "{{var}}" on its own holds, e.g. must_mention: [30 days, receipt], or undefined when it isn't a list. */
 function varList(raw: unknown, vars: Record<string, string>, names: Set<string>): unknown[] | undefined {
   const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
@@ -626,6 +629,14 @@ function parseYaml(text: string): unknown {
       // numbers inside a list or map stay numbers: those are sent as JSON
       const vars = part.get("vars", true);
       if (isYamlMap(vars)) for (const pair of vars.items) keepWritten(pair.value);
+      const expect = part.get("expect", true);
+      for (const check of isSeq(expect) ? expect.items : []) {
+        for (const pair of isYamlMap(check) ? check.items : []) {
+          if (!TEXT_CHECKS.includes(String(pair.key))) continue;
+          if (isSeq(pair.value)) pair.value.items.forEach(keepWritten);
+          else keepWritten(pair.value);
+        }
+      }
     }
   }
   return doc.toJS();

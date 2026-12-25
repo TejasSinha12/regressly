@@ -436,3 +436,11 @@ describe("numbers in vars", () => {
     expect(s.cases[0].vars.order).toBe('{"items":2,"price":9.5}');
   });
 });
+
+describe("numbers in checks for text", () => {
+  it("are looked for as they are written", () => {
+    const s = parseSuite("prompt: x\nexpect: [{ contains: 1.10 }]\ncases:\n  - expect: [{ equals: 12.50 }, { contains-any: [007, 5] }, { max-words: 5 }]\n", "a.yaml");
+    expect(s.expect).toEqual([{ type: "contains", value: "1.10", ignoreCase: false }]);
+    expect(s.cases[0].expect).toEqual([{ type: "equals", value: "12.50" }, { type: "contains-any", values: ["007", "5"] }, { type: "max-words", value: 5 }]);
+  });
+});
