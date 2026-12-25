@@ -102,3 +102,15 @@ describe("json-schema", () => {
     expect(bad.reason).toMatch(/\(and 2 more\)$/);
   });
 });
+
+describe("limits written wrong", () => {
+  it("are an error, not a limit that never applies", () => {
+    expect(() => validateSchema({ type: "string", minLength: "5" })).toThrow('schema.minLength must be a number, got "5"');
+    expect(() => validateSchema({ properties: { n: { maximum: "10" } } })).toThrow("schema.properties.n.maximum must be a number");
+    expect(() => validateSchema({ multipleOf: 0 })).toThrow("must be above 0");
+    expect(() => validateSchema({ uniqueItems: "yes" })).toThrow("must be true or false");
+    expect(() => validateSchema({ pattern: 5 })).toThrow("must be a text");
+    // draft 4 wrote these as true or false, next to minimum
+    expect(() => validateSchema({ minimum: 1, exclusiveMinimum: true })).toThrow("exclusiveMinimum must be a number");
+  });
+});

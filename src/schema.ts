@@ -103,6 +103,14 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
     validateSchema(schema.additionalProperties, `${path}.additionalProperties`, root);
   }
+  for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
+    const limit = schema[key];
+    // a limit in quotes would be skipped, and every answer would pass it
+    if (limit !== undefined && (typeof limit !== "number" || !Number.isFinite(limit))) throw new SchemaError(`${path}.${key} must be a number, got ${JSON.stringify(limit)}`);
+    if (key === "multipleOf" && limit !== undefined && (limit as number) <= 0) throw new SchemaError(`${path}.${key} must be above 0`);
+  }
+  if (schema.uniqueItems !== undefined && typeof schema.uniqueItems !== "boolean") throw new SchemaError(`${path}.uniqueItems must be true or false`);
+  if (schema.pattern !== undefined && typeof schema.pattern !== "string") throw new SchemaError(`${path}.pattern must be a text`);
   if (schema.enum !== undefined && !Array.isArray(schema.enum)) throw new SchemaError(`${path}.enum must be a list`);
   if (schema.pattern !== undefined) {
     try {
