@@ -35,7 +35,7 @@ pre { background: var(--code); border: 1px solid var(--line); border-radius: 4px
 .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 `;
 
-function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added"): string {
+function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added", answers?: { before: string; after: string }): string {
   const mark = c.pass ? `<span class="pass">✓</span>` : `<span class="fail">✗</span>`;
   const tags = [
     change === "broke" && `<span class="tag fail">passed before, fails now</span>`,
@@ -53,8 +53,10 @@ function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added"
   const error = c.error ? `<p class="fail">${esc(c.error)}</p>` : "";
   const answer = c.output ? `<div class="muted">Answer</div><pre>${esc(c.output)}</pre>` : "";
   const calls = c.toolCalls?.length ? `<div class="muted">Tool calls</div><pre>${esc(c.toolCalls.map((call) => formatToolCall(call, 2000)).join("\n"))}</pre>` : "";
+  // what it said when it still passed, next to what it says now
+  const before = !answers ? "" : answers.before === answers.after ? `<p class="muted">The answer is the same as before: a check, a limit or the judge's verdict changed.</p>` : `<div class="muted">Answer before, when it passed</div><pre>${esc(answers.before || "(empty)")}</pre>`;
   // failing cases start open, so the page opens on what needs fixing
-  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}${calls}</div></details>`;
+  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}${calls}${before}</div></details>`;
 }
 
 /**
@@ -120,7 +122,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
       const c = changes.get(s.name);
       const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : c?.added.includes(name) ? "added" : undefined);
       // failing cases first: they are what the reader came for
-      const cases = [...s.cases.filter((x) => !x.pass), ...s.cases.filter((x) => x.pass)].map((x) => caseBlock(x, kind(x.name))).join("");
+      const cases = [...s.cases.filter((x) => !x.pass), ...s.cases.filter((x) => x.pass)].map((x) => caseBlock(x, kind(x.name), c?.answers[x.name])).join("");
       return `<h2>${esc(s.name)} <span class="muted">${esc(s.file)}</span></h2>${cases}`;
     })
     .join("");

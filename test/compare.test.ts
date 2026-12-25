@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
 import { formatHtml } from "../src/html.js";
 import { formatJUnit } from "../src/junit.js";
-import { formatComparison, formatMarkdown, formatRun } from "../src/report.js";
+import { answerChange, formatComparison, formatMarkdown, formatRun } from "../src/report.js";
 import type { RunResult, SuiteResult } from "../src/run.js";
 
 const suite = (name: string, quality: number, cases: Record<string, boolean>, cost?: number): SuiteResult => ({
@@ -44,6 +44,38 @@ describe("compare", () => {
     const text = formatComparison(c);
     expect(text).toContain("refund passed before, fails now");
     expect(text).toContain("Quality dropped. Failing.");
+  });
+
+  it("shows what a broken case answered before and what it answers now", () => {
+    const with_ = (pass: boolean, output: string) => {
+      const s = suite("support", pass ? 100 : 0, { refund: pass });
+      s.cases[0].output = output;
+      return result([s]);
+    };
+    const c = compare(with_(true, "Refunds take 30 days."), with_(false, "Ask `support` <b>@team</b>."));
+    expect(c.suites[0].answers).toEqual({ refund: { before: "Refunds take 30 days.", after: "Ask `support` <b>@team</b>." } });
+    expect(formatComparison(c)).toContain("      before: Refunds take 30 days.\n      now:    Ask `support` <b>@team</b>.");
+    const after = with_(false, "Ask `support` <b>@team</b>.");
+    // inside code, so a mention or a tag in an answer does nothing in the pull request comment
+    expect(formatMarkdown(after, c)).toContain("  - now: `` Ask `support` <b>@team</b>. ``");
+    const html = formatHtml(after, c);
+    expect(html).toContain("<pre>Refunds take 30 days.</pre>");
+    expect(html).not.toContain("<b>@team");
+    // a failing case that didn't break has nothing to compare
+    expect(formatMarkdown(after, compare(after, after))).not.toContain("before:");
+
+    const same = compare(with_(true, "Hi"), with_(false, "Hi"));
+    expect(formatComparison(same)).toContain("the answer is the same as before, so a check");
+  });
+
+  it("cuts two long answers to where they start to differ", () => {
+    const start = "word ".repeat(60);
+    const change = answerChange(`${start}thirty days ${"x ".repeat(200)}`, `${start}ninety days ${"x ".repeat(200)}`)!;
+    expect(change.before).toMatch(/^…(word )+thirty days/);
+    expect(change.after).toMatch(/^…(word )+ninety days/);
+    expect(change.before.length).toBeLessThanOrEqual(141);
+    expect(answerChange("a  b\n", "a b")).toBeUndefined();
+    expect(answerChange("yes", "")).toEqual({ before: "yes", after: "(empty)" });
   });
 
   it("does not call a case that was already failing a regression", () => {

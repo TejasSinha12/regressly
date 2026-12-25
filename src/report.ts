@@ -25,6 +25,24 @@ function shorten(text: string, max = 100): string {
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
 
+/**
+ * Two answers on one line each, short enough to compare by eye. Long answers often start the same, so both are cut to
+ * begin a little before the first difference. undefined when the answers are the same.
+ */
+export function answerChange(before: string, after: string, max = 140): { before: string; after: string } | undefined {
+  const [a, b] = [before, after].map((t) => t.replace(/\s+/g, " ").trim());
+  if (a === b) return undefined;
+  let same = 0;
+  while (same < a.length && same < b.length && a[same] === b[same]) same++;
+  // short enough to show from the start, or from a word shortly before the difference
+  const from = Math.max(a.length, b.length) <= max || same < max / 2 ? 0 : a.lastIndexOf(" ", same - 30) + 1;
+  const cut = (text: string) => (text ? (from ? "…" : "") + shorten(text.slice(from), max) : "(empty)");
+  return { before: cut(a), after: cut(b) };
+}
+
+/** Why a case broke though its answer didn't change: only the checks, a limit or the judge's opinion can have. */
+const SAME_ANSWER = "the answer is the same as before, so a check, a limit or the judge's verdict changed";
+
 function percentChange(before?: number, after?: number): string {
   if (before === undefined || after === undefined || before === 0) return "";
   const p = Math.round((100 * (after - before)) / before);
@@ -115,7 +133,13 @@ export function formatComparison(c: Comparison): string {
     const q = s.qualityBefore === undefined ? dim(s.notCompared.length ? "not compared" : "new") : `${s.qualityBefore} -> ${s.qualityAfter}`;
     const status = s.broke.length ? red(`${s.broke.length} broke`) : s.fixed.length ? green(`${s.fixed.length} fixed`) : dim(caseChanges(s) ?? "no change");
     lines.push(`  ${s.name}  quality ${q}  ${status}`);
-    for (const name of s.broke) lines.push(red(`    ✗ ${name} passed before, fails now`));
+    for (const name of s.broke) {
+      lines.push(red(`    ✗ ${name} passed before, fails now`));
+      const answers = s.answers[name];
+      const change = answers && answerChange(answers.before, answers.after);
+      if (change) lines.push(dim(`      before: ${change.before}`), `      now:    ${change.after}`);
+      else if (answers) lines.push(dim(`      ${SAME_ANSWER}`));
+    }
     for (const name of s.fixed) lines.push(green(`    ✓ ${name} failed before, passes now`));
     if (s.notCompared.length) lines.push(red(`    ${NOT_COMPARED}: ${s.notCompared.join(", ")}`));
     if (s.stillFailing.length) lines.push(dim(`    still failing (not a regression): ${s.stillFailing.join(", ")}`));
@@ -127,6 +151,12 @@ export function formatComparison(c: Comparison): string {
   if (c.slower) lines.push(...(c.costRise ? [] : [""]), red(slowerText(c.slower)));
   lines.push("", c.regressed ? red(verdict(c)) : green(c.qualityBefore === undefined ? "Every case is new, so nothing got worse." : "No regressions."), "");
   return lines.join("\n");
+}
+
+/** Model text as inline code, so nothing in it is read as Markdown: links, @mentions, images. */
+function code(text: string): string {
+  const ticks = "`".repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((t) => t.length)) + 1);
+  return ticks.length > 1 ? `${ticks} ${text} ${ticks}` : `\`${text}\``;
 }
 
 function cell(text: string): string {
@@ -197,6 +227,10 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
       lines.push(`- **${cell(suite)}: ${cell(c.name)}**${runs}`);
       if (c.error) lines.push(`  - ${cell(c.error)}`);
       for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(`  - ${cell(check.reason ?? check.check)}`);
+      const answers = changes.get(suite)?.answers[c.name];
+      const change = answers && answerChange(answers.before, answers.after, 300);
+      if (change) lines.push(`  - before: ${code(change.before)}`, `  - now: ${code(change.after)}`);
+      else if (answers) lines.push(`  - ${SAME_ANSWER}`);
     }
     lines.push("", "</details>");
   }

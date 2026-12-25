@@ -1,3 +1,4 @@
+import { answerWithCalls } from "./checks.js";
 import { median, type CaseResult, type RunResult, type SuiteResult } from "./run.js";
 
 export interface SuiteChange {
@@ -11,6 +12,8 @@ export interface SuiteChange {
   msAfter: number;
   /** Cases that passed before and fail now. These are the regressions. */
   broke: string[];
+  /** The answers of each case in `broke`, tool calls included: what it said when it passed, and what it says now. */
+  answers: Record<string, { before: string; after: string }>;
   /** Cases that failed before and pass now. */
   fixed: string[];
   /** Cases that fail in both runs: known problems, not regressions. */
@@ -154,6 +157,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     const b = old.get(s.name);
     const was = new Map(b?.cases.map((c) => [c.name, c]) ?? []);
     const broke: string[] = [];
+    const answers: SuiteChange["answers"] = Object.create(null);
     const fixed: string[] = [];
     const stillFailing: string[] = [];
     const notCompared: string[] = [];
@@ -167,7 +171,10 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
       if (prev?.error && c.error) stillFailing.push(c.name);
       else if (c.error || (prev?.error && !c.pass)) notCompared.push(c.name);
       else if (prev?.error) continue;
-      else if (prev?.pass && !c.pass) broke.push(c.name);
+      else if (prev?.pass && !c.pass) {
+        broke.push(c.name);
+        answers[c.name] = { before: answerWithCalls(prev.output, prev.toolCalls), after: answerWithCalls(c.output, c.toolCalls) };
+      }
       else if (prev && !prev.pass && c.pass) fixed.push(c.name);
       else if (prev && !c.pass) stillFailing.push(c.name);
     }
@@ -180,6 +187,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
       msBefore: b?.ms,
       msAfter: s.ms,
       broke,
+      answers: { ...answers },
       fixed,
       stillFailing,
       added: added.map((c) => c.name),

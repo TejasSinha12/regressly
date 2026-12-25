@@ -20,6 +20,8 @@ Compared with .regressly/baseline.json
 
   example  quality 100 -> 83  1 broke
     ✗ refund policy passed before, fails now
+      before: Customer question: Can I get a refund within 30 days?
+      now:    Customer question: Can I get a refund on a lamp?
 
 Quality dropped. Failing.
 ```
@@ -695,7 +697,8 @@ that made it. Cases that couldn't reach the model don't count, and the echo mode
 
 **Reading the answers.** `--html report.html` writes one page you can open anywhere or keep as a CI artifact: the
 totals, why a comparison failed, a row per test file, then every case with its checks and the model's full answer.
-Failing cases come first and start unfolded; cases that broke since the baseline are marked. The page has no
+Failing cases come first and start unfolded; cases that broke since the baseline are marked and show the answer from
+when they passed, too. The terminal and the pull request comment show both answers in short, cut to where they differ. The page has no
 scripts and loads nothing from the web, and everything from answers and test files is escaped.
 
 **One case at a time.** While fixing a case, `--filter refund` reruns only the cases (or test files) whose name
