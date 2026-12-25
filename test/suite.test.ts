@@ -451,3 +451,10 @@ describe("YAML merge keys", () => {
     expect(s.cases[0].vars).toEqual({ shop: "Acme", tone: "warm", q: "Hi" });
   });
 });
+
+describe("chat messages YAML reads as something else", () => {
+  it("can be a number, kept as it was typed", () => {
+    const s = parseSuite('prompt: Hi\ncases:\n  - expect: [{ contains: Hi }]\n    history:\n      - user: 00417\n      - assistant: true\n', "a.yaml");
+    expect(s.cases[0].history).toEqual([{ role: "user", content: "00417" }, { role: "assistant", content: "true" }]);
+  });
+});

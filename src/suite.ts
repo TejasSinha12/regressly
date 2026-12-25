@@ -217,7 +217,9 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
   const turns = value.map((entry, i): Turn => {
     const keys = entry && typeof entry === "object" && !Array.isArray(entry) ? Object.keys(entry) : [];
     const role = keys[0];
-    const content = keys.length === 1 ? (entry as Record<string, unknown>)[role] : undefined;
+    let content = keys.length === 1 ? (entry as Record<string, unknown>)[role] : undefined;
+    // "- user: 1234" is an order number someone typed
+    if (typeof content === "number" || typeof content === "boolean") content = String(content);
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
       throw new SuiteError(`${where}: history message ${i + 1}: ${shape}`);
     }
@@ -630,6 +632,8 @@ function parseYaml(text: string): unknown {
       // numbers inside a list or map stay numbers: those are sent as JSON
       const vars = part.get("vars", true);
       if (isYamlMap(vars)) for (const pair of vars.items) keepWritten(pair.value);
+      const history = part.get("history", true);
+      for (const turn of isSeq(history) ? history.items : []) if (isYamlMap(turn)) for (const pair of turn.items) keepWritten(pair.value);
       const expect = part.get("expect", true);
       for (const check of isSeq(expect) ? expect.items : []) {
         for (const pair of isYamlMap(check) ? check.items : []) {
