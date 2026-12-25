@@ -486,7 +486,14 @@ expect:
 It is sent as OpenAI's and Anthropic's own helpers send it (`parse()` with a Pydantic model, `zodResponseFormat`,
 `zodOutputFormat`): OpenAI's strict mode requires every field, and for Claude the limits its API refuses move into the
 description. The test suite compares this with saved output of the real SDKs. Add a field to the model, and the next
-run tests the new shape. A constant that holds a JSON Schema works too, and is sent as it is.
+run tests the new shape. A constant that holds a JSON Schema works too, and is sent as it is. `regressly scan` lists the
+models an app passes to `parse()`, `generateObject`, `zodResponseFormat` or an agent's `output_type`, with the line to
+paste. In the examples of [openai-agents-python](https://github.com/openai/openai-agents-python) it reads 27 of 29:
+
+```
+  agent_patterns/deterministic.py:24  OutlineCheckerOutput
+    output-schema: { file: ../agent_patterns/deterministic.py, name: OutlineCheckerOutput }
+```
 
 Prompts that answer with a single label (a classifier, a router, a yes/no grader) get `one-of`, which accepts the
 label however the model dresses it (`"Positive."`, `**positive**`) but not a sentence around it, just like code

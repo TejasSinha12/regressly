@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { answerSchema } from "./answer.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { extractData, jsClass, valueStart } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
@@ -39,6 +40,8 @@ export interface FoundPrompt {
   tools?: string[];
   /** A Pydantic model the app sends with pydantic_function_tool(): a test reads it with strict: true. */
   strict?: boolean;
+  /** Set when this is the Pydantic model or zod schema the app asks the model to answer in, not a prompt. */
+  answer?: true;
 }
 
 /** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
@@ -79,6 +82,37 @@ export function toolUses(source: string): Set<string> {
   for (const m of source.matchAll(uses)) for (const word of m[1].matchAll(/[A-Za-z_]\w*/g)) names.add(word[0]);
   for (const m of source.matchAll(/pydantic_function_tool\s*\(\s*([A-Za-z_]\w*)/g)) names.add(`strict:${m[1]}`);
   return names;
+}
+
+/**
+ * The Pydantic models and zod schemas a file asks a model to answer in: parse(response_format=Ticket) and its sisters
+ * in the OpenAI, Anthropic and Agents SDKs, zodResponseFormat(Ticket, ...), generateObject({ schema: ticket }).
+ */
+export function answerUses(source: string, path: string): Set<string> {
+  const patterns =
+    languageOf(path) === "python"
+      ? [/\b(?:response_format|output_format|text_format|output_type)\s*=\s*([A-Z]\w*)\b(?!\s*[.(\[])/g]
+      : [/\bzod(?:Response|Output|Text)Format\(\s*([A-Za-z_$][\w$]*)\s*[,)]/g, /\bOutput\.object\(\s*\{[^{}]*?\bschema:\s*([A-Za-z_$][\w$]*)\s*[,}\n]/g, /\b(?:generateObject|streamObject)\(\s*\{(?:(?!\bschema:)[\s\S]){0,2000}\bschema:\s*([A-Za-z_$][\w$]*)\s*[,}\n]/g];
+  return new Set(patterns.flatMap((p) => [...source.matchAll(p)].map((m) => m[1])));
+}
+
+/** The answer schemas among `names` that this file defines, for output-schema and json-schema. */
+function scanAnswers(source: string, path: string, names: Iterable<string>): FoundPrompt[] {
+  const found: FoundPrompt[] = [];
+  for (const name of names) {
+    const start = new RegExp(`^(?:class[ \\t]+${name}\\b|(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${name.replace(/\$/g, "\\$")}\\b|${name.replace(/\$/g, "\\$")}[ \\t]*=)`, "m").exec(source);
+    if (!start) continue;
+    const at = { file: path, line: source.slice(0, start.index).split("\n").length, name, vars: [], preview: "", answer: true as const };
+    try {
+      answerSchema(source, name, path, { path, read: readOther });
+      found.push(at);
+    } catch (error) {
+      if (!(error instanceof CodeError)) throw error;
+      const why = /built with code at line \d+ \(([^:]+):/.exec(error.message)?.[1];
+      found.push({ ...at, unreadable: why ? `built with code (${why})` : /neither a Pydantic model/.test(error.message) ? "a class, but not a Pydantic model" : error.message });
+    }
+  }
+  return found;
 }
 
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
@@ -154,7 +188,7 @@ function preview(text: string): string {
 }
 
 /** Find the prompts in one file's source. */
-export function scanSource(source: string, path: string, uses = toolUses(source)): FoundPrompt[] {
+export function scanSource(source: string, path: string, uses = toolUses(source), answers = answerUses(source, path)): FoundPrompt[] {
   if (!languageOf(path)) return [];
   // tools first: a tool's description is part of the tool, not a prompt of its own
   const descriptions = new Set<string>();
@@ -177,6 +211,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   }
   const prompts = new Set(found.map((p) => p.name));
   found.push(...tools.filter((t) => !prompts.has(t.name)));
+  found.push(...scanAnswers(source, path, answers));
   return found.sort((a, b) => a.line - b.line);
 }
 
@@ -205,9 +240,12 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   for (const file of [...new Set(files)].sort()) sources.set(file, await readFile(file, "utf8"));
   // the models any file gives the model as tools
   const uses = new Set([...sources.values()].flatMap((source) => [...toolUses(source)]));
+  // told apart by language: a Python file's Ticket says nothing about a constant Ticket in TypeScript
+  const answers = { python: new Set<string>(), js: new Set<string>() };
+  for (const [file, source] of sources) for (const name of answerUses(source, file)) answers[languageOf(file)!].add(name);
   for (const [file, source] of sources) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push(...scanSource(source, rel, uses));
+    found.push(...scanSource(source, rel, uses, answers[languageOf(file)!]));
   }
   return found;
 }
@@ -216,8 +254,9 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
 export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string {
   const up = testsDir.split("/").filter(Boolean).map(() => "..").join("/");
   const toolLists = found.filter((p) => p.tools);
-  found = found.filter((p) => !p.tools);
-  if (!found.length && !toolLists.length) return "No prompts found in Python or JS/TS code. If the app keeps prompts in .md or .txt files, point a test at one with prompt: { file: path }.";
+  const answers = found.filter((p) => p.answer);
+  found = found.filter((p) => !p.tools && !p.answer);
+  if (!found.length && !toolLists.length && !answers.length) return "No prompts found in Python or JS/TS code. If the app keeps prompts in .md or .txt files, point a test at one with prompt: { file: path }.";
   const readable = found.filter((p) => !p.unreadable);
   const unreadable = found.filter((p) => p.unreadable);
   const lines: string[] = [];
@@ -252,6 +291,18 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     const one = builtTools.length === 1;
     lines.push(`${builtTools.length} ${one ? "tool list is" : "tool lists are"} built with code regressly can't read, so a test needs a copy in its tools: list:`, "");
     for (const t of builtTools) lines.push(`  ${t.file}:${t.line}  ${t.name}: ${t.unreadable}`);
+  }
+  const readableAnswers = answers.filter((a) => !a.unreadable);
+  if (readableAnswers.length) {
+    if (builtTools.length) lines.push("");
+    lines.push(`Found ${readableAnswers.length} answer schema${readableAnswers.length === 1 ? "" : "s"} the app asks the model for (use json-schema: with the same value to check the answer):`, "");
+    for (const a of readableAnswers) lines.push(`  ${a.file}:${a.line}  ${a.name}`, `    output-schema: { file: ${up}/${a.file}, name: ${a.name} }`, "");
+  }
+  const builtAnswers = answers.filter((a) => a.unreadable);
+  if (builtAnswers.length) {
+    if (lines.at(-1) !== "") lines.push("");
+    lines.push(`${builtAnswers.length} answer schema${builtAnswers.length === 1 ? "" : "s"} regressly can't read, so a test needs the JSON Schema written out:`, "");
+    for (const a of builtAnswers) lines.push(`  ${a.file}:${a.line}  ${a.name}: ${a.unreadable}`);
   }
   return lines.join("\n").trimEnd();
 }

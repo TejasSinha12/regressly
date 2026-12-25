@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
-import { formatScan, looksLikePrompt, scan, scanSource, toolUses } from "../src/scan.js";
+import { answerUses, formatScan, looksLikePrompt, scan, scanSource, toolUses } from "../src/scan.js";
 
 const python = `
 import logging
@@ -292,5 +292,30 @@ describe("scan: names a file only imports", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("scan finds the schemas an app asks its answers in", () => {
+  it("knows how each SDK is given one", () => {
+    const py = "client.chat.completions.parse(response_format=Ticket)\nclient.messages.parse(output_format=Plan)\nAgent(name='x', output_type=Report)\nclient.responses.parse(text_format=Event)\nf(response_format={'type': 'text'}, output_type=list[Row])\nAgent(output_type=AgentOutputSchema(Loose))";
+    expect([...answerUses(py, "a.py")].sort()).toEqual(["Event", "Plan", "Report", "Ticket"]);
+    const ts = `zodResponseFormat(Ticket, "ticket"); zodOutputFormat(Plan);
+      await generateObject({ model, prompt: \`a \${b}\`, schema: recipe });
+      generateText({ output: Output.object({ schema: Trip }) });
+      generateObject({ model, schema: z.object({ a: z.string() }) });
+      const row = { schema: other };`;
+    expect([...answerUses(ts, "a.ts")].sort()).toEqual(["Plan", "Ticket", "Trip", "recipe"]);
+  });
+
+  it("lists each where it is defined, with the line to paste, and says why one can't be read", () => {
+    const uses = new Set(["Ticket", "Old", "Gone"]);
+    const source = 'from pydantic import BaseModel\n\n\nclass Ticket(BaseModel):\n    n: int\n\n\n@dataclass\nclass Old:\n    n: int\n';
+    const found = scanSource(source, "app/models.py", undefined, uses);
+    expect(found.map((f) => [f.name, f.line, f.unreadable])).toEqual([["Ticket", 4, undefined], ["Old", 9, "a class, but not a Pydantic model"]]);
+    const text = formatScan(found);
+    expect(text).toContain("app/models.py:4  Ticket\n    output-schema: { file: ../app/models.py, name: Ticket }");
+    expect(text).toContain("1 answer schema regressly can't read");
+    // a model no call asks for (a database row, say) is not listed
+    expect(scanSource(source, "app/models.py")).toEqual([]);
   });
 });
