@@ -244,7 +244,11 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             await sleep(1000 * 2 ** attempt);
             continue;
           }
-          throw new ProviderError(`Could not reach ${url}: ${(error as Error).message}`);
+          const { message, cause } = error as Error & { cause?: { code?: string; message?: string } };
+          // fetch only says "fetch failed"; the reason is one level down
+          const why = cause?.code ?? cause?.message;
+          const hint = id.startsWith("ollama:") && cause?.code === "ECONNREFUSED" ? ". Is Ollama running? Start it with: ollama serve" : "";
+          throw new ProviderError(`Could not reach ${url}: ${why ? `${message} (${why})` : message}${hint}`);
         }
         if (response.status === 429 || response.status >= 500) {
           const asked = retryAfter(response.headers.get("retry-after"));
@@ -272,7 +276,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           }
           const detail = errorMessage(full);
           if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
-          throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
+          const pull = id.startsWith("ollama:") && response.status === 404 ? `. Download it with: ollama pull ${model}` : "";
+          throw new ProviderError(`${id} returned ${response.status}: ${detail}${pull}`);
         }
         let data: {
           choices?: { message?: { content?: unknown; refusal?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];

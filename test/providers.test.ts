@@ -469,3 +469,16 @@ describe("a server's error", () => {
     await expect(fail(403, "<html><h1>Forbidden</h1></html>")).rejects.toThrow("openai:x returned 403: Forbidden");
   });
 });
+
+describe("Ollama that isn't ready", () => {
+  it("says how to start it, and how to get a model it doesn't have", async () => {
+    // a port nothing listens on
+    const spare = createServer();
+    await new Promise<void>((done) => spare.listen(0, "127.0.0.1", done));
+    const { port } = spare.address() as AddressInfo;
+    await new Promise((done) => spare.close(done));
+    await expect(providerFor("ollama:llama3.2", { OLLAMA_HOST: `127.0.0.1:${port}` }).complete(request)).rejects.toThrow(/fetch failed \(ECONNREFUSED\)\. Is Ollama running\? Start it with: ollama serve/);
+    const { fetchImpl } = replies({ status: 404, body: { error: { message: 'model "llama3.2" not found' } } });
+    await expect(providerFor("ollama:llama3.2", {}, fetchImpl).complete(request)).rejects.toThrow('model "llama3.2" not found. Download it with: ollama pull llama3.2');
+  });
+});
