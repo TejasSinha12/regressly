@@ -12,6 +12,7 @@ import { closest } from "./typo.js";
  *   tests: [prompts/tests]                   # where the test files are (default: regressly)
  *   max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
  *   max-slower: 50                           # with --compare, fail if answers got 50% slower (median)
+ *   budget: 0.50                             # stop calling models once a run has spent this many US dollars
  *   env: .env                                # read API keys from this file, when it exists
  *   prices:                                  # US dollars per million tokens, for models regressly
  *     openai:my-model: { input: 1, output: 4 }   # has no price for (or to override one)
@@ -25,6 +26,8 @@ export interface Config {
   maxCostIncrease?: number;
   /** With a comparison: fail when the median answer time rose more than this many percent. */
   maxSlower?: number;
+  /** The most one run may spend on model calls, in US dollars. */
+  budget?: number;
   /** A .env file to read API keys from. */
   envFile?: string;
   /** Dollars per million tokens, by "provider:model". */
@@ -38,7 +41,7 @@ export type Prices = Record<string, { input: number; output: number }>;
 export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
-const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "env", "prices"];
+const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "budget", "env", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;
@@ -77,12 +80,22 @@ export function parseConfig(text: string, file: string): Config {
     if (p === undefined) throw new ConfigError(`${file}: "max-slower" must be a percent of 0 or more, e.g. 50`);
     config.maxSlower = p;
   }
+  if (c.budget !== undefined) {
+    config.budget = amountOf(c.budget);
+    if (config.budget === undefined) throw new ConfigError(`${file}: "budget" must be US dollars above 0, e.g. 0.50`);
+  }
   if (c.env !== undefined) {
     if (typeof c.env !== "string" || !c.env) throw new ConfigError(`${file}: "env" must be a file, e.g. .env`);
     config.envFile = c.env;
   }
   if (c.prices !== undefined) config.prices = pricesOf(c.prices, file);
   return config;
+}
+
+/** US dollars written as 0.5 or "$0.50", above 0. */
+export function amountOf(value: unknown): number | undefined {
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*\$?\s*(\d+(\.\d+)?|\.\d+)\s*$/.test(value) ? Number(value.replace("$", "")) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 /** A percent written as 20 or "20%", 0 or more. */

@@ -4,12 +4,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
+import { Budget } from "./budget.js";
 import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
-import { ConfigError, loadConfig, percentOf } from "./config.js";
+import { amountOf, ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { ProviderError } from "./providers.js";
-import { bold, dim, formatComparison, formatMarkdown, formatRun, green, red } from "./report.js";
+import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, green, red } from "./report.js";
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml } from "./html.js";
@@ -32,6 +33,8 @@ Usage
                                  baseline (e.g. 20)
       --max-slower <pct>         with --compare, also fail if the median answer time of the same cases rose
                                  more than pct% (e.g. 50; use --no-cache so answers are timed again)
+      --budget <dollars>         stop calling models once this run has spent this much (e.g. 0.50); cases left over
+                                 are reported as not run, and answers already paid for are saved
       --filter <text>            run only the cases (or test files) whose name contains the text
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars)
@@ -65,7 +68,7 @@ Models
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
-  max-cost-increase, max-slower, env, and prices (dollars per million tokens) for models regressly has no price for.
+  max-cost-increase, max-slower, budget, env, and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -127,6 +130,9 @@ const CONFIG = `# regressly project settings. Every line is optional; flags on t
 
 # with --compare, also fail if answers got this many percent slower (median time of the same cases)
 # max-slower: 50
+
+# stop calling models once a run has spent this many US dollars
+# budget: 0.50
 
 # read API keys from this file when it exists; keys already set win
 # env: .env
@@ -198,6 +204,7 @@ async function test(args: string[]) {
       filter: { type: "string" },
       list: { type: "boolean" },
       env: { type: "string" },
+      budget: { type: "string" },
     },
   });
   const config = await loadConfig();
@@ -231,6 +238,9 @@ async function test(args: string[]) {
   const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
+  const limit = values.budget === undefined ? config.budget : amountOf(values.budget);
+  if (values.budget !== undefined && limit === undefined) throw new UsageError("--budget takes US dollars above 0, e.g. 0.50");
+  const budget = limit === undefined ? undefined : new Budget(limit, config.prices);
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new UsageError("--repeat takes a number from 1 to 20");
   let paths = positionals.length ? positionals : (config.tests ?? []);
@@ -274,6 +284,7 @@ async function test(args: string[]) {
     defaultModel: config.model,
     defaultJudgeModel: config.judgeModel,
     prices: config.prices,
+    budget,
     concurrency,
     repeat,
     judgeModel: values["judge-model"],
@@ -288,6 +299,7 @@ async function test(args: string[]) {
   const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}) };
   if (!quiet) process.stderr.write("\r\x1b[K");
   await save(result, values.out);
+  if (budget && !values.json) console.error(dim(`Spent ${formatCost(budget.spent)} of the $${budget.limit} budget.`));
 
   if (result.total > 0 && result.suites.every((s) => s.cases.every((c) => c.error))) {
     const first = result.suites[0].cases[0].error;

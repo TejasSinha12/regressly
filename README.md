@@ -624,6 +624,7 @@ concurrency: 8
 tests: [prompts/tests]                   # where the test files are (default: ./regressly)
 max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
 max-slower: 50                           # with --compare, fail if the median answer got 50% slower
+budget: 0.50                             # stop calling models once a run has spent this many US dollars
 env: .env                                # read API keys from this file, when it exists
 prices:                                  # US dollars per million tokens
   openai:<model>: { input: 1, output: 4 }    # copy the numbers from your provider's pricing page
@@ -640,6 +641,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --judge-model <p:model>   grade judge checks with this model
     --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
     --max-slower <pct>        with --compare, also fail if the median answer time of the same cases rose over pct%
+    --budget <dollars>        stop calling models once this run has spent this much
     --filter <text>           run only the cases (or test files) whose name contains the text
     --list                    show the files and cases that would run, without calling a model
     --repeat <n>              run every case n times; a case passes only if every run passes
@@ -688,6 +690,12 @@ run. Reports still show what a run costs without the cache, so cost comparisons 
 tests cost more than 20% above the baseline, and says by how much. Only cases in both runs count, so adding a
 test is never a cost jump. It needs prices: Claude models, `ollama:` (free) and models priced in
 `.regressly.yaml`.
+
+**A spending limit.** `--budget 0.50` (or `budget: 0.50` in `.regressly.yaml`) stops calling models once a run has paid
+$0.50, both sides of `--compare main` and the judge's calls included. Saved answers cost nothing. The cases left over are
+reported as not run and the run fails, but every answer already paid for is saved, so running again goes on from there.
+Calls already on their way still finish, so a run can end a few answers over the limit; `--concurrency 1` keeps that to
+one. It needs prices: a model without one is refused before any call.
 
 **Slower answers.** A new tool call, more retrieved context or a bigger model can make every answer right and slow.
 Every comparison shows the median answer time of the cases both runs share, before and after. `--max-slower 50`

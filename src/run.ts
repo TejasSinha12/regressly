@@ -1,3 +1,4 @@
+import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
@@ -75,6 +76,8 @@ export interface RunOptions {
   prices?: Prices;
   /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
   cache?: AnswerCache;
+  /** Stop calling models once this much is spent. Give the same one to both runs of a comparison. */
+  budget?: Budget;
   /** For tests: build providers some other way. */
   providerFor?: (spec: string) => Provider;
   onCase?: (suite: Suite, result: CaseResult) => void;
@@ -118,9 +121,17 @@ export function withPrice<T extends Completion>(id: string, answer: T, prices?: 
   return answer;
 }
 
+/** One real model call, counted against the budget. */
+async function pay(provider: Provider, request: Request, { budget, prices }: RunOptions): Promise<Completion> {
+  if (provider.id !== "echo") budget?.check();
+  const answer = await provider.complete(request);
+  budget?.add(provider.id, withPrice(provider.id, answer, prices));
+  return answer;
+}
+
 async function complete(provider: Provider, request: Request, round: number, options: RunOptions): Promise<Completion & { cached?: boolean }> {
   const { cache, prices } = options;
-  if (!cache || provider.id === "echo") return withPrice(provider.id, await provider.complete(request), prices);
+  if (!cache || provider.id === "echo") return withPrice(provider.id, await pay(provider, request, options), prices);
   const key = cacheKey(provider.id, request, round, provider.server);
   const saved = await cache.get(key);
   // priced after reading, so a changed price applies to saved answers too
@@ -130,7 +141,7 @@ async function complete(provider: Provider, request: Request, round: number, opt
   inFlight.set(cache, calls);
   const asked = calls.get(key);
   if (asked) return withPrice(provider.id, { ...(await asked), cached: true }, prices);
-  const call = provider.complete(request).then(async (answer) => {
+  const call = pay(provider, request, options).then(async (answer) => {
     await cache.set(key, answer);
     return answer;
   });
@@ -275,7 +286,10 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   const repeat = Math.max(1, options.repeat ?? 1);
   const jobs: Job[] = [];
   const get = (spec: string) => {
-    if (!providers.has(spec)) providers.set(spec, makeProvider(spec));
+    if (!providers.has(spec)) {
+      options.budget?.needsPrice(spec);
+      providers.set(spec, makeProvider(spec));
+    }
     return providers.get(spec)!;
   };
   for (const suite of suites) {

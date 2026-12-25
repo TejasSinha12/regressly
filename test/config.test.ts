@@ -18,6 +18,12 @@ describe("config", () => {
     expect(parseConfig("", "c.yaml")).toEqual({ file: "c.yaml" });
   });
 
+  it("reads a budget in dollars", () => {
+    expect(parseConfig("budget: 0.5", "c.yaml").budget).toBe(0.5);
+    expect(parseConfig("budget: $2", "c.yaml").budget).toBe(2);
+    for (const bad of ["0", "-1", "lots"]) expect(() => parseConfig(`budget: ${bad}`, "c.yaml")).toThrow(/"budget" must be US dollars above 0/);
+  });
+
   it("reads max-slower as a number or a percent", () => {
     expect(parseConfig("max-slower: 50", "c.yaml").maxSlower).toBe(50);
     expect(parseConfig('max-slower: "75%"', "c.yaml").maxSlower).toBe(75);
