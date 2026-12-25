@@ -449,3 +449,13 @@ describe("thinking inside the answer", () => {
     expect(await text("plain")).toBe("plain");
   });
 });
+
+describe("API keys", () => {
+  it("may end in a line break, as keys read from a file do", async () => {
+    const { asked, fetchImpl } = replies(answer({ content: "ok" }));
+    await providerFor("openai:x", { OPENAI_API_KEY: "test-key\n" }, fetchImpl).complete(request);
+    await providerFor("groq:x", { GROQ_API_KEY: " test-key " }, fetchImpl).complete(request);
+    expect(asked.map((a) => a.headers.get("authorization"))).toEqual(["Bearer test-key", "Bearer test-key"]);
+    expect(() => providerFor("groq:x", { GROQ_API_KEY: " \n" }, fetchImpl)).toThrow(/Set GROQ_API_KEY/);
+  });
+});

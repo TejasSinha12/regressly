@@ -383,20 +383,22 @@ const HOSTED: Record<string, { url: string; key: string }> = {
  */
 export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Provider {
   if (spec === "echo") return echoProvider();
+  // a key from a file or a CI secret often ends in a line break, which no request header can hold
+  const secret = (name: string) => env[name]?.trim() || undefined;
   const colon = spec.indexOf(":");
   const kind = colon > 0 ? spec.slice(0, colon) : "";
   const model = colon > 0 ? spec.slice(colon + 1) : "";
   if (!kind || !model) throw new ProviderError(`"${spec}" is not a model. Write it as provider:model, e.g. anthropic:claude-opus-5-5`);
   if (Object.hasOwn(HOSTED, kind)) {
     const { url, key } = HOSTED[kind];
-    if (!env[key]) throw new ProviderError(`Set ${key} to use ${kind}: models.`);
-    return openaiCompatibleProvider(spec, model, url, env[key], fetchImpl);
+    if (!secret(key)) throw new ProviderError(`Set ${key} to use ${kind}: models.`);
+    return openaiCompatibleProvider(spec, model, url, secret(key), fetchImpl);
   }
   switch (kind) {
     case "anthropic":
       return anthropicProvider(model);
     case "openai": {
-      const key = env.OPENAI_API_KEY;
+      const key = secret("OPENAI_API_KEY");
       const base = env.OPENAI_BASE_URL || "https://api.openai.com/v1";
       if (!key && !env.OPENAI_BASE_URL) throw new ProviderError("Set OPENAI_API_KEY to use openai: models.");
       return openaiCompatibleProvider(spec, model, base, key, fetchImpl, env.OPENAI_BASE_URL);
