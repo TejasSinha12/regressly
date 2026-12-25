@@ -739,6 +739,11 @@ export async function loadSuites(paths: string[]): Promise<Suite[]> {
   return suites;
 }
 
+/** Keep only the cases `wanted` names, by test file name. Test files left with no cases are dropped. */
+export function pickCases(suites: Suite[], wanted: Map<string, Set<string>>): Suite[] {
+  return suites.map((s) => ({ ...s, cases: s.cases.filter((c) => wanted.get(s.name)?.has(c.name)) })).filter((s) => s.cases.length > 0);
+}
+
 /**
  * Keep only the cases whose name, or whose test file's name, contains `text` (any case), e.g. to rerun one case
  * while fixing it. Test files left with no cases are dropped.

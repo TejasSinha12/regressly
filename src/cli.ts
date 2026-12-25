@@ -17,7 +17,7 @@ import { formatHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
-import { filterSuites, loadSuites, SuiteError, type Suite } from "./suite.js";
+import { filterSuites, loadSuites, pickCases, SuiteError, type Suite } from "./suite.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -36,6 +36,7 @@ Usage
       --budget <dollars>         stop calling models once this run has spent this much (e.g. 0.50); cases left over
                                  are reported as not run, and answers already paid for are saved
       --filter <text>            run only the cases (or test files) whose name contains the text
+      --failed                   run only the cases that failed in the last run (from .regressly/last.json)
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars)
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
@@ -80,6 +81,7 @@ Examples
   regressly test --compare main               did this branch make any answer worse?
   regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
   regressly test --repeat 5 --no-cache        find answers that pass only sometimes
+  regressly test --failed --compare main     after a fix, rerun only what failed
   regressly test --filter refund --compare main   rerun only the refund cases while fixing them
 `;
 
@@ -151,6 +153,9 @@ async function exists(path: string) {
   );
 }
 
+/** Every run is saved here, whatever --out says. */
+const LAST_RUN = join(".regressly", "last.json");
+
 /** Keep the answer cache and the last run out of git; a saved baseline in the same folder is still committed. */
 const GITIGNORE = "# written by regressly: commit your baseline, not the cache\ncache/\nlast.json\n";
 
@@ -160,7 +165,7 @@ async function save(result: RunResult, out?: string) {
     await mkdir(".regressly", { recursive: true });
     const ignore = join(".regressly", ".gitignore");
     if (!(await exists(ignore))) await writeFile(ignore, GITIGNORE);
-    await writeFile(join(".regressly", "last.json"), text);
+    await writeFile(LAST_RUN, text);
   } catch (error) {
     // the answers are already paid for: show them, whatever happened to this copy
     console.error(`Could not write .regressly/last.json: ${(error as Error).message}`);
@@ -171,12 +176,17 @@ async function save(result: RunResult, out?: string) {
   }
 }
 
-async function load(file: string): Promise<RunResult> {
+/** The cases that failed in a run, by test file name. */
+function failedCases(run: RunResult): Map<string, Set<string>> {
+  return new Map(run.suites.map((s) => [s.name, new Set(s.cases.filter((c) => !c.pass).map((c) => c.name))]));
+}
+
+async function load(file: string, missing = `Could not read ${file}. Save a run with: regressly test --out ${file}`): Promise<RunResult> {
   let data: RunResult;
   try {
     data = JSON.parse(await readFile(file, "utf8"));
   } catch {
-    throw new UsageError(`Could not read ${file}. Save a run with: regressly test --out ${file}`);
+    throw new UsageError(missing);
   }
   if (data?.version !== 1 || !Array.isArray(data.suites)) throw new UsageError(`${file} is not a regressly run.`);
   return data;
@@ -203,6 +213,7 @@ async function test(args: string[]) {
       "max-slower": { type: "string" },
       filter: { type: "string" },
       list: { type: "boolean" },
+      failed: { type: "boolean" },
       env: { type: "string" },
       budget: { type: "string" },
     },
@@ -214,11 +225,17 @@ async function test(args: string[]) {
   if (envFile && !(await loadEnv(envFile)) && values.env) throw new UsageError(`--env: ${envFile} does not exist`);
   const filter = values.filter?.trim();
   if (values.filter !== undefined && !filter) throw new UsageError("--filter takes part of a case or test file name");
+  // read now: this run writes its own results over the last ones
+  const failed = values.failed ? failedCases(await load(LAST_RUN, "There is no last run to take the failed cases from. Run: regressly test")) : undefined;
+  const chosen = (suites: Suite[]) => {
+    const picked = failed ? pickCases(suites, failed) : suites;
+    return filter ? filterSuites(picked, filter) : picked;
+  };
   if (values.list) {
     const paths = positionals.length ? positionals : (config.tests ?? [DEFAULT_DIR]);
     if (!positionals.length && !config.tests && !(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
     const suites = await loadSuites(paths);
-    const shown = filter ? filterSuites(suites, filter) : suites;
+    const shown = chosen(suites);
     const model = (s: Suite) => values.model ?? s.model ?? config.model ?? "(no model set)";
     if (values.json) {
       const list = shown.map((s) => ({
@@ -233,7 +250,7 @@ async function test(args: string[]) {
     return console.log(formatList(shown, model, filter));
   }
   // a saved run is a baseline for later runs, so it should hold every case
-  if (filter && values.out) throw new UsageError("--out saves a baseline, which should hold every case. Run without --filter to save one.");
+  if ((filter || failed) && values.out) throw new UsageError(`--out saves a baseline, which should hold every case. Run without --${filter ? "filter" : "failed"} to save one.`);
   const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
   const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
@@ -256,10 +273,15 @@ async function test(args: string[]) {
     const commit = await resolveRef(values.compare);
     if (!commit) throw new UsageError(`${values.compare} is not a saved run or a git commit. Save a run with: regressly test --out ${values.compare}`);
     baseSuites = await suitesAtRef(values.compare, paths);
-    if (filter) baseSuites = filterSuites(baseSuites, filter);
+    baseSuites = chosen(baseSuites);
     label = `${values.compare} (${commit})`;
   } else if (values.compare) baseline = await load(values.compare);
   let suites = await loadSuites(paths);
+  if (failed) {
+    suites = pickCases(suites, failed);
+    // the end of fixing them one by one, so not an error
+    if (!suites.length) return console.log("No case failed in the last run. Run all of them with: regressly test");
+  }
   if (filter) {
     const all = suites;
     suites = filterSuites(suites, filter);
@@ -296,7 +318,7 @@ async function test(args: string[]) {
   };
   // unchanged cases come from the cache, so the baseline is usually free after the first time
   if (baseSuites) baseline = await run(baseSuites, options);
-  const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}) };
+  const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}), ...(failed ? { failedOnly: true as const } : {}) };
   if (!quiet) process.stderr.write("\r\x1b[K");
   await save(result, values.out);
   if (budget && !values.json) console.error(dim(`Spent ${formatCost(budget.spent)} of the $${budget.limit} budget.`));

@@ -643,6 +643,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --max-slower <pct>        with --compare, also fail if the median answer time of the same cases rose over pct%
     --budget <dollars>        stop calling models once this run has spent this much
     --filter <text>           run only the cases (or test files) whose name contains the text
+    --failed                  run only the cases that failed in the last run
     --list                    show the files and cases that would run, without calling a model
     --repeat <n>              run every case n times; a case passes only if every run passes
     --no-cache                call the model even for unchanged cases
@@ -729,7 +730,10 @@ Compared with .regressly/baseline.json
 No regressions.
 ```
 
-Run the whole suite before you call the change done. A filtered run can't be saved with `--out`, since a baseline
+`--failed` does the same with the cases that failed in the last run, so while fixing several you rerun only what is left.
+After each fix the list gets shorter, until it says no case failed.
+
+Run the whole suite before you call the change done. Such a partial run can't be saved with `--out`, since a baseline
 should hold every case.
 
 **See before you spend.** `--list` loads every test file, checks every case has the vars its prompt needs, and

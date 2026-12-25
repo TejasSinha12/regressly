@@ -56,6 +56,8 @@ export interface RunResult {
   cached?: number;
   /** Set when only some cases ran (--filter): the text they matched. */
   filter?: string;
+  /** Set when only the cases that failed in the run before this one ran (--failed). */
+  failedOnly?: true;
   suites: SuiteResult[];
 }
 

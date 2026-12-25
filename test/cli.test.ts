@@ -133,6 +133,41 @@ describe("cli (built)", () => {
     expect((await cli("test", "--filter", "opening", "--out", "x.json")).stderr).toContain("should hold every case");
   });
 
+  it("--failed runs only the cases that failed last time, until none are left", async () => {
+    const home = dir;
+    dir = await mkdtemp(join(tmpdir(), "regressly-cli-"));
+    const file = (b: string, c: string) => `model: echo\nprompt: "{{q}}"\ncases:\n  - { name: a, vars: { q: ok }, expect: [{ contains: ok }] }\n  - { name: b, vars: { q: ${b} }, expect: [{ contains: ok }] }\n  - { name: c, vars: { q: ${c} }, expect: [{ contains: ok }] }\n`;
+    try {
+      await mkdir(join(dir, "regressly"));
+      await writeFile(join(dir, "regressly/t.yaml"), file("ok", "ok"));
+      expect((await cli("test", "--failed")).stderr).toContain("There is no last run");
+      await cli("test", "--out", "base.json");
+      await writeFile(join(dir, "regressly/t.yaml"), file("no", "no"));
+      expect((await cli("test", "--compare", "base.json")).stdout).toContain("2 broke");
+      expect((await cli("test", "--failed", "--list")).stdout).toContain("2 cases in 1 file");
+      expect((await cli("test", "--failed", "--out", "x.json")).stderr).toContain("Run without --failed to save one");
+
+      await writeFile(join(dir, "regressly/t.yaml"), file("ok", "no"));
+      const half = await cli("test", "--failed", "--compare", "base.json");
+      expect(half.code).toBe(1);
+      expect(half.stdout).toContain("Cases 1/2 passed");
+      expect(half.stdout).toContain("only cases that failed in the last run");
+      expect(half.stdout).toContain("1 broke");
+      // the case that was left out isn't a deleted one
+      expect(half.stdout).not.toContain("no longer tested");
+
+      await writeFile(join(dir, "regressly/t.yaml"), file("ok", "ok"));
+      const fixed = await cli("test", "--failed", "--compare", "base.json");
+      expect(fixed.code).toBe(0);
+      expect(fixed.stdout).toContain("Cases 1/1 passed");
+      const none = await cli("test", "--failed");
+      expect(none.code).toBe(0);
+      expect(none.stdout).toContain("No case failed in the last run");
+    } finally {
+      dir = home;
+    }
+  });
+
   it("compare --max-cost-increase fails a run whose answers are fine but cost too much more", async () => {
     const saved = (cost: number) =>
       JSON.stringify({

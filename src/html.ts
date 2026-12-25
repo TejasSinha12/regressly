@@ -131,6 +131,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
     `Ran ${esc(result.ranAt.replace("T", " ").replace(/\.\d+Z$/, " UTC"))}`,
     label && `compared with <code>${esc(label)}</code>`,
     result.filter !== undefined && `only cases matching <code>${esc(result.filter)}</code>`,
+    result.failedOnly && "only cases that failed in the last run",
   ].filter(Boolean);
 
   return `<!DOCTYPE html>

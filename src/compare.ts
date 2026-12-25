@@ -148,7 +148,8 @@ function sharedSpeed(before: RunResult, after: RunResult): { before: number; aft
  */
 export function compare(before: RunResult, after: RunResult, options: CompareOptions = {}): Comparison {
   // a run of only some cases is compared with the same cases of the baseline, not with all of it
-  if (after.filter !== undefined) [before, after] = [narrow(before, after), narrow(after, after)];
+  const partial = after.filter !== undefined || after.failedOnly;
+  if (partial) [before, after] = [narrow(before, after), narrow(after, after)];
   const [sharedBefore, sharedAfter] = shareCases(before, after);
   const scoreIn = (run: RunResult) => new Map(run.suites.map((s) => [s.name, s.quality]));
   const [scoredBefore, scoredAfter] = [scoreIn(sharedBefore), scoreIn(sharedAfter)];
@@ -219,7 +220,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     costAfter: cost ? cost.after : after.cost,
     ...(speed ? { msBefore: speed.before, msAfter: speed.after } : {}),
     suites,
-    removed: after.filter !== undefined ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
+    removed: partial ? [] : before.suites.filter((s) => !now.has(s.name)).map((s) => s.name),
     ...(costRise ? { costRise } : {}),
     ...(slower ? { slower } : {}),
     regressed: worse || suites.some((s) => s.notCompared.length > 0) || !!costRise || !!slower,
