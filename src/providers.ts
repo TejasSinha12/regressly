@@ -275,7 +275,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           throw new ProviderError(`${id} returned ${response.status}: ${detail}`);
         }
         let data: {
-          choices?: { message?: { content?: string | null; refusal?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
+          choices?: { message?: { content?: unknown; refusal?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
           error?: { message?: string };
         };
@@ -290,7 +290,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         if (!choice) throw new ProviderError(`${id} sent no answer: ${data?.error?.message ?? reply.slice(0, 200)}`);
         const toolCalls = (choice.message?.tool_calls ?? []).flatMap((call) => (call.function?.name ? [{ name: call.function.name, input: parseArguments(call.function.arguments) }] : []));
         return {
-          text: choice.message?.content ?? choice.message?.refusal ?? "",
+          text: contentText(choice.message?.content ?? choice.message?.refusal),
           inputTokens: data.usage?.prompt_tokens,
           outputTokens: data.usage?.completion_tokens,
           ms: Math.round(performance.now() - start),
@@ -326,6 +326,13 @@ function refusedSetting(body: string): "max_tokens" | "temperature" | undefined 
   if (!/^unsupported_(parameter|value)$/.test(String(error?.code)) && !/unsupported (parameter|value)/i.test(message)) return undefined;
   const param = error?.param ?? /'(max_tokens|temperature)'/.exec(message)?.[1];
   return param === "max_tokens" || param === "temperature" ? param : undefined;
+}
+
+/** The text of an answer: most servers send a string, some (Mistral's reasoning models) a list of parts. */
+function contentText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => (typeof part === "string" ? part : part?.type === "text" && typeof part.text === "string" ? part.text : "")).join("");
 }
 
 /** OpenAI sends tool arguments as a JSON string. Keep the raw text if a model wrote broken JSON, so checks can say so. */

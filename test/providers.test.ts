@@ -432,3 +432,10 @@ describe("OLLAMA_HOST", () => {
     ]);
   });
 });
+
+describe("answers in parts", () => {
+  it("joins the text of an answer sent as a list, without the model's thinking", async () => {
+    const { fetchImpl } = replies(answer({ content: [{ type: "thinking", thinking: [{ type: "text", text: "hmm" }] }, { type: "text", text: "30 " }, { type: "text", text: "days" }] }));
+    expect((await openaiCompatibleProvider("openai:x", "x", "http://test", undefined, fetchImpl).complete(request)).text).toBe("30 days");
+  });
+});
