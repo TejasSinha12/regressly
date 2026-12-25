@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -95,5 +95,13 @@ describe("prices left empty", () => {
 describe("a price for a model without its provider", () => {
   it("is refused, since no model has that name", () => {
     expect(() => parseConfig("prices: { my-model: { input: 1, output: 4 } }", "f")).toThrow('write the model as provider:model, e.g. "openai:my-model"');
+  });
+});
+
+describe("a settings file that can't be read", () => {
+  it("stops the run instead of running without the settings", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-config-"));
+    await mkdir(join(dir, ".regressly.yaml"));
+    await expect(loadConfig(dir)).rejects.toThrow(".regressly.yaml could not be read");
   });
 });

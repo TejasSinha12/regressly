@@ -125,7 +125,11 @@ function pricesOf(value: unknown, file: string): Prices {
 export async function loadConfig(dir = "."): Promise<Config> {
   for (const name of CONFIG_FILES) {
     const path = dir === "." ? name : `${dir}/${name}`;
-    const text = await readFile(path, "utf8").catch(() => undefined);
+    const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+      // running without the budget or the model it sets would be worse than stopping
+      throw new ConfigError(`${name} could not be read: ${error.message}`);
+    });
     if (text !== undefined) return parseConfig(text, name);
   }
   return {};
