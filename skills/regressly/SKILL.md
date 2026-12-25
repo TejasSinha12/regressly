@@ -139,7 +139,7 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   `max` for a number like a confidence score, or no test to just require the field). Quote paths with brackets inside
   `{ }`: `path: "items[0].sku"`. Use `json-schema` in the file-level `expect` for the shape, `json-field` per case.
 - `language: es` (or a list, `[hi, en]`) when the app must answer in the user's language. Codes: en es fr de pt it
-  nl hi ru ar he el th zh ja ko. Very short answers pass if at least the script is right.
+  nl pl sv tr id vi hi bn ta te gu pa kn ml ur fa ar he ru uk el th zh ja ko. Very short answers pass if at least the script is right.
 - `similar-to: <a known good answer>` (or `{ text: ..., threshold: 0.6 }`) catches an answer drifting away from one
   that was right. It compares words, not meaning, so take the reference from a real good answer and keep the
   threshold modest; use `judge` when the meaning matters and the wording can vary.
@@ -180,7 +180,7 @@ answer as that value or as text, so a CSV column works for `equals: "{{priority}
 know is an error that suggests the right one.
 
 **If the repo already has a list of example inputs** (a CSV, JSONL or JSON file of questions, tickets, labelled
-examples), don't retype it: `cases: { file: ../data/questions.csv }`, relative to the test file. Every row is a case
+examples; `.tsv` and semicolon files work too), don't retype it: `cases: { file: ../data/questions.csv }`, relative to the test file. Every row is a case
 and every column a var. Rows are named by a `name` column, or else by their first column. Mix with written cases in a
 list: `cases: [{ file: questions.csv }, { name: ..., vars: ... }]`. For a long file, tell the user how many cases
 `--list` counts before a paid run, or make a smaller file with a good spread of rows.
@@ -220,7 +220,7 @@ Good cases:
 - A new case that fails is listed as "new and failing" and doesn't fail the comparison, so it's fine to add a case
   for a known bug before fixing it.
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
-  test files) whose name contains the text, and compares them with the same cases of the baseline. Run the whole
+  test files) whose name contains the text (give `--filter` again for a second case), and compares them with the same cases of the baseline. Run the whole
   suite once more before saying the change is safe. `--failed` reruns only the cases that failed in the last run, which
   suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case.
 - `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), and

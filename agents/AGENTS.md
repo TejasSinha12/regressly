@@ -52,7 +52,7 @@ regressly never runs the tools; it checks which ones the model asked to call.
   could not be called" is a rate limit or an outage, not a prompt problem: run it again. "Every case is new" means the
   baseline has no tests yet, which passes.
 - The report shows what a broken case answered before and what it answers now; use that to explain the change.
-- While fixing one case, `--filter <part of its name>` reruns only the matching cases and compares them with the
+- While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
   same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
   calling a model. Run it after editing tests and before a paid run.
