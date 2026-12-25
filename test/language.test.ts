@@ -49,3 +49,20 @@ describe("languages that share a script", () => {
     expect(runCheck(parseCheck({ language: "ar" }, "t"), "آپ 30 دن کے اندر رقم واپس لے سکتے ہیں۔").pass).toBe(false);
   });
 });
+
+describe("more languages in Latin letters", () => {
+  it("tells them from each other and from their neighbors", () => {
+    expect(
+      [
+        "Możesz zwrócić produkt w ciągu 30 dni i nie ma to żadnych kosztów.",
+        "Ürünü 30 gün içinde iade edebilirsiniz ve bu ücretsiz bir işlem.",
+        "Anda bisa meminta pengembalian dana dalam 30 hari dan itu gratis.",
+        "Bạn có thể được hoàn tiền trong 30 ngày và không mất phí.",
+        "Du kan få pengarna tillbaka inom 30 dagar och det är gratis.",
+        "U kunt binnen 30 dagen een terugbetaling vragen, het is niet moeilijk.",
+        "Você pode pedir o reembolso em até 30 dias, e o valor volta para o seu cartão.",
+        "Vous pouvez demander un remboursement dans les 30 jours suivant l'achat.",
+      ].map(lang),
+    ).toEqual(["pl", "tr", "id", "vi", "sv", "nl", "pt", "fr"]);
+  });
+});

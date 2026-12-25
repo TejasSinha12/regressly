@@ -7,7 +7,7 @@
 export const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", nl: "Dutch",
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
-  ko: "Korean", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
+  ko: "Korean", pl: "Polish", tr: "Turkish", id: "Indonesian", vi: "Vietnamese", sv: "Swedish", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
   uk: "Ukrainian", ur: "Urdu", fa: "Persian",
 };
 
@@ -39,6 +39,11 @@ const COMMON_WORDS: Record<string, string> = {
   pt: "o os as e é não um uma que de do da em para com você são no na dos das mais pode se",
   it: "il lo gli le e è che di un una per non con sono del della al nel più anche si può",
   nl: "de het een en is van niet dat op te met voor zijn je u ook maar wij er kan",
+  pl: "i w na nie się z do jest to że o jak za od po dla są może czy ale tak przez można",
+  tr: "ve bir bu için ile da de ne var çok daha olarak gibi değil mi ama siz sizin olan kadar içinde",
+  id: "yang dan di ini itu dengan untuk tidak dari dalam akan pada anda ke bisa ada atau dapat kami saya",
+  vi: "và là của có không được cho trong một các với này bạn những để người khi đã sẽ tôi",
+  sv: "och att det som en på är av för med den till inte om ett men har jag du kan vi inom",
 };
 const WORDS = Object.fromEntries(Object.entries(COMMON_WORDS).map(([lang, words]) => [lang, new Set(words.split(" "))]));
 
