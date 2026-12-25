@@ -1,5 +1,5 @@
 import { answerWithCalls } from "./checks.js";
-import { median, type CaseResult, type RunResult, type SuiteResult } from "./run.js";
+import { median, qualityOf, type CaseResult, type RunResult, type SuiteResult } from "./run.js";
 
 export interface SuiteChange {
   name: string;
@@ -69,8 +69,7 @@ export interface CompareOptions {
 }
 
 function score(cases: CaseResult[]): number {
-  const checks = cases.flatMap((c) => c.checks);
-  return checks.length ? Math.round((100 * checks.filter((r) => r.pass).length) / checks.length) : 0;
+  return qualityOf(cases.flatMap((c) => c.checks));
 }
 
 function total(values: (number | undefined)[]): number | undefined {

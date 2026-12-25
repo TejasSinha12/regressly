@@ -97,6 +97,18 @@ function sum(values: (number | undefined)[]): number | undefined {
   return values.reduce<number>((a, b) => a + (b as number), 0);
 }
 
+/**
+ * The share of checks that passed, 0 to 100. Only a run without a failed check scores 100, and only one without a
+ * passed check scores 0: 299 of 300 is 99, not a rounded 100.
+ */
+export function qualityOf(checks: CheckResult[]): number {
+  if (!checks.length) return 0;
+  const passed = checks.filter((r) => r.pass).length;
+  const score = Math.round((100 * passed) / checks.length);
+  if (passed === checks.length || passed === 0) return score;
+  return Math.min(99, Math.max(1, score));
+}
+
 /** Run tasks with at most `limit` in flight, keeping results in input order. */
 async function pool<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
@@ -328,7 +340,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
       name: suite.name,
       file: suite.file,
       model: options.model ?? suite.model ?? options.defaultModel!,
-      quality: checks.length ? Math.round((100 * checks.filter((r) => r.pass).length) / checks.length) : 0,
+      quality: qualityOf(checks),
       passed: cases.filter((c) => c.pass).length,
       total: cases.length,
       cost: sum(cases.map((c) => c.cost)),
@@ -342,7 +354,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   return {
     version: 1,
     ranAt: new Date().toISOString(),
-    quality: allChecks.length ? Math.round((100 * allChecks.filter((r) => r.pass).length) / allChecks.length) : 0,
+    quality: qualityOf(allChecks),
     passed: results.filter((c) => c.pass).length,
     total: results.length,
     cost: sum(suiteResults.map((s) => s.cost)),

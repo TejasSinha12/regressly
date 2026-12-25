@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Provider } from "../src/providers.js";
 import { ProviderError } from "../src/providers.js";
-import { median, mergeRuns, run, withPrice } from "../src/run.js";
+import { median, mergeRuns, qualityOf, run, withPrice } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
 const suite = parseSuite(
@@ -264,5 +264,12 @@ describe("an empty answer", () => {
     const tools = "tools: [{ name: look }]\n";
     expect((await first(checks("{ tool-call: look }", tools), { toolCalls: [{ name: "look", input: {} }] })).pass).toBe(true);
     expect((await first(checks("{ no-tool-call: true }", tools))).pass).toBe(false);
+  });
+});
+
+describe("quality", () => {
+  const checks = (pass: number, fail: number) => [...Array(pass).fill({ check: "c", pass: true }), ...Array(fail).fill({ check: "c", pass: false })];
+  it("is 100 only when nothing failed, and 0 only when nothing passed", () => {
+    expect([qualityOf(checks(299, 1)), qualityOf(checks(300, 0)), qualityOf(checks(1, 299)), qualityOf(checks(0, 3)), qualityOf(checks(2, 1)), qualityOf([])]).toEqual([99, 100, 1, 0, 67, 0]);
   });
 });
