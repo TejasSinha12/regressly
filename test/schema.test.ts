@@ -133,3 +133,13 @@ describe("keys of an object", () => {
     expect(() => validateSchema({ dependentRequired: { a: "b" } })).toThrow(/must be a map/);
   });
 });
+
+describe("patternProperties", () => {
+  it("checks the keys that match, and additionalProperties the rest", () => {
+    const schema = { patternProperties: { "^sku_": { type: "integer" } }, additionalProperties: false };
+    validateSchema(schema);
+    expect(schemaErrors(schema, { sku_1: 2 })).toEqual([]);
+    expect(schemaErrors(schema, { sku_1: "2", other: 1 })).toEqual(["$.sku_1 must be an integer, got string", '$ has "other", which the schema does not allow']);
+    expect(() => validateSchema({ patternProperties: { "(": {} } })).toThrow(/not a valid regex/);
+  });
+});

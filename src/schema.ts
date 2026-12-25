@@ -15,7 +15,7 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
 ]);
@@ -80,6 +80,17 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   }
   if (schema.required !== undefined && !(Array.isArray(schema.required) && schema.required.every((k) => typeof k === "string"))) {
     throw new SchemaError(`${path}.required must be a list of key names`);
+  }
+  if (schema.patternProperties !== undefined) {
+    if (!isMap(schema.patternProperties)) throw new SchemaError(`${path}.patternProperties must be a map`);
+    for (const [pattern, v] of Object.entries(schema.patternProperties)) {
+      try {
+        new RegExp(pattern, "u");
+      } catch (error) {
+        throw new SchemaError(`${path}.patternProperties: ${JSON.stringify(pattern)} is not a valid regex: ${(error as Error).message}`);
+      }
+      validateSchema(v, `${path}.patternProperties.${pattern}`, root);
+    }
   }
   const dependent = schema.dependentRequired;
   if (dependent !== undefined && !(isMap(dependent) && Object.values(dependent).every((list) => Array.isArray(list) && list.every((k) => typeof k === "string")))) {
@@ -228,7 +239,11 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     for (const [key, child] of Object.entries(value)) {
       const where = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
       if (isMap(schema.propertyNames) && errorsIn(schema.propertyNames, key, "", root, new Set()).length) errors.push(`${path} has the key ${JSON.stringify(key)}, which the schema does not allow`);
+      const patterns = Object.entries((schema.patternProperties ?? {}) as Record<string, Schema>).filter(([pattern]) => new RegExp(pattern, "u").test(key));
+      for (const [, own] of patterns) errors.push(...errorsIn(own, child, where, root, new Set()));
       if (Object.hasOwn(properties, key)) errors.push(...errorsIn(properties[key], child, where, root, new Set()));
+      // additionalProperties is for the keys nothing else describes
+      else if (patterns.length) continue;
       else if (schema.additionalProperties === false) errors.push(`${path} has "${key}", which the schema does not allow`);
       else if (isMap(schema.additionalProperties)) errors.push(...errorsIn(schema.additionalProperties, child, where, root, new Set()));
     }
