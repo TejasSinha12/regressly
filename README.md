@@ -111,11 +111,11 @@ cases:
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
 | `json-field: { path, equals: value }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value; also `one-of`, `contains`, `icontains`, `regex`, `min` / `max`, or only a `path` to check it exists |
-| `language: es` / `language: [hi, en]` | is written in that language (16 languages, no model call) |
+| `language: es` / `language: [hi, en]` | is written in that language (31 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
-| `tool-call: name` / `tool-call: { name, args }` | came with a call to that tool (with these arguments, exact or loose); needs `tools:`, see [Tool calls](#tool-calls) |
+| `tool-call: name` / `tool-call: { name, args, times }` | came with a call to that tool (with these arguments, exact or loose; exactly so many times); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
@@ -137,7 +137,7 @@ Where `json-field` or `tool-call` compares a value, a var that reads as one of t
 `json-field: { path: priority, equals: "{{priority}}" }` with `2` in a CSV column accepts both `2` and `"2"`.
 
 A misspelled setting or check (`expects:`, `max_tokens:`) is an error that names the right one, so a check never goes
-missing without a word. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
+missing without a word. An empty answer fails its case, unless a check asks for one with `equals: ""`. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
 
 ### Prompts and inputs in files
 
@@ -171,11 +171,11 @@ var:
 prompt: "{{question}}"
 expect:
   - icontains: "{{expected}}"          # the row's own expected column
-cases: { file: questions.csv }         # or .jsonl, .json
+cases: { file: questions.csv }         # or .tsv, .jsonl, .json
 ```
 
 A case is named after the row's `name` column, or else its first column, so it keeps its place in the baseline when
-you add rows above it. In JSON files an entry can also be a full case with `vars` and `expect`. To mix, list them:
+you add rows above it. Cells separated by semicolons, as Excel writes them in many countries, work too. In JSON files an entry can also be a full case with `vars` and `expect`. To mix, list them:
 `cases: [{ file: questions.csv }, { name: ..., vars: ... }]`. A runnable version is in
 [examples/cases-from-csv](examples/cases-from-csv).
 
@@ -571,9 +571,10 @@ counts the answer, not the judge's calls, and fails when the model has no known 
 
 `json-schema` supports what Pydantic and zod write: `type`, `properties`, `required`, `additionalProperties`, `items`,
 `prefixItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
-email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf` and `allOf`. Any other keyword is an error rather than
-silently skipped. `language` knows en, es, fr, de, pt, it, nl, hi, ru, ar, he, el,
-th, zh, ja and ko. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
+email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `contains`, `patternProperties`, `dependentRequired`
+and the property counts. Any other keyword is an error rather than
+silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, tr, id, vi, hi, bn, ta, te, gu, pa, kn, ml, ur,
+fa, ar, he, ru, uk, el, th, zh, ja and ko; code blocks and links in the answer don't count. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
 and a `judge` check is the better tool when the wording is free to change.
 
 ### Judge checks
@@ -651,7 +652,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
     --max-slower <pct>        with --compare, also fail if the median answer time of the same cases rose over pct%
     --budget <dollars>        stop calling models once this run has spent this much
-    --filter <text>           run only the cases (or test files) whose name contains the text
+    --filter <text>           run only the cases (or test files) whose name contains the text (repeat it for several)
     --failed                  run only the cases that failed in the last run
     --list                    show the files and cases that would run, without calling a model
     --repeat <n>              run every case n times; a case passes only if every run passes
