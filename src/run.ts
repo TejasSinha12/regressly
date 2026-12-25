@@ -224,6 +224,10 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     const cost = judged.length ? sum([provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
+    // max-words and not-contains pass on nothing at all, so an empty answer needs its own verdict, unless a check asks for it
+    else if (!answer.text.trim() && !answer.toolCalls?.length && !checks.some((c) => c.type === "equals" && !c.value.trim())) {
+      results.unshift({ check: "answered", pass: false, reason: "the answer is empty" });
+    }
     // without its judge a case has no verdict, so it must not count as broken; unless another check failed anyway
     const unjudged = graded.find((g) => g.error)?.error;
     const failed = results.some((r) => !r.pass && !graded.some((g) => g.error && g.result === r));

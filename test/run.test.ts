@@ -245,3 +245,24 @@ cases:
     expect(seen[0]).toEqual(tooled.tools);
   });
 });
+
+/** A model that always gives this answer. */
+const says = (answer: Partial<Awaited<ReturnType<Provider["complete"]>>>) => (id: string): Provider => ({ id, complete: async () => ({ text: "", ms: 1, ...answer }) });
+
+describe("an empty answer", () => {
+  const checks = (expect: string, tools = "") => parseSuite(`model: openai:x\nprompt: Hi\n${tools}cases:\n  - expect: [${expect}]\n`, "a.yaml");
+  const first = async (s: ReturnType<typeof checks>, answer = {}) => (await run([s], { providerFor: says(answer) })).suites[0].cases[0];
+
+  it("fails, though max-words and not-contains have nothing to complain about", async () => {
+    const c = await first(checks("{ max-words: 60 }, { not-contains: sorry }"), { text: " \n" });
+    expect(c.pass).toBe(false);
+    expect(c.checks[0]).toEqual({ check: "answered", pass: false, reason: "the answer is empty" });
+  });
+
+  it("is fine when a check asks for it, or when the model called a tool instead", async () => {
+    expect((await first(checks('{ equals: "" }'))).pass).toBe(true);
+    const tools = "tools: [{ name: look }]\n";
+    expect((await first(checks("{ tool-call: look }", tools), { toolCalls: [{ name: "look", input: {} }] })).pass).toBe(true);
+    expect((await first(checks("{ no-tool-call: true }", tools))).pass).toBe(false);
+  });
+});
