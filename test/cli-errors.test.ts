@@ -66,3 +66,15 @@ describe("when no model call works (built)", () => {
     expect(await readFile(join(dir, "down.xml"), "utf8")).toContain('errors="1"');
   });
 });
+
+describe("--failed after a rename (built)", () => {
+  it("says the failed case is gone instead of that nothing failed", async () => {
+    const file = (name: string) => writeFile(join(dir, "renamed.yaml"), `model: echo\nprompt: Hi\ncases:\n  - name: ${name}\n    expect: [{ contains: Bye }]\n`);
+    await file("old name");
+    expect((await cli("test", "renamed.yaml")).code).toBe(1);
+    await file("new name");
+    const r = await cli("test", "renamed.yaml", "--failed");
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("don't have the case that failed in the last run (old name)");
+  });
+});

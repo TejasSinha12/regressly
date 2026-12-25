@@ -306,6 +306,10 @@ async function test(args: string[]) {
   let suites = await loadSuites(paths);
   if (failed) {
     suites = pickCases(suites, failed);
+    const names = [...failed.values()].flatMap((cases) => [...cases]);
+    if (!suites.length && names.length) {
+      throw new UsageError(`These test files don't have the case${names.length === 1 ? "" : "s"} that failed in the last run (${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}): renamed, deleted, or in other files. Run all cases with: regressly test`);
+    }
     // the end of fixing them one by one, so not an error
     if (!suites.length) return console.log("No case failed in the last run. Run all of them with: regressly test");
   }
