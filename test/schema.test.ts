@@ -114,3 +114,22 @@ describe("limits written wrong", () => {
     expect(() => validateSchema({ minimum: 1, exclusiveMinimum: true })).toThrow("exclusiveMinimum must be a number");
   });
 });
+
+describe("keys of an object", () => {
+  it("counts them with minProperties and maxProperties", () => {
+    const schema = { type: "object", minProperties: 1, maxProperties: 2 };
+    validateSchema(schema);
+    expect(schemaErrors(schema, {})).toEqual(["$ has 0 keys, fewer than 1"]);
+    expect(schemaErrors(schema, { a: 1, b: 2, c: 3 })).toEqual(["$ has 3 keys, more than 2"]);
+    expect(schemaErrors(schema, { a: 1 })).toEqual([]);
+  });
+
+  it("asks for a key that another one needs with dependentRequired", () => {
+    const schema = { dependentRequired: { refund: ["reason"] } };
+    validateSchema(schema);
+    expect(schemaErrors(schema, { refund: 5 })).toEqual(['$ has "refund", so it needs "reason" too']);
+    expect(schemaErrors(schema, { refund: 5, reason: "late" })).toEqual([]);
+    expect(schemaErrors(schema, {})).toEqual([]);
+    expect(() => validateSchema({ dependentRequired: { a: "b" } })).toThrow(/must be a map/);
+  });
+});

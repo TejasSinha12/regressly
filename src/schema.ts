@@ -15,7 +15,7 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
 ]);
@@ -81,6 +81,10 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.required !== undefined && !(Array.isArray(schema.required) && schema.required.every((k) => typeof k === "string"))) {
     throw new SchemaError(`${path}.required must be a list of key names`);
   }
+  const dependent = schema.dependentRequired;
+  if (dependent !== undefined && !(isMap(dependent) && Object.values(dependent).every((list) => Array.isArray(list) && list.every((k) => typeof k === "string")))) {
+    throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
+  }
   if (schema.items !== undefined) validateSchema(schema.items, `${path}.items`, root);
   if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
@@ -103,7 +107,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
     validateSchema(schema.additionalProperties, `${path}.additionalProperties`, root);
   }
-  for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
+  for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
     const limit = schema[key];
     // a limit in quotes would be skipped, and every answer would pass it
     if (limit !== undefined && (typeof limit !== "number" || !Number.isFinite(limit))) throw new SchemaError(`${path}.${key} must be a number, got ${JSON.stringify(limit)}`);
@@ -214,6 +218,12 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
   }
   if (isMap(value)) {
     const properties = (schema.properties ?? {}) as Record<string, Schema>;
+    const size = Object.keys(value).length;
+    if (typeof schema.minProperties === "number" && size < schema.minProperties) errors.push(`${path} has ${size} keys, fewer than ${schema.minProperties}`);
+    if (typeof schema.maxProperties === "number" && size > schema.maxProperties) errors.push(`${path} has ${size} keys, more than ${schema.maxProperties}`);
+    for (const [key, needs] of Object.entries((schema.dependentRequired ?? {}) as Record<string, string[]>)) {
+      if (Object.hasOwn(value, key)) for (const other of needs) if (!Object.hasOwn(value, other)) errors.push(`${path} has "${key}", so it needs "${other}" too`);
+    }
     for (const key of (schema.required ?? []) as string[]) if (!Object.hasOwn(value, key)) errors.push(`${path} is missing "${key}"`);
     for (const [key, child] of Object.entries(value)) {
       const where = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
