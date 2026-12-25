@@ -105,4 +105,18 @@ describe("GitHub Action", () => {
     expect(result.stdout).toContain("All cases passed.");
     expect(await readFile(env.GITHUB_OUTPUT, "utf8")).toContain("code=0");
   });
+
+  it("writes a summary when the tests can't start, so an earlier good comment is replaced", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-action-bad-"));
+    await writeFile(join(repo, "bad.yaml"), "prompt: Hi\nexpects: []\ncases:\n  - expect: [{ contains: Hi }]\n");
+    const temp = await mkdtemp(join(tmpdir(), "regressly-runner-"));
+    const run = (await steps()).find((s) => s.id === "run")!;
+    const result = await runStep(run, repo, { REGRESSLY_CLI: CLI, INPUT_COMPARE: "none", INPUT_TESTS: "bad.yaml", INPUT_ARGS: "", BASE_REF: "", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output"), GITHUB_STEP_SUMMARY: join(temp, "step-summary") });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain('unknown setting "expects"');
+    const summary = await readFile(join(temp, "regressly-summary.md"), "utf8");
+    expect(summary).toContain("the tests could not run");
+    expect(summary).toContain('unknown setting "expects". Did you mean "expect"?');
+    expect(await readFile(join(temp, "output"), "utf8")).toContain("code=2");
+  });
 });

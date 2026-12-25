@@ -83,7 +83,13 @@ runs:
         # shellcheck disable=SC2086
         set -- "$@" $INPUT_TESTS $INPUT_ARGS
         code=0
-        node "$REGRESSLY_CLI" "$@" || code=$?
+        node "$REGRESSLY_CLI" "$@" 2> "$RUNNER_TEMP/regressly-errors.txt" || code=$?
+        cat "$RUNNER_TEMP/regressly-errors.txt" >&2
+        # it could not even start (a typo in a test file, a missing key): say so, or the pull request keeps the
+        # comment of an earlier, good run
+        if [ "$code" != 0 ] && [ ! -f "$summary" ]; then
+          { echo "❌ **regressly: the tests could not run**"; echo; echo '~~~'; tail -n 15 "$RUNNER_TEMP/regressly-errors.txt" | cut -c1-500; echo '~~~'; } > "$summary"
+        fi
         if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
         if [ -f .regressly/last.json ]; then
           node -e 'const r = require("./.regressly/last.json"); console.log(`quality=${r.quality}\npassed=${r.passed}\ntotal=${r.total}`)' >> "$GITHUB_OUTPUT"
