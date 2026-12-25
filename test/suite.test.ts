@@ -444,3 +444,10 @@ describe("numbers in checks for text", () => {
     expect(s.cases[0].expect).toEqual([{ type: "equals", value: "12.50" }, { type: "contains-any", values: ["007", "5"] }, { type: "max-words", value: 5 }]);
   });
 });
+
+describe("YAML merge keys", () => {
+  it("put shared vars into a case, whose own win", () => {
+    const s = parseSuite('x-shared: &shared { shop: Acme, tone: calm }\nprompt: "{{shop}} {{tone}} {{q}}"\ncases:\n  - vars: { <<: *shared, tone: warm, q: Hi }\n    expect: [{ contains: Hi }]\n', "a.yaml");
+    expect(s.cases[0].vars).toEqual({ shop: "Acme", tone: "warm", q: "Hi" });
+  });
+});

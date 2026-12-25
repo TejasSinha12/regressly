@@ -619,7 +619,8 @@ function keepWritten(node: unknown): void {
 
 /** A test file as plain data, or the error of the YAML parser. */
 function parseYaml(text: string): unknown {
-  const doc = parseDocument(text);
+  // merge: "<<: *shared" puts a shared map into this one, the usual way to reuse vars in YAML
+  const doc = parseDocument(text, { merge: true });
   if (doc.errors.length) throw doc.errors[0];
   const root = doc.contents;
   if (isYamlMap(root)) {
