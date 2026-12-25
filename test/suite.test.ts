@@ -398,3 +398,14 @@ cases:
     expect(() => parseSuite(file("{ no-tool-call: true }", ""), "t.yaml")).toThrow(/add a "tools:" list/);
   });
 });
+
+describe("names every JavaScript object has", () => {
+  it("a missing var called constructor is an error, not the text of a function", () => {
+    expect(() => render("Hi {{constructor}}", {}, "t")).toThrow(/no var called "constructor"/);
+    expect(() => parseSuite('prompt: "Hi {{toString}}"\ncases:\n  - expect: [{ contains: Hi }]\n', "a.yaml")).toThrow(/no var called "toString"/);
+  });
+
+  it("a JSON answer without the key does not have it", () => {
+    expect(runCheck({ type: "json", keys: ["toString"] }, "{}").reason).toBe('JSON is missing "toString"');
+  });
+});

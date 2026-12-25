@@ -97,7 +97,7 @@ export function placeholders(template: string): string[] {
 /** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
 export function render(template: string, vars: Record<string, string>, where: string): string {
   return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key: string) => {
-    if (!(key in vars)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
+    if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
     return vars[key];
   });
 }
@@ -650,12 +650,12 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
     const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
-    const missing = [...new Set(texts.flatMap(placeholders))].filter((key) => !(key in vars));
-    if (missing.length === 1 && !(missing[0] in filled)) {
+    const missing = [...new Set(texts.flatMap(placeholders))].filter((key) => !Object.hasOwn(vars, key));
+    if (missing.length === 1 && !Object.hasOwn(filled, missing[0])) {
       throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
     }
     if (missing.length) {
-      const lines = missing.map((key) => `  ${key}${filled[key] ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
+      const lines = missing.map((key) => `  ${key}${Object.hasOwn(filled, key) ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
       throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);

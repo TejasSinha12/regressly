@@ -189,7 +189,7 @@ export function parseCheck(entry: unknown, where: string): Check {
     }
     case "language": {
       const codes = (Array.isArray(value) ? value : [value]).map((v) => String(v).toLowerCase());
-      const unknown = codes.filter((c) => !(c in LANGUAGES));
+      const unknown = codes.filter((c) => !Object.hasOwn(LANGUAGES, c));
       if (!codes.length || unknown.length) {
         throw new CheckError(`${where}: "language" takes a code or a list of codes. Known: ${Object.keys(LANGUAGES).join(", ")}`);
       }
@@ -447,7 +447,7 @@ function sameJson(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
   const ka = Object.keys(a);
   const kb = Object.keys(b);
-  return ka.length === kb.length && ka.every((k) => k in b && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
@@ -537,7 +537,7 @@ export function runCheck(check: Check, output: string): CheckResult {
       }
       if (check.keys.length) {
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail("answer is JSON but not an object");
-        const missing = check.keys.filter((k) => !(k in (parsed as object)));
+        const missing = check.keys.filter((k) => !Object.hasOwn(parsed as object, k));
         if (missing.length) return fail(`JSON is missing ${missing.map((k) => `"${k}"`).join(", ")}`);
       }
       return { check: name, pass: true };
