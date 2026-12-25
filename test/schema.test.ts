@@ -161,3 +161,13 @@ describe("not and contains", () => {
     expect(schemaErrors({ ...urgent, minContains: 0 }, [])).toEqual([]);
   });
 });
+
+describe("a tuple closed with items: false", () => {
+  it("allows no items after the ones it lists", () => {
+    const schema = { type: "array", prefixItems: [{ type: "number" }, { type: "string" }], items: false };
+    validateSchema(schema);
+    expect(schemaErrors(schema, [1, "a"])).toEqual([]);
+    expect(schemaErrors(schema, [1, "a", 2, 3])).toEqual(["$ has 4 items, but only 2 are allowed"]);
+    validateSchema({ type: "array", items: true });
+  });
+});

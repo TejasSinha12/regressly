@@ -96,7 +96,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (dependent !== undefined && !(isMap(dependent) && Object.values(dependent).every((list) => Array.isArray(list) && list.every((k) => typeof k === "string")))) {
     throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
   }
-  if (schema.items !== undefined) validateSchema(schema.items, `${path}.items`, root);
+  if (schema.items !== undefined && typeof schema.items !== "boolean") validateSchema(schema.items, `${path}.items`, root);
   if (schema.not !== undefined) validateSchema(schema.not, `${path}.not`, root);
   if (schema.contains !== undefined) validateSchema(schema.contains, `${path}.contains`, root);
   if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
@@ -236,8 +236,9 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     }
     // a tuple: the first items have their own schemas, and `items` is for the rest
     const fixed = (schema.prefixItems ?? []) as Schema[];
-    value.forEach((item, i) => {
+    value.slice(0, schema.items === false ? fixed.length + 1 : undefined).forEach((item, i) => {
       const own = fixed[i] ?? schema.items;
+      if (own as unknown === false) errors.push(`${path} has ${value.length} items, but only ${fixed.length} are allowed`);
       if (isMap(own)) errors.push(...errorsIn(own, item, `${path}[${i}]`, root, new Set()));
     });
   }
