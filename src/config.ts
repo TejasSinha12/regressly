@@ -110,8 +110,10 @@ function pricesOf(value: unknown, file: string): Prices {
   const prices: Prices = {};
   for (const [model, price] of Object.entries(value)) {
     const p = price as Record<string, unknown> | null;
-    const input = Number(p?.input);
-    const output = Number(p?.output);
+    // "input:" with nothing after it must not count as free
+    const amount = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && /^\s*\$?\s*\d*\.?\d+\s*$/.test(v) ? Number(v.replace("$", "")) : NaN);
+    const input = amount(p?.input);
+    const output = amount(p?.output);
     if (!p || typeof p !== "object" || !(input >= 0) || !(output >= 0)) throw new ConfigError(`${file}: the price of "${model}" needs input and output, ${example}`);
     prices[model] = { input, output };
   }

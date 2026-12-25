@@ -83,3 +83,11 @@ describe("prices", () => {
     expect(result.cost).toBeCloseTo(3);
   });
 });
+
+describe("prices left empty", () => {
+  it("are an error, not a free model", () => {
+    expect(() => parseConfig('prices: { "openai:x": { input: , output: 4 } }', "f")).toThrow(/price of "openai:x" needs input and output/);
+    expect(() => parseConfig('prices: { "openai:x": { input: true, output: 4 } }', "f")).toThrow(/needs input and output/);
+    expect(parseConfig('prices: { "openai:x": { input: 0, output: "$4.50" } }', "f").prices).toEqual({ "openai:x": { input: 0, output: 4.5 } });
+  });
+});
