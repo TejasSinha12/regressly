@@ -185,11 +185,23 @@ async function save(result: RunResult, out?: string) {
     // the answers are already paid for: show them, whatever happened to this copy
     console.error(`Could not write .regressly/last.json: ${(error as Error).message}`);
   }
-  if (out) {
-    await mkdir(dirname(out), { recursive: true });
-    await writeFile(out, text);
+  if (out) await writeOutput(out, text);
+}
+
+/**
+ * Write a file the user asked for. When that fails (a full disk, a folder that can't be made) the run goes on, so the
+ * answers already paid for are still shown, and it ends with exit code 2: CI would miss the file.
+ */
+async function writeOutput(file: string, text: string) {
+  try {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  } catch (error) {
+    notWritten = true;
+    console.error(`Could not write ${file}: ${(error as Error).message}`);
   }
 }
+let notWritten = false;
 
 /** The cases that failed in a run, by test file name. */
 function failedCases(run: RunResult): Map<string, Set<string>> {
@@ -411,9 +423,7 @@ async function compareCommand(args: string[]) {
 /** --markdown, --junit and --html: the same run and comparison written as files for CI. */
 async function writeReports(files: { markdown?: string; junit?: string; html?: string }, result: RunResult, comparison?: Comparison, label?: string) {
   const write = async (file: string | undefined, text: () => string) => {
-    if (!file) return;
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, text());
+    if (file) await writeOutput(file, text());
   };
   await write(files.markdown, () => formatMarkdown(result, comparison, label));
   await write(files.junit, () => formatJUnit(result, comparison));
@@ -473,7 +483,9 @@ async function main() {
   throw new UsageError(`Unknown command "${command}". ${meant ? `Did you mean regressly ${meant}? ` : ""}Run regressly help to see the commands.`);
 }
 
-main().catch((error: unknown) => {
+main().then(() => {
+  if (notWritten) process.exitCode = 2;
+}, (error: unknown) => {
   const known = error instanceof UsageError || error instanceof ConfigError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
   console.error(known ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
   process.exitCode = 2;

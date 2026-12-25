@@ -43,3 +43,15 @@ describe("help and typos (built)", () => {
     expect((await cli("tset")).stderr).toContain("Did you mean regressly test?");
   });
 });
+
+describe("files that can't be written (built)", () => {
+  it("still shows the results, and exits 2", async () => {
+    await writeFile(join(dir, "plain.txt"), "a file, not a folder");
+    await writeFile(join(dir, "one.yaml"), "model: echo\nprompt: Hi\ncases:\n  - expect: [{ contains: Hi }]\n");
+    const r = await cli("test", "one.yaml", "--out", "plain.txt/run.json", "--html", "plain.txt/r.html");
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain("All cases passed.");
+    expect(r.stderr).toContain("Could not write plain.txt/run.json");
+    expect(r.stderr).toContain("Could not write plain.txt/r.html");
+  });
+});
