@@ -105,3 +105,13 @@ describe("a settings file that can't be read", () => {
     await expect(loadConfig(dir)).rejects.toThrow(".regressly.yaml could not be read");
   });
 });
+
+describe("two settings files", () => {
+  it("are refused, since one of them would be ignored", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-config-"));
+    await writeFile(join(dir, ".regressly.yml"), "budget: 1");
+    expect((await loadConfig(dir)).budget).toBe(1);
+    await writeFile(join(dir, ".regressly.yaml"), "model: echo");
+    await expect(loadConfig(dir)).rejects.toThrow("There is a .regressly.yaml and a .regressly.yml");
+  });
+});

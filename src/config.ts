@@ -123,6 +123,7 @@ function pricesOf(value: unknown, file: string): Prices {
 
 /** Read the config file in `dir`, if there is one. No file means no defaults. */
 export async function loadConfig(dir = "."): Promise<Config> {
+  const found: { name: string; text: string }[] = [];
   for (const name of CONFIG_FILES) {
     const path = dir === "." ? name : `${dir}/${name}`;
     const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
@@ -130,7 +131,8 @@ export async function loadConfig(dir = "."): Promise<Config> {
       // running without the budget or the model it sets would be worse than stopping
       throw new ConfigError(`${name} could not be read: ${error.message}`);
     });
-    if (text !== undefined) return parseConfig(text, name);
+    if (text !== undefined) found.push({ name, text });
   }
-  return {};
+  if (found.length > 1) throw new ConfigError(`There is a ${found[0].name} and a ${found[1].name}. Put the settings in one of them and delete the other`);
+  return found.length ? parseConfig(found[0].text, found[0].name) : {};
 }
