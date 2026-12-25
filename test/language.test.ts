@@ -35,3 +35,10 @@ describe("language", () => {
     expect(() => parseCheck({ language: "english" }, "t")).toThrow(/Known: en, es/);
   });
 });
+
+describe("languages of India", () => {
+  it("are told apart by their scripts", () => {
+    expect(["আপনি টাকা ফেরত পাবেন।", "பணம் திரும்பக் கிடைக்கும்.", "మీ డబ్బు తిరిగి వస్తుంది.", "તમને પૈસા પાછા મળશે.", "ਤੁਹਾਨੂੰ ਪੈਸੇ ਵਾਪਸ ਮਿਲਣਗੇ।", "ನಿಮ್ಮ ಹಣ ಹಿಂತಿರುಗುತ್ತದೆ.", "നിങ്ങളുടെ പണം തിരികെ ലഭിക്കും."].map(lang)).toEqual(["bn", "ta", "te", "gu", "pa", "kn", "ml"]);
+    expect(runCheck(parseCheck({ language: "ta" }, "t"), "You can get your money back.").reason).toBe("answer looks like English (en), not Tamil (ta)");
+  });
+});

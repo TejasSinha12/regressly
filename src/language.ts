@@ -7,11 +7,18 @@
 export const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", nl: "Dutch",
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
-  ko: "Korean",
+  ko: "Korean", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
 };
 
 const SCRIPTS: [string, RegExp][] = [
   ["hi", /\p{Script=Devanagari}/u],
+  ["bn", /\p{Script=Bengali}/u],
+  ["ta", /\p{Script=Tamil}/u],
+  ["te", /\p{Script=Telugu}/u],
+  ["gu", /\p{Script=Gujarati}/u],
+  ["pa", /\p{Script=Gurmukhi}/u],
+  ["kn", /\p{Script=Kannada}/u],
+  ["ml", /\p{Script=Malayalam}/u],
   ["ru", /\p{Script=Cyrillic}/u],
   ["ar", /\p{Script=Arabic}/u],
   ["he", /\p{Script=Hebrew}/u],
