@@ -68,6 +68,22 @@ describe("compare", () => {
     expect(formatComparison(same)).toContain("the answer is the same as before, so a check");
   });
 
+  it("keeps the Markdown summary short enough for a GitHub comment, broken cases first", () => {
+    const names = Array.from({ length: 900 }, (_, i) => `case ${i}`);
+    const run = (pass: (name: string) => boolean) => {
+      const s = suite("big", 0, Object.fromEntries(names.map((n) => [n, pass(n)])));
+      for (const c of s.cases) if (!c.pass) c.checks[0].reason = "answer does not contain " + "x".repeat(200);
+      return result([s]);
+    };
+    const after = run(() => false);
+    const text = formatMarkdown(after, compare(run((n) => n === "case 899"), after));
+    expect(text.length).toBeLessThan(65_000);
+    const listed = text.slice(text.indexOf("<details>"));
+    expect(listed.indexOf("big: case 899")).toBeLessThan(listed.indexOf("big: case 0"));
+    expect(listed).toMatch(/- and \d+ more; the HTML report/);
+    expect(listed).toContain("</details>");
+  });
+
   it("cuts two long answers to where they start to differ", () => {
     const start = "word ".repeat(60);
     const change = answerChange(`${start}thirty days ${"x ".repeat(200)}`, `${start}ninety days ${"x ".repeat(200)}`)!;

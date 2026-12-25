@@ -164,6 +164,9 @@ function cell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 }
 
+/** GitHub refuses a comment over 65,536 characters, and then nobody sees any result. Some room is left for the action's own line. */
+const MAX_COMMENT = 60_000;
+
 /**
  * The same results as Markdown, for a pull request comment or a GitHub Actions job summary. No colors, short
  * enough to read in a PR, with the details of failing cases folded away.
@@ -223,7 +226,12 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
   const failing = result.suites.flatMap((s) => s.cases.filter((c) => !c.pass).map((c) => ({ suite: s.name, c })));
   if (failing.length) {
     lines.push("", `<details><summary>${failing.length} failing case${failing.length === 1 ? "" : "s"}</summary>`, "");
-    for (const { suite, c } of failing) {
+    let room = MAX_COMMENT - lines.join("\n").length;
+    // the cases that broke first: with many failures, not all may fit
+    const first = failing.filter(({ suite, c }) => changes.get(suite)?.broke.includes(c.name));
+    const ordered = [...first, ...failing.filter((f) => !first.includes(f))];
+    for (const [i, { suite, c }] of ordered.entries()) {
+      const start = lines.length;
       const runs = c.runs && c.runs > 1 ? ` (passed ${c.passes} of ${c.runs} runs)` : "";
       lines.push(`- **${cell(suite)}: ${cell(c.name)}**${runs}`);
       if (c.error) lines.push(`  - ${cell(c.error)}`);
@@ -232,6 +240,12 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
       const change = answers && answerChange(answers.before, answers.after, 300);
       if (change) lines.push(`  - before: ${code(change.before)}`, `  - now: ${code(change.after)}`);
       else if (answers) lines.push(`  - ${SAME_ANSWER}`);
+      room -= lines.slice(start).join("\n").length + 1;
+      if (room < 0) {
+        lines.length = start;
+        lines.push(`- and ${failing.length - i} more; the HTML report (\`--html\`) has every case`);
+        break;
+      }
     }
     lines.push("", "</details>");
   }
