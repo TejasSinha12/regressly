@@ -391,7 +391,12 @@ function argumentProblem(call: { name: string; input: unknown }, expected: Recor
 
 function wordCounts(text: string): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) counts.set(word, (counts.get(word) ?? 0) + 1);
+  const add = (word: string) => counts.set(word, (counts.get(word) ?? 0) + 1);
+  // \p{M}: the vowel signs of Hindi, Arabic, Thai and others are part of the word. NFC: é is one letter, however it is stored
+  for (const word of text.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? []) {
+    if (NO_SPACES.test(word)) for (const s of new Intl.Segmenter(undefined, { granularity: "word" }).segment(word)) add(s.segment);
+    else add(word);
+  }
   return counts;
 }
 

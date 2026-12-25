@@ -285,3 +285,14 @@ group("words in languages without spaces", () => {
     expect(countWords("Refunds take 30 days - well-known, isn't it?")).toBe(8);
   });
 });
+
+group("similar-to in other scripts", () => {
+  it("compares whole Hindi words, and Chinese word by word", () => {
+    // these share vowel-less letters but no word
+    expect(similarity("क्या आप", "कया अप")).toBe(0);
+    const chinese = similarity("我们提供三十天内的退款服务", "我们提供三十天内的退款");
+    expect(chinese).toBeGreaterThan(0.8);
+    expect(chinese).toBeLessThan(1);
+    expect(similarity("café crème", "cafe\u0301 cre\u0300me")).toBeCloseTo(1);
+  });
+});
