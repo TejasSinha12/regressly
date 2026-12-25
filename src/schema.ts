@@ -15,7 +15,7 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "contains", "minContains", "maxContains", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
 ]);
@@ -97,6 +97,8 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
     throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
   }
   if (schema.items !== undefined) validateSchema(schema.items, `${path}.items`, root);
+  if (schema.not !== undefined) validateSchema(schema.not, `${path}.not`, root);
+  if (schema.contains !== undefined) validateSchema(schema.contains, `${path}.contains`, root);
   if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
     const list = schema[key];
@@ -118,7 +120,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
     validateSchema(schema.additionalProperties, `${path}.additionalProperties`, root);
   }
-  for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
+  for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
     const limit = schema[key];
     // a limit in quotes would be skipped, and every answer would pass it
     if (limit !== undefined && (typeof limit !== "number" || !Number.isFinite(limit))) throw new SchemaError(`${path}.${key} must be a number, got ${JSON.stringify(limit)}`);
@@ -142,6 +144,11 @@ function same(a: unknown, b: unknown): boolean {
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+function show(value: unknown): string {
+  const text = JSON.stringify(value) ?? "undefined";
+  return text.length > 40 ? text.slice(0, 39) + "…" : text;
 }
 
 const article = (type: string) => `${/^[aeiou]/.test(type) ? "an" : "a"} ${type}`;
@@ -189,6 +196,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     if (!fits) errors.push(...unionErrors(variants, value, path, root, refs));
     else if (key === "oneOf" && fits > 1) errors.push(`${path} fits ${fits} of the shapes in oneOf, which allows exactly one`);
   }
+  if (isMap(schema.not) && !errorsIn(schema.not, value, path, root, refs).length) errors.push(`${path} is ${show(value)}, which the schema's "not" rules out`);
   if (schema.const !== undefined && !same(schema.const, value)) errors.push(`${path} must be ${JSON.stringify(schema.const)}`);
   if (schema.enum && !(schema.enum as unknown[]).some((e) => same(e, value))) {
     errors.push(`${path} must be one of ${(schema.enum as unknown[]).map((e) => JSON.stringify(e)).join(", ")}, got ${JSON.stringify(value)}`);
@@ -219,6 +227,12 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     if (schema.uniqueItems === true) {
       const twice = value.find((item, i) => value.slice(0, i).some((earlier) => same(earlier, item)));
       if (twice !== undefined) errors.push(`${path} has ${JSON.stringify(twice)} more than once`);
+    }
+    if (isMap(schema.contains)) {
+      const n = value.filter((item) => !errorsIn(schema.contains as Schema, item, "", root, new Set()).length).length;
+      const [min, max] = [schema.minContains ?? 1, schema.maxContains ?? Infinity] as [number, number];
+      if (n < min) errors.push(`${path} has ${n} item${n === 1 ? "" : "s"} like ${show(schema.contains)}, fewer than ${min}`);
+      if (n > max) errors.push(`${path} has ${n} items like ${show(schema.contains)}, more than ${max}`);
     }
     // a tuple: the first items have their own schemas, and `items` is for the rest
     const fixed = (schema.prefixItems ?? []) as Schema[];

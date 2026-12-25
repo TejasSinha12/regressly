@@ -143,3 +143,21 @@ describe("patternProperties", () => {
     expect(() => validateSchema({ patternProperties: { "(": {} } })).toThrow(/not a valid regex/);
   });
 });
+
+describe("not and contains", () => {
+  it("not rules a value out", () => {
+    const schema = { properties: { reply: { type: "string", not: { enum: ["", "N/A"] } } } };
+    validateSchema(schema);
+    expect(schemaErrors(schema, { reply: "N/A" })).toEqual(['$.reply is "N/A", which the schema\'s "not" rules out']);
+    expect(schemaErrors(schema, { reply: "Hi" })).toEqual([]);
+  });
+
+  it("contains wants an item that fits, as many as minContains and maxContains say", () => {
+    const urgent = { contains: { const: "urgent" } };
+    validateSchema(urgent);
+    expect(schemaErrors(urgent, ["late"])).toEqual(['$ has 0 items like {"const":"urgent"}, fewer than 1']);
+    expect(schemaErrors(urgent, ["late", "urgent"])).toEqual([]);
+    expect(schemaErrors({ ...urgent, maxContains: 1 }, ["urgent", "urgent"])).toEqual(['$ has 2 items like {"const":"urgent"}, more than 1']);
+    expect(schemaErrors({ ...urgent, minContains: 0 }, [])).toEqual([]);
+  });
+});
