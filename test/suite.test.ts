@@ -476,3 +476,12 @@ describe("placeholders with spaces", () => {
     expect(s.cases[0].expect).toEqual([{ type: "contains", value: "30 days", ignoreCase: true }]);
   });
 });
+
+describe("a model that isn't a name", () => {
+  it("is an error, instead of quietly running the tests with another model", () => {
+    const file = (line: string) => `${line}\nprompt: Hi\ncases:\n  - expect: [{ contains: Hi }]\n`;
+    expect(() => parseSuite(file("model: { anthropic: claude-haiku-5-5 }"), "a.yaml")).toThrow('"model" must be a model, written as provider:model');
+    expect(() => parseSuite(file("judge-model: [a, b]"), "a.yaml")).toThrow('"judge-model" must be a model');
+    expect(parseSuite(file("model:"), "a.yaml").model).toBeUndefined();
+  });
+});

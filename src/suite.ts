@@ -687,6 +687,9 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const written = rawCases(s.cases, file, read);
   const temperature = s.temperature === undefined ? 0 : Number(s.temperature);
   if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) throw new SuiteError(`${file}: "temperature" must be between 0 and 2`);
+  for (const key of ["model", "judge-model"]) {
+    if (s[key] !== undefined && s[key] !== null && (typeof s[key] !== "string" || !s[key].trim())) throw new SuiteError(`${file}: "${key}" must be a model, written as provider:model, e.g. anthropic:claude-haiku-5-5`);
+  }
   // generous by default: on thinking models, reasoning counts toward the limit, and a cut-off answer fails checks
   const maxTokens = s["max-tokens"] === undefined ? 16000 : Number(s["max-tokens"]);
   if (!Number.isInteger(maxTokens) || maxTokens < 1) throw new SuiteError(`${file}: "max-tokens" must be a whole number above 0`);
