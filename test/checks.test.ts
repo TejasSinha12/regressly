@@ -306,3 +306,12 @@ group("true and false as text", () => {
     expect(run({ "starts-with": [true] }, "true, because").pass).toBe(true);
   });
 });
+
+group("checks that could never fail", () => {
+  it("are refused: every answer contains the empty text", () => {
+    expect(() => parseCheck({ contains: "" }, "t")).toThrow('t: "contains" needs text, and this one is empty');
+    expect(() => parseCheck({ icontains: "" }, "t")).toThrow(/this one is empty/);
+    expect(() => parseCheck({ regex: "" }, "t")).toThrow(/needs a pattern/);
+    expect(run({ contains: "\n\n" }, "a\n\nb").pass).toBe(true);
+  });
+});

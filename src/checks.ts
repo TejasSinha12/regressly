@@ -86,7 +86,8 @@ export function parseCheck(entry: unknown, where: string): Check {
   switch (type) {
     case "contains":
     case "icontains":
-      if (typeof value !== "string" && !isText(value)) throw new CheckError(`${where}: "${type}" needs text`);
+      // every answer contains the empty text, so such a check would never fail
+      if (!isText(value)) throw new CheckError(`${where}: "${type}" needs text${value === "" ? ", and this one is empty" : ""}`);
       return { type: "contains", value: String(value), ignoreCase: type === "icontains" };
     case "not-contains":
     case "not-icontains": {
@@ -119,7 +120,7 @@ export function parseCheck(entry: unknown, where: string): Check {
     }
     case "regex":
     case "not-regex": {
-      if (typeof value !== "string") throw new CheckError(`${where}: "${type}" needs a pattern`);
+      if (typeof value !== "string" || !value) throw new CheckError(`${where}: "${type}" needs a pattern`);
       const slashed = /^\/(.*)\/([a-z]*)$/s.exec(value);
       const [pattern, flags] = slashed ? [slashed[1], slashed[2]] : [value, ""];
       try {
