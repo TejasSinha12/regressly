@@ -133,6 +133,13 @@ function sharedCost(before: RunResult, after: RunResult): { before: number; afte
   };
 }
 
+/** How much higher, in percent. One decimal when a whole number would read as no more than the limit: "rose 20%, more than the 20% allowed". */
+function risePercent(before: number, after: number, limit: number): number {
+  const exact = (100 * (after - before)) / before;
+  if (Math.round(exact) > limit) return Math.round(exact);
+  return Math.max(Math.ceil(exact * 10) / 10, 0.1);
+}
+
 /** The median answer time of the cases both runs have (same file, same case name), in each run. */
 function sharedSpeed(before: RunResult, after: RunResult): { before: number; after: number } | undefined {
   const old = new Map(before.suites.flatMap((s) => s.cases.filter((c) => !c.error).map((c) => [`${s.name}\u0000${c.name}`, c.ms] as const)));
@@ -202,14 +209,14 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
   const cost = sharedCost(sharedBefore, sharedAfter);
   // a baseline that cost nothing (echo, local models) can't rise by a percentage
   if (limit !== undefined && cost && cost.before > 0 && cost.after > cost.before * (1 + limit / 100)) {
-    costRise = { ...cost, percent: Math.round((100 * (cost.after - cost.before)) / cost.before), limit };
+    costRise = { ...cost, percent: risePercent(cost.before, cost.after, limit), limit };
   }
   let slower: Comparison["slower"];
   const slowLimit = options.maxSlower;
   const speed = sharedSpeed(before, after);
   // the echo model answers in 0 ms, and nothing is a percent slower than 0
   if (slowLimit !== undefined && speed && speed.before > 0 && speed.after > speed.before * (1 + slowLimit / 100)) {
-    slower = { ...speed, percent: Math.round((100 * (speed.after - speed.before)) / speed.before), limit: slowLimit };
+    slower = { ...speed, percent: risePercent(speed.before, speed.after, slowLimit), limit: slowLimit };
   }
   const worse = suites.some((s) => s.broke.length > 0 || (s.qualityBefore !== undefined && s.qualityAfter < s.qualityBefore));
   return {

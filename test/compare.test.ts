@@ -342,3 +342,12 @@ describe("run report", () => {
     expect(formatRun(r)).toContain('called: get_hours({"day":"monday"})');
   });
 });
+
+describe("a rise just over the limit", () => {
+  it("is shown with a decimal, not as 20% being more than 20%", () => {
+    const cost = (total: number) => result([suite("a", 100, { x: true }, total)]);
+    const priced = (n: number) => { const r = cost(n); r.suites[0].cases[0].cost = n; return r; };
+    expect(compare(priced(0.1), priced(0.12004), { maxCostIncrease: 20 }).costRise?.percent).toBe(20.1);
+    expect(compare(priced(0.1), priced(0.15), { maxCostIncrease: 20 }).costRise?.percent).toBe(50);
+  });
+});
