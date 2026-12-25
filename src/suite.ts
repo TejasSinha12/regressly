@@ -89,14 +89,19 @@ function checkKeys(map: Record<string, unknown>, known: string[], where: string)
 
 const EXTENSIONS = new Set([".yaml", ".yml"]);
 
+/** A {{name}} placeholder. Names can use the letters of any language: {{question}}, {{preguntaAñadida}}, {{質問}}. */
+const PLACEHOLDER = /\{\{\s*([\p{L}\p{N}\p{M}_.-]+)\s*\}\}/gu;
+/** A text that is one placeholder and nothing else. */
+const ONLY_PLACEHOLDER = /^\s*\{\{\s*([\p{L}\p{N}\p{M}_.-]+)\s*\}\}\s*$/u;
+
 /** The {{name}} placeholders in a template, in order. */
 export function placeholders(template: string): string[] {
-  return [...template.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map((m) => m[1]);
+  return [...template.matchAll(PLACEHOLDER)].map((m) => m[1]);
 }
 
 /** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
 export function render(template: string, vars: Record<string, string>, where: string): string {
-  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key: string) => {
+  return template.replace(PLACEHOLDER, (_, key: string) => {
     if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
     return vars[key];
   });
@@ -114,7 +119,7 @@ function checksOf(value: unknown, where: string): Check[] {
  */
 function fillCheck(value: unknown, vars: Record<string, string>, names: Set<string>, where: string, inRegex = false): unknown {
   if (typeof value === "string") {
-    return value.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key: string) => {
+    return value.replace(PLACEHOLDER, (whole, key: string) => {
       if (!names.has(key)) return whole;
       if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: a check uses {{${key}}} but the case has no var called "${key}"`);
       return inRegex ? vars[key].replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&") : vars[key];
@@ -133,7 +138,7 @@ const TEXT_CHECKS = [...LIST_CHECKS, "contains", "icontains", "equals"];
 
 /** The list a "{{var}}" on its own holds, e.g. must_mention: [30 days, receipt], or undefined when it isn't a list. */
 function varList(raw: unknown, vars: Record<string, string>, names: Set<string>): unknown[] | undefined {
-  const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
+  const key = typeof raw === "string" ? ONLY_PLACEHOLDER.exec(raw)?.[1] : undefined;
   if (key === undefined || !names.has(key)) return undefined;
   try {
     const value: unknown = JSON.parse(vars[key]);
@@ -156,7 +161,7 @@ function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<stri
     if (list) return { ...filled, [type]: list };
   }
   const forms = (raw: unknown, text: unknown): unknown[] => {
-    const key = typeof raw === "string" ? /^\s*\{\{\s*([\w.-]+)\s*\}\}\s*$/.exec(raw)?.[1] : undefined;
+    const key = typeof raw === "string" ? ONLY_PLACEHOLDER.exec(raw)?.[1] : undefined;
     if (key === undefined || !names.has(key)) return [text];
     try {
       const value: unknown = JSON.parse(vars[key]);

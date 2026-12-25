@@ -458,3 +458,12 @@ describe("chat messages YAML reads as something else", () => {
     expect(s.cases[0].history).toEqual([{ role: "user", content: "00417" }, { role: "assistant", content: "true" }]);
   });
 });
+
+describe("placeholders in other languages", () => {
+  it("are filled, and an unknown one is an error instead of reaching the model as {{...}}", () => {
+    expect(render("{{質問}} {{pregunta_añadida}} {{प्रश्न}}", { 質問: "a", pregunta_añadida: "b", प्रश्न: "c" }, "t")).toBe("a b c");
+    expect(() => render("{{質問}}", {}, "t")).toThrow('no var called "質問"');
+    const s = parseSuite('prompt: "{{質問}}"\ncases:\n  - vars: { 質問: Hi, 答え: Yes }\n    expect: [{ contains: "{{答え}}" }]\n', "a.yaml");
+    expect(s.cases[0].expect).toEqual([{ type: "contains", value: "Yes", ignoreCase: false }]);
+  });
+});
