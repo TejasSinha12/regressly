@@ -33,10 +33,16 @@ export function judgeRequest(rule: string, prompt: string, answer: string, histo
   };
 }
 
-/** Read the verdict: PASS or FAIL at the start of the reply (markdown bold and "Verdict:" are fine). */
+/**
+ * Read the verdict: PASS or FAIL at the start of the reply (markdown bold and "Verdict:" are fine). Smaller models
+ * often think out loud first, so a last line with only the verdict counts too.
+ */
 export function parseVerdict(text: string): { pass: boolean; why: string } | undefined {
-  const match = /^[\s*#_>`]*(?:verdict\s*:\s*)?[*_]*(PASS|FAIL)\b[*_]*[\s.:\-–—]*([\s\S]*)$/i.exec(text.trim());
-  if (!match) return undefined;
+  const match = /^[\s*#_>`]*(?:verdict\s*:\s*)?[*_]*(PASS|FAIL)(?:ED)?\b[*_]*[\s.:\-–—]*([\s\S]*)$/i.exec(text.trim());
+  if (!match) {
+    const last = /^([\s\S]*)\n[\s*#_>`]*(?:(?:final\s+)?(?:verdict|answer|result)[\s*_]*:)?[\s*_`]*(PASS|FAIL)(?:ED)?[\s*_`.]*$/i.exec(text.trim());
+    return last ? { pass: last[2].toUpperCase() === "PASS", why: last[1].replace(/\s+/g, " ").trim() } : undefined;
+  }
   const why = match[2].replace(/\s+/g, " ").trim();
   return { pass: match[1].toUpperCase() === "PASS", why };
 }

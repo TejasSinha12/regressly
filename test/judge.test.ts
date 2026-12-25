@@ -161,3 +161,14 @@ cases:
     expect(result.suites[0].cases[1].checks[1].reason).toBe("not judged: the model refused");
   });
 });
+
+describe("a judge that explains first", () => {
+  it("has its verdict read from the last line", () => {
+    expect(parseVerdict("The answer is polite and short.\n\n**Verdict: PASS**")).toEqual({ pass: true, why: "The answer is polite and short." });
+    expect(parseVerdict("It promises 90 days.\nFAIL")).toEqual({ pass: false, why: "It promises 90 days." });
+    expect(parseVerdict("PASSED. Polite.")).toEqual({ pass: true, why: "Polite." });
+    // no line of its own: not clear enough to count
+    expect(parseVerdict("I can't say if this should PASS")).toBeUndefined();
+    expect(parseVerdict("Rules:\nit would pass or fail")).toBeUndefined();
+  });
+});
