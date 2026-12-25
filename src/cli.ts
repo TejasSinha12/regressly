@@ -350,13 +350,13 @@ async function test(args: string[]) {
   await save(result, values.out);
   if (budget && !values.json) console.error(dim(`Spent ${formatCost(budget.spent)} of the $${budget.limit} budget.`));
 
+  const comparison = baseline ? compare(baseline, result, { maxCostIncrease, maxSlower }) : undefined;
+  // before the error below: without them a pull request keeps the comment of an earlier, good run
+  await writeReports(values, result, comparison, label);
   if (result.total > 0 && result.suites.every((s) => s.cases.every((c) => c.error))) {
     const first = result.suites[0].cases[0].error;
     throw new ProviderError(`Every model call failed. First error: ${first}`);
   }
-
-  const comparison = baseline ? compare(baseline, result, { maxCostIncrease, maxSlower }) : undefined;
-  await writeReports(values, result, comparison, label);
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {
     console.log(formatRun(result, { verbose: values.verbose }));

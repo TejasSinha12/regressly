@@ -55,3 +55,14 @@ describe("files that can't be written (built)", () => {
     expect(r.stderr).toContain("Could not write plain.txt/r.html");
   });
 });
+
+describe("when no model call works (built)", () => {
+  it("writes the reports, so CI shows why", async () => {
+    await writeFile(join(dir, "down.yaml"), "model: anthropic:claude-haiku-5-5\nprompt: Hi\ncases:\n  - expect: [{ contains: Hi }]\n");
+    const r = await cli("test", "down.yaml", "--markdown", "down.md", "--junit", "down.xml");
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("Every model call failed");
+    expect(await readFile(join(dir, "down.md"), "utf8")).toContain("1 of 1 cases failed");
+    expect(await readFile(join(dir, "down.xml"), "utf8")).toContain('errors="1"');
+  });
+});
