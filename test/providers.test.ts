@@ -153,10 +153,13 @@ describe("anthropic provider", () => {
     reply = { status: 200, body: message("{}") };
     const outputSchema = { name: "answer", schema: { type: "object", properties: {} }, strict: true };
     const format = { type: "json_schema", schema: outputSchema.schema };
+    const adapted = { type: "object", additionalProperties: false };
     await anthropicProvider("claude-opus-5-5", client).complete({ ...request, effort: "low", outputSchema });
     expect(lastBody.output_config).toEqual({ effort: "low", format });
     await anthropicProvider("claude-haiku-4-5", client).complete({ ...request, effort: "low", outputSchema });
     expect(lastBody.output_config).toEqual({ format });
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, outputSchema: { ...outputSchema, claude: adapted } });
+    expect(lastBody.output_config).toEqual({ format: { type: "json_schema", schema: adapted } });
   });
 
   it("explains API errors in plain words", async () => {
@@ -220,6 +223,9 @@ describe("openai-compatible provider", () => {
     }) as unknown as typeof fetch;
     const outputSchema = { name: "ticket", schema: { type: "object" }, strict: false };
     await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, outputSchema });
+    expect(body.response_format).toEqual({ type: "json_schema", json_schema: outputSchema });
+    // a model read from code also carries Claude's version, which must not reach another API
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, outputSchema: { ...outputSchema, claude: { type: "object" } } });
     expect(body.response_format).toEqual({ type: "json_schema", json_schema: outputSchema });
     await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete(request);
     expect(body).not.toHaveProperty("response_format");

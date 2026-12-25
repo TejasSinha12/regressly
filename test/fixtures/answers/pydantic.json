@@ -1,0 +1,763 @@
+{
+  "anthropic": "2.25.0",
+  "claude": {
+    "Address": {
+      "additionalProperties": false,
+      "description": "A postal address.",
+      "properties": {
+        "city": {
+          "description": "City name",
+          "type": "string"
+        },
+        "street": {
+          "type": "string"
+        },
+        "zip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{default: None}"
+        }
+      },
+      "required": [
+        "street",
+        "city"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Field limits and defaults.",
+      "properties": {
+        "aliasMe": {
+          "description": "Has an alias",
+          "type": "string"
+        },
+        "items": {
+          "description": "{maxItems: 5}",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "level": {
+          "description": "{default: 2}",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "mode": {
+          "const": "fast"
+        },
+        "name": {
+          "description": "{maxLength: 20, minLength: 2, pattern: ^[a-z]+$}",
+          "type": "string"
+        },
+        "note": {
+          "description": "From Annotated\n\n{default: none}",
+          "type": "string"
+        },
+        "price": {
+          "description": "{exclusiveMaximum: 1000, exclusiveMinimum: 0}",
+          "type": "number"
+        },
+        "qty": {
+          "description": "{default: 1, maximum: 99, minimum: 1}",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "price",
+        "aliasMe",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "Nested": {
+      "additionalProperties": false,
+      "description": "Models inside models.",
+      "properties": {
+        "color": {
+          "description": "A paint color.",
+          "enum": [
+            "red",
+            "blue"
+          ]
+        },
+        "home": {
+          "additionalProperties": false,
+          "description": "A postal address.",
+          "properties": {
+            "city": {
+              "description": "City name",
+              "type": "string"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "{default: None}"
+            }
+          },
+          "required": [
+            "street",
+            "city"
+          ],
+          "type": "object"
+        },
+        "maybe_home": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "description": "A postal address.",
+              "properties": {
+                "city": {
+                  "description": "City name",
+                  "type": "string"
+                },
+                "street": {
+                  "type": "string"
+                },
+                "zip": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "{default: None}"
+                }
+              },
+              "required": [
+                "street",
+                "city"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{default: None}"
+        },
+        "others": {
+          "items": {
+            "additionalProperties": false,
+            "description": "A postal address.",
+            "properties": {
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "street": {
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "{default: None}"
+              }
+            },
+            "required": [
+              "street",
+              "city"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "size": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "sku": {
+          "enum": [
+            "basic",
+            "pro"
+          ]
+        },
+        "work": {
+          "additionalProperties": false,
+          "description": "Where they work",
+          "properties": {
+            "city": {
+              "description": "City name",
+              "type": "string"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "{default: None}"
+            }
+          },
+          "required": [
+            "street",
+            "city"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "home",
+        "work",
+        "others",
+        "color",
+        "sku"
+      ],
+      "type": "object"
+    },
+    "Plain": {
+      "additionalProperties": false,
+      "description": "Every simple type.",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "day": {
+          "format": "date",
+          "type": "string"
+        },
+        "either": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "maybe": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{default: None}"
+        },
+        "newer": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{default: None}"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "pair": {
+          "description": "{maxItems: 2, prefixItems: [{'type': 'integer'}, {'type': 'string'}], minItems: 2}",
+          "type": "array"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "ref": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": false,
+          "description": "{default: {}}",
+          "properties": {},
+          "type": "object"
+        },
+        "tags": {
+          "description": "{default: []}",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        },
+        "uniq": {
+          "description": "{uniqueItems: True}",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "when": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "count",
+        "ratio",
+        "on",
+        "either",
+        "pair",
+        "uniq",
+        "when",
+        "day",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "Strict": {
+      "additionalProperties": false,
+      "description": "Forbids extra keys.",
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    }
+  },
+  "openai": {
+    "Address": {
+      "name": "Address",
+      "schema": {
+        "additionalProperties": false,
+        "description": "A postal address.",
+        "properties": {
+          "city": {
+            "description": "City name",
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "zip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "street",
+          "city",
+          "zip"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Limits": {
+      "name": "Limits",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Field limits and defaults.",
+        "properties": {
+          "aliasMe": {
+            "description": "Has an alias",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "level": {
+            "default": 2,
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "mode": {
+            "const": "fast",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 20,
+            "minLength": 2,
+            "pattern": "^[a-z]+$",
+            "type": "string"
+          },
+          "note": {
+            "default": "none",
+            "description": "From Annotated",
+            "type": "string"
+          },
+          "price": {
+            "exclusiveMaximum": 1000,
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "qty": {
+            "default": 1,
+            "maximum": 99,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "qty",
+          "price",
+          "items",
+          "aliasMe",
+          "note",
+          "level",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Nested": {
+      "name": "Nested",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Models inside models.",
+        "properties": {
+          "color": {
+            "description": "A paint color.",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "type": "string"
+          },
+          "home": {
+            "additionalProperties": false,
+            "description": "A postal address.",
+            "properties": {
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "street": {
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "street",
+              "city",
+              "zip"
+            ],
+            "type": "object"
+          },
+          "maybe_home": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "description": "A postal address.",
+                "properties": {
+                  "city": {
+                    "description": "City name",
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string"
+                  },
+                  "zip": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "street",
+                  "city",
+                  "zip"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "others": {
+            "items": {
+              "additionalProperties": false,
+              "description": "A postal address.",
+              "properties": {
+                "city": {
+                  "description": "City name",
+                  "type": "string"
+                },
+                "street": {
+                  "type": "string"
+                },
+                "zip": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "street",
+                "city",
+                "zip"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "size": {
+            "default": 1,
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "sku": {
+            "enum": [
+              "basic",
+              "pro"
+            ],
+            "type": "string"
+          },
+          "work": {
+            "additionalProperties": false,
+            "description": "Where they work",
+            "properties": {
+              "city": {
+                "description": "City name",
+                "type": "string"
+              },
+              "street": {
+                "type": "string"
+              },
+              "zip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "street",
+              "city",
+              "zip"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "home",
+          "work",
+          "others",
+          "maybe_home",
+          "color",
+          "size",
+          "sku"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Plain": {
+      "name": "Plain",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Every simple type.",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "either": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "maybe": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "pair": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "ratio": {
+            "type": "number"
+          },
+          "ref": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "uniq": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "when": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "count",
+          "ratio",
+          "on",
+          "maybe",
+          "either",
+          "newer",
+          "tags",
+          "scores",
+          "pair",
+          "uniq",
+          "when",
+          "day",
+          "ref"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Strict": {
+      "name": "Strict",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Forbids extra keys.",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    }
+  },
+  "pydantic": "2.14.4"
+}

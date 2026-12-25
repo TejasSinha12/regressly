@@ -471,6 +471,20 @@ It takes the bare JSON Schema, or the whole `format` / `response_format` value p
 form each API wants. A bare schema goes to OpenAI-compatible APIs in strict mode. The answer then has the right shape,
 so spend the checks on the values: `json-field: { path: category, equals: billing }`.
 
+**If the shape is a Pydantic model or a zod schema**, point at it by name instead of copying it, in `output-schema`, in a
+`json-schema` check, or in both:
+
+```yaml
+output-schema: { file: ../app/models.py, name: Ticket }        # ask for it, as the app does
+expect:
+  - json-schema: { file: ../app/models.py, name: Ticket }      # check it, limits like max_length included
+```
+
+It is sent as OpenAI's and Anthropic's own helpers send it (`parse()` with a Pydantic model, `zodResponseFormat`,
+`zodOutputFormat`): OpenAI's strict mode requires every field, and for Claude the limits its API refuses move into the
+description. The test suite compares this with saved output of the real SDKs. Add a field to the model, and the next
+run tests the new shape. A constant that holds a JSON Schema works too, and is sent as it is.
+
 Prompts that answer with a single label (a classifier, a router, a yes/no grader) get `one-of`, which accepts the
 label however the model dresses it (`"Positive."`, `**positive**`) but not a sentence around it, just like code
 that compares the label would. `starts-with` is for answers that must open with a verdict:

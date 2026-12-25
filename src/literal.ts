@@ -192,6 +192,22 @@ export function extractData(source: string, name: string, path: string, files?: 
   return { value: plain(value), line };
 }
 
+/**
+ * A constant or class that describes an answer: a zod schema (with regressly's own notes on defaults still in it), a
+ * Pydantic model, a tool (not an answer at all), or plain data such as a JSON Schema written out.
+ */
+export function extractSchema(source: string, name: string, path: string, files?: AppFiles): { kind: "zod" | "pydantic"; schema: Record<string, unknown> } | { kind: "tool" } | { kind: "data"; value: unknown } {
+  const { value } = readConstant(source, name, path, new Set(), files);
+  if (value instanceof ZodSchema) return value.plain ? { kind: "data", value: plain(value) } : { kind: "zod", schema: value.schema };
+  if (value && typeof value === "object" && (value as Record<symbol, unknown>)[AI_TOOL]) {
+    const { description, input_schema: schema } = value as Record<string, unknown>;
+    if (languageOf(path) !== "python" || !schema) return { kind: "tool" };
+    // read as a tool, a model keeps its docstring beside the schema; in an answer's schema it is inside
+    return { kind: "pydantic", schema: { ...(description ? { description } : {}), ...(schema as Record<string, unknown>) } };
+  }
+  return { kind: "data", value: plain(value) };
+}
+
 /** Zod schemas become their JSON Schema once the whole value is read. */
 function plain(value: unknown): unknown {
   if (value instanceof ZodSchema) return plainJson(value.schema);

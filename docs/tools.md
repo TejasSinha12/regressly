@@ -310,6 +310,20 @@ test needs a copy of those.
 A small agent with two `@tool` functions and a Pydantic tool, and a test pointing at them, is in
 [examples/python-tools](../examples/python-tools).
 
+## Answers described with Pydantic or zod
+
+The same readers work for the answer: `output-schema: { file: ../app/models.py, name: Ticket }` and
+`json-schema: { file: ../app/models.py, name: Ticket }`. What Pydantic and zod features are read is the same as for tools
+above. Checked against openai-python 3.76, anthropic 2.25, openai-node 7.82 and @anthropic-ai/sdk 1.25 (saved output in
+`test/fixtures/answers`). Differences left on purpose or known:
+
+- Pydantic's `title` labels are left out, and nested models are written in place instead of as `$ref`.
+- For Claude, a field typed with an Enum class or a model that has a default gets `{default: ...}` in its description,
+  which the SDK leaves out.
+- The name sent to OpenAI is the model's name in the code. If your app gives `zodResponseFormat` another name, paste the
+  whole `response_format` instead when that matters.
+- A model that holds itself (a tree) is refused by name.
+
 ## What scan finds in real apps
 
 `regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`

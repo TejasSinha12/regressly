@@ -405,7 +405,7 @@ export function pythonTool(source: string, name: string, path: string, constant?
   if (found.kind === "class") {
     if (types.isToolClass(name)) return types.toolClass(name, found.index);
     const model = types.model(name, found.index);
-    if (!model) throw new CodeError(`${name} in ${path} is a class but neither a Pydantic model (class ${name}(BaseModel)) nor a LangChain tool (class ${name}(BaseTool)), so it isn't a tool regressly can read`);
+    if (!model) throw new CodeError(`${name} in ${path} is a class but neither a Pydantic model (class ${name}(BaseModel)) nor a LangChain tool (class ${name}(BaseTool)), so regressly can't read it`);
     return {
       name,
       ...(model.doc ? { description: model.doc } : {}),

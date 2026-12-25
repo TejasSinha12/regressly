@@ -38,6 +38,8 @@ export interface OutputSchema {
   schema: Record<string, unknown>;
   /** OpenAI's strict mode. Claude always holds the answer to the schema. */
   strict: boolean;
+  /** The schema for Claude, when it differs: one read from a Pydantic or zod model is adapted as Anthropic's SDK does. */
+  claude?: Record<string, unknown>;
 }
 
 /** A tool the model already called in this turn, and what the app gave back. */
@@ -135,7 +137,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
         // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
         const outputConfig = {
           ...(request.effort && !NO_EFFORT.test(model) ? { effort: request.effort } : {}),
-          ...(request.outputSchema ? { format: { type: "json_schema" as const, schema: request.outputSchema.schema } } : {}),
+          ...(request.outputSchema ? { format: { type: "json_schema" as const, schema: request.outputSchema.claude ?? request.outputSchema.schema } } : {}),
         };
         const params: Anthropic.MessageCreateParamsNonStreaming = {
           model,
@@ -209,7 +211,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       const tools = request.tools?.length
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
         : {};
-      const format = request.outputSchema ? { response_format: { type: "json_schema", json_schema: request.outputSchema } } : {};
+      const { claude: _, ...schema } = request.outputSchema ?? {};
+      const format = request.outputSchema ? { response_format: { type: "json_schema", json_schema: schema } } : {};
       for (let attempt = 0; ; attempt++) {
         // timed per attempt: waiting out a rate limit says nothing about how fast the model answers
         const start = performance.now();

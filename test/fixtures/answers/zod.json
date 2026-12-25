@@ -1,0 +1,231 @@
+{
+  "zod": "4.6.7",
+  "openai_sdk": "7.82.1",
+  "anthropic": "1.25.0",
+  "openai": {
+    "Report": {
+      "name": "Report",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 3
+          },
+          "sections": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "heading",
+                "score"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "additionalProperties": false,
+            "description": "Who wrote it"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "sections",
+          "author",
+          "done"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "Ticket": {
+      "name": "Ticket",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "billing",
+              "bug",
+              "other"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "5 is most urgent"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "order": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "default": "en",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "priority",
+          "summary",
+          "order",
+          "tags",
+          "language"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "claude": {
+    "Report": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "{minLength: 3}"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "heading": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number",
+                "description": "{minimum: 0, maximum: 1}"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "heading",
+              "score"
+            ]
+          },
+          "minItems": 1
+        },
+        "author": {
+          "type": "object",
+          "description": "Who wrote it",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string",
+              "format": "email",
+              "description": "{pattern: \"^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$\"}"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "email"
+          ]
+        },
+        "done": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "sections",
+        "author",
+        "done"
+      ]
+    },
+    "Ticket": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "enum": [
+            "billing",
+            "bug",
+            "other"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "description": "5 is most urgent\n\n{minimum: 1, maximum: 5}"
+        },
+        "summary": {
+          "type": "string",
+          "description": "{maxLength: 120}"
+        },
+        "order": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "{maxItems: 5}"
+        },
+        "language": {
+          "type": "string",
+          "description": "{default: \"en\"}"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "category",
+        "priority",
+        "summary",
+        "order",
+        "tags",
+        "language"
+      ]
+    }
+  }
+}

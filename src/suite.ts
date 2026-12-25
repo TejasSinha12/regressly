@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
+import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
@@ -229,31 +230,50 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
   return turns;
 }
 
+/** A schema in its own file (`{ file: schema.json }`), or a model in the app's code (`{ file: app/models.py, name: Ticket }`). */
+function isSchemaRef(value: unknown): value is { file: string; name?: string } {
+  if (isFileRef(value)) return true;
+  return isMap(value) && Object.keys(value).length === 2 && typeof value.file === "string" && typeof value.name === "string" && !!value.name;
+}
+
+/** Read what a schema reference points to: the model in the code, or the file's own JSON or YAML as `written`. */
+function readSchema(ref: { file: string; name?: string }, where: string, file: string, read: ReadText): AnswerSchema | { written: unknown } {
+  const path = resolveFileRef(ref.file, file);
+  let text: string;
+  try {
+    text = read(path);
+  } catch {
+    throw new SuiteError(`${where} points to ${ref.file}, which could not be read (looked for ${path})`);
+  }
+  const code = languageOf(ref.file);
+  if (!!code !== (ref.name !== undefined)) {
+    throw new SuiteError(`${where}: ${code ? `${ref.file} is code, so add the name of the model in it, e.g. { file: ${ref.file}, name: Ticket }` : `"name" picks a model in Python or JS/TS code, but ${ref.file} is not code. Leave it out`}`);
+  }
+  try {
+    return ref.name === undefined ? { written: parse(text) } : answerSchema(text, ref.name, ref.file, appFiles(path, read));
+  } catch (error) {
+    if (error instanceof CodeError) throw new SuiteError(`${where}: ${error.message}`);
+    throw new SuiteError(`${where}: ${ref.file} is not valid JSON or YAML: ${(error as Error).message.split("\n")[0]}`);
+  }
+}
+
 /**
  * `output-schema:` is the schema the app sends to get its answer as JSON: the bare JSON Schema, Claude's
- * `{ type: json_schema, schema }`, OpenAI's whole `response_format`, or `{ file: schema.json }` holding any of these.
+ * `{ type: json_schema, schema }`, OpenAI's whole `response_format`, `{ file: schema.json }` holding any of these, or
+ * `{ file: app/models.py, name: Ticket }` for a Pydantic model or zod schema in the app's code.
  * A bare schema is sent in OpenAI's strict mode; a response_format keeps its own setting.
  */
 function outputSchemaOf(value: unknown, file: string, read: ReadText): OutputSchema | undefined {
   if (value === undefined || value === null) return undefined;
   let where = `${file}: "output-schema"`;
-  if (isFileRef(value)) {
-    const ref = value.file;
-    const path = resolveFileRef(ref, file);
-    let text: string;
-    try {
-      text = read(path);
-    } catch {
-      throw new SuiteError(`${where} points to ${ref}, which could not be read (looked for ${path})`);
-    }
-    try {
-      value = parse(text);
-    } catch (error) {
-      throw new SuiteError(`${where}: ${ref} is not valid JSON or YAML: ${(error as Error).message.split("\n")[0]}`);
-    }
-    where += ` (from ${ref})`;
+  if (isSchemaRef(value)) {
+    const ref = value;
+    const found = readSchema(ref, where, file, read);
+    if ("asked" in found && found.asked) return found.asked;
+    value = found.written;
+    where += ` (from ${ref.name ? `${ref.name} in ` : ""}${ref.file})`;
   }
-  const wrapped = isMap(value) && value.type === "json_schema" ? (isMap(value.json_schema) ? value.json_schema : value) : undefined;
+  const wrapped = unwrapFormat(value);
   const schema = wrapped ? wrapped.schema : value;
   if (!isMap(schema) || (schema.type !== "object" && !("$ref" in schema) && !("anyOf" in schema))) {
     throw new SuiteError(`${where} must be the JSON Schema the app sends, e.g. { type: object, properties: { category: { type: string } }, required: [category], additionalProperties: false }`);
@@ -263,6 +283,31 @@ function outputSchemaOf(value: unknown, file: string, read: ReadText): OutputSch
     schema,
     // OpenAI's own default, when a pasted response_format says nothing, is not strict
     strict: isMap(wrapped) && "json_schema" in (value as object) ? wrapped.strict === true : true,
+  };
+}
+
+/** Put the schema a `json-schema: { file, name }` check points to in its place. */
+function withSchemas(checks: unknown, where: string, file: string, read: ReadText): unknown {
+  if (!Array.isArray(checks)) return checks;
+  return checks.map((entry, i) => {
+    const ref = isMap(entry) ? entry["json-schema"] : undefined;
+    if (!isSchemaRef(ref)) return entry;
+    const found = readSchema(ref, `${where}, check ${i + 1}: "json-schema"`, file, read);
+    return { ...(entry as object), "json-schema": "accepts" in found ? found.accepts : (unwrapFormat(found.written)?.schema ?? found.written) };
+  });
+}
+
+/** The app's other files, for code that imports what it uses from them. */
+function appFiles(path: string, read: ReadText): AppFiles {
+  return {
+    path,
+    read: (other) => {
+      try {
+        return read(other);
+      } catch {
+        return undefined;
+      }
+    },
   };
 }
 
@@ -330,16 +375,7 @@ function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
     if (value.strict) return toolsOf({ file: value.file, ...(value.name !== undefined ? { name: value.name } : {}) }, where, read).map((t) => strictTool(t, text, value));
     if (value.name !== undefined) {
       // a Python tool may use a Pydantic model or Enum it imports from another file of the app
-      const files = {
-        path,
-        read: (other: string) => {
-          try {
-            return read(other);
-          } catch {
-            return undefined;
-          }
-        },
-      };
+      const files = appFiles(path, read);
       return toolsOf(toolsFromCode(text, value.file, value.name, where, files), `${where} (tools from ${value.file})`, read);
     }
     let data: unknown;
@@ -622,11 +658,12 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
-    return { name, vars, ...(own ? { history: own } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(entry.expect, vars, new Set(Object.keys(vars)), where), where) };
+    return { name, vars, ...(own ? { history: own } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
   const known = new Set(cases.flatMap((c) => Object.keys(c.vars)));
+  s.expect = withSchemas(s.expect, file, file, read);
   const all = Array.isArray(s.expect) ? s.expect : [];
   const usesVars = (entry: unknown) => placeholders(JSON.stringify(entry) ?? "").some((name) => known.has(name));
   const shared = checksOf(Array.isArray(s.expect) ? all.filter((e) => !usesVars(e)) : s.expect, file);
