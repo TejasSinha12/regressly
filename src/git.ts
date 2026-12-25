@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { extname, sep } from "node:path";
+import { extname, isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { parseSuite, SuiteError, type Suite } from "./suite.js";
 
@@ -28,11 +28,14 @@ export async function resolveRef(ref: string, cwd?: string): Promise<string | un
 export async function suitesAtRef(ref: string, paths: string[], cwd?: string): Promise<Suite[]> {
   const files = new Set<string>();
   for (const path of paths) {
+    const given = normalize(isAbsolute(path) ? relative(resolve(cwd ?? "."), path) : path).split(sep).join("/").replace(/\/$/, "");
     const listed = await git(["ls-tree", "-r", "-z", "--name-only", ref, "--", path], cwd);
     // -z: without it git writes a name like café.yaml in quotes with escapes, and the file would be skipped
     for (const file of listed.split("\0")) {
       if (!file || !/\.ya?ml$/.test(extname(file))) continue;
-      if (file.split("/").some((part) => part.startsWith(".") || part === "node_modules")) continue;
+      // as on disk: a hidden folder inside the given one is skipped, but .prompts/tests or ../tests given by name is not
+      const inside = file === given ? "" : file.startsWith(`${given}/`) ? file.slice(given.length + 1) : file;
+      if (inside.split("/").some((part) => (part.startsWith(".") && part !== "..") || part === "node_modules")) continue;
       files.add(file);
     }
   }

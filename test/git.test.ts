@@ -101,4 +101,21 @@ describe("reading test files at a git commit", () => {
   it("is not a commit outside a git repo", async () => {
     expect(await resolveRef("main", await mkdtemp(join(tmpdir(), "regressly-nogit-")))).toBeUndefined();
   });
+
+  it("reads a hidden folder or a folder above when it is the one given, as a run on disk does", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "regressly-ref-hidden-"));
+    const git = (...args: string[]) => exec("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    await git("init", "-q", "-b", "main");
+    await mkdir(join(repo, ".prompts/tests/.drafts"), { recursive: true });
+    await mkdir(join(repo, "app"));
+    await writeFile(join(repo, ".prompts/tests/bot.yaml"), suite("old"));
+    await writeFile(join(repo, ".prompts/tests/.drafts/skip.yaml"), suite("draft"));
+    await git("add", "-A");
+    await git("commit", "-qm", "first");
+    const files = async (path: string, cwd = repo) => (await suitesAtRef("main", [path], cwd)).map((s) => s.file);
+    expect(await files(".prompts/tests")).toEqual([".prompts/tests/bot.yaml"]);
+    expect(await files("./.prompts/tests/")).toEqual([".prompts/tests/bot.yaml"]);
+    expect(await files(".prompts/tests/bot.yaml")).toEqual([".prompts/tests/bot.yaml"]);
+    expect(await files("../.prompts/tests", join(repo, "app"))).toEqual(["../.prompts/tests/bot.yaml"]);
+  });
 });
