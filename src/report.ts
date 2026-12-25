@@ -13,7 +13,9 @@ export const bold = paint("1");
 export function formatCost(dollars?: number): string {
   if (dollars === undefined) return "-";
   if (dollars === 0) return "$0";
-  return dollars < 0.01 ? `$${dollars.toFixed(4)}` : `$${dollars.toFixed(2)}`;
+  if (dollars >= 0.01) return `$${dollars.toFixed(2)}`;
+  // a short answer from a small model costs $0.00001: four decimals would call that free
+  return dollars >= 0.001 ? `$${dollars.toFixed(4)}` : `$${dollars.toFixed(Math.min(12, 1 - Math.floor(Math.log10(dollars)))).replace(/(\.\d{4}\d*?)0+$/, "$1")}`;
 }
 
 export function formatMs(ms: number): string {

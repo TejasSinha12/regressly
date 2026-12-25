@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
-import { formatMarkdown } from "../src/report.js";
+import { formatCost, formatMarkdown } from "../src/report.js";
 import type { CaseResult, RunResult } from "../src/run.js";
 
 const kase = (name: string, pass: boolean, reason?: string): CaseResult => ({
@@ -56,5 +56,12 @@ describe("markdown report", () => {
     expect(md).not.toContain("<details>");
     // no price known: say nothing rather than "Cost -"
     expect(md).not.toContain("Cost");
+  });
+});
+
+describe("small amounts", () => {
+  it("shows what a cheap answer costs instead of $0.0000", () => {
+    expect([0, 0.00001, 0.000123, 0.0005, 0.0000004, 0.0042, 0.05, 1.5].map((n) => formatCost(n))).toEqual(["$0", "$0.00001", "$0.00012", "$0.0005", "$0.0000004", "$0.0042", "$0.05", "$1.50"]);
+    expect(formatCost(undefined)).toBe("-");
   });
 });
