@@ -397,7 +397,8 @@ came back, and the checks look at what the model does next:
 ```
 
 A `result` is text, `{ file: fixtures/order.json }`, or a map or list, which is sent as JSON. Several entries are sent
-one after the other, as steps. `judge` checks see the results, so `judge: says only what the lookup returned` works. A
+one after the other, as steps. Tools the model asked for at once, in one message, go in a list of their own:
+`- [{ call: get_order, ... }, { call: get_customer, ... }]`. `judge` checks see the results, so `judge: says only what the lookup returned` works. A
 runnable version is in [examples/after-a-tool-call](examples/after-a-tool-call).
 
 **Tools kept in code.** Most apps define their tools in code, not in a JSON file. Point the test at them by name, the

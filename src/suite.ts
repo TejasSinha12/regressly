@@ -315,6 +315,7 @@ function appFiles(path: string, read: ReadText): AppFiles {
  * What the app's tools gave back, written as
  *   tool-results:
  *     - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }
+ * A list inside the list holds calls the model made at once, in one message.
  * A result is text, { file: path } or any other value, which is sent as JSON. Texts can use the case's vars.
  */
 function toolResultsOf(value: unknown, vars: Record<string, string>, where: string, file: string, read: ReadText): ToolResult[] {
@@ -327,7 +328,9 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, where: stri
     if (Array.isArray(v)) return v.map(fill);
     return isMap(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
   };
-  return value.map((entry, i): ToolResult => {
+  if (value.some((step) => Array.isArray(step) && !step.length)) throw new SuiteError(`${where}: ${shape}`);
+  const calls = value.flatMap((step) => (Array.isArray(step) ? step.map((entry, n) => ({ entry, together: n > 0 })) : [{ entry: step, together: false }]));
+  return calls.map(({ entry, together }, i): ToolResult => {
     const at = `${where}, tool result ${i + 1}`;
     if (!isMap(entry) || typeof entry.call !== "string" || !entry.call.trim() || entry.result === undefined) throw new SuiteError(`${at}: ${shape}`);
     checkKeys(entry, ["call", "args", "result"], at);
@@ -345,7 +348,7 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, where: stri
       const filled = fill(entry.result);
       result = typeof filled === "string" ? filled : JSON.stringify(filled);
     }
-    return { name: entry.call.trim(), input: fill(args), result };
+    return { name: entry.call.trim(), input: fill(args), result, ...(together ? { together: true as const } : {}) };
   });
 }
 

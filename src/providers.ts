@@ -45,6 +45,19 @@ export interface OutputSchema {
 /** A tool the model already called in this turn, and what the app gave back. */
 export interface ToolResult extends ToolCall {
   result: string;
+  /** Called in the same message as the entry before it: models often ask for several tools at once. */
+  together?: true;
+}
+
+/** The earlier tool calls grouped into the model's messages, each call with the id that ties it to its result. */
+function steps(results: ToolResult[] = []): (ToolResult & { id: string })[][] {
+  const out: (ToolResult & { id: string })[][] = [];
+  results.forEach((r, i) => {
+    const call = { ...r, id: `call_${i + 1}` };
+    if (r.together && out.length) out[out.length - 1].push(call);
+    else out.push([call]);
+  });
+  return out;
 }
 
 export interface Request {
@@ -150,9 +163,9 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           messages: [
             ...(request.history ?? []),
             { role: "user", content: request.prompt },
-            ...(request.toolResults ?? []).flatMap((t, i): Anthropic.MessageParam[] => [
-              { role: "assistant", content: [{ type: "tool_use", id: `call_${i + 1}`, name: t.name, input: t.input }] },
-              { role: "user", content: [{ type: "tool_result", tool_use_id: `call_${i + 1}`, content: t.result }] },
+            ...steps(request.toolResults).flatMap((step): Anthropic.MessageParam[] => [
+              { role: "assistant", content: step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
+              { role: "user", content: step.map((t) => ({ type: "tool_result", tool_use_id: t.id, content: t.result })) },
             ]),
           ],
         };
@@ -203,9 +216,9 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         ...(request.system ? [{ role: "system", content: request.system }] : []),
         ...(request.history ?? []),
         { role: "user", content: request.prompt },
-        ...(request.toolResults ?? []).flatMap((t, i) => [
-          { role: "assistant", content: null, tool_calls: [{ id: `call_${i + 1}`, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } }] },
-          { role: "tool", tool_call_id: `call_${i + 1}`, content: t.result },
+        ...steps(request.toolResults).flatMap((step) => [
+          { role: "assistant", content: null, tool_calls: step.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } })) },
+          ...step.map((t) => ({ role: "tool", tool_call_id: t.id, content: t.result })),
         ]),
       ];
       const tools = request.tools?.length

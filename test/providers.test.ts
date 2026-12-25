@@ -149,6 +149,30 @@ describe("anthropic provider", () => {
     ]);
   });
 
+  it("sends tools called at once in one message, as Claude asks for them", async () => {
+    reply = { status: 200, body: message("Both ship Friday.") };
+    const toolResults = [
+      { name: "get_order", input: { id: "1" }, result: "Friday" },
+      { name: "get_order", input: { id: "2" }, result: "Friday", together: true as const },
+      { name: "notify", input: {}, result: "sent" },
+    ];
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, toolResults });
+    expect((lastBody.messages as { role: string; content: { id?: string; tool_use_id?: string }[] }[]).slice(1).map((m) => [m.role, m.content.map((c) => c.id ?? c.tool_use_id)])).toEqual([
+      ["assistant", ["call_1", "call_2"]],
+      ["user", ["call_1", "call_2"]],
+      ["assistant", ["call_3"]],
+      ["user", ["call_3"]],
+    ]);
+
+    let body: { messages: { role: string; tool_calls?: { id: string }[]; tool_call_id?: string }[] } = { messages: [] };
+    const fake = (async (_: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    await openaiCompatibleProvider("openai:x", "x", "http://x/v1", "k", fake).complete({ ...request, system: undefined, toolResults });
+    expect(body.messages.slice(1).map((m) => m.tool_calls?.map((c) => c.id) ?? m.tool_call_id)).toEqual([["call_1", "call_2"], "call_1", "call_2", ["call_3"], "call_3"]);
+  });
+
   it("asks for an answer in the app's schema, next to the effort setting", async () => {
     reply = { status: 200, body: message("{}") };
     const outputSchema = { name: "answer", schema: { type: "object", properties: {} }, strict: true };

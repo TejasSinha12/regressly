@@ -147,6 +147,9 @@ cases:
       { name: "get_order", input: {}, result: "none for 12" },
       { name: "get_order", input: {}, result: "text of t/order.json" },
     ]);
+    // a list in the list: tools the model asked for in one message
+    expect(read("[[{ call: get_order, result: a }, { call: get_order, result: b }], { call: get_order, result: c }]")!.map((t) => [t.result, t.together])).toEqual([["a", undefined], ["b", true], ["c", undefined]]);
+    expect(() => read("[[]]")).toThrow(/must be a list like/);
     expect(() => read("[{ call: get_ordr, result: x }]")).toThrow('"tool-results" names "get_ordr", but the file\'s tools are get_order');
     expect(() => parseSuite(file("[{ call: get_order, result: x }]", ""), "a.yaml")).toThrow('the file has no "tools:" list');
     expect(() => read("[{ call: get_order }]")).toThrow(/tool result 1: "tool-results" must be a list like/);
