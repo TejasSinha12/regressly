@@ -439,3 +439,13 @@ describe("answers in parts", () => {
     expect((await openaiCompatibleProvider("openai:x", "x", "http://test", undefined, fetchImpl).complete(request)).text).toBe("30 days");
   });
 });
+
+describe("thinking inside the answer", () => {
+  const text = async (content: string) => (await openaiCompatibleProvider("ollama:r1", "r1", "http://test", undefined, replies(answer({ content })).fetchImpl).complete(request)).text;
+  it("is left out when it opens the answer", async () => {
+    expect(await text("<think>\nThe user wants...\n</think>\n\nPASS")).toBe("PASS");
+    expect(await text("<think>cut off here")).toBe("");
+    expect(await text("Use a <think> tag.</think>")).toBe("Use a <think> tag.</think>");
+    expect(await text("plain")).toBe("plain");
+  });
+});

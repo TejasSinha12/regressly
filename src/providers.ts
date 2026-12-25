@@ -330,7 +330,9 @@ function refusedSetting(body: string): "max_tokens" | "temperature" | undefined 
 
 /** The text of an answer: most servers send a string, some (Mistral's reasoning models) a list of parts. */
 function contentText(content: unknown): string {
-  if (typeof content === "string") return content;
+  // a reasoning model on a local server often puts its thinking at the start of the answer; apps strip it, and a check
+  // for a banned word or a word limit is about what the user sees. Cut off while thinking, there is no answer at all
+  if (typeof content === "string") return content.replace(/^\s*<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>\s*|$)/i, "");
   if (!Array.isArray(content)) return "";
   return content.map((part) => (typeof part === "string" ? part : part?.type === "text" && typeof part.text === "string" ? part.text : "")).join("");
 }
