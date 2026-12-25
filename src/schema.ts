@@ -54,12 +54,21 @@ function isMap(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+/** %20 and the like in a $ref; a lone % stays as it is. */
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 /** The schema a "$ref" points to in the same document: "#", "#/$defs/Address". undefined when there is none. */
 function resolveRef(ref: unknown, root: Schema): Schema | undefined {
   if (typeof ref !== "string" || !ref.startsWith("#")) return undefined;
   let node: unknown = root;
   for (const part of ref.slice(1).split("/").slice(1)) {
-    const key = decodeURIComponent(part).replace(/~1/g, "/").replace(/~0/g, "~");
+    const key = decoded(part).replace(/~1/g, "/").replace(/~0/g, "~");
     if (!node || typeof node !== "object" || !Object.hasOwn(node, key)) return undefined;
     node = (node as Record<string, unknown>)[key];
   }

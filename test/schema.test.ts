@@ -171,3 +171,12 @@ describe("a tuple closed with items: false", () => {
     validateSchema({ type: "array", items: true });
   });
 });
+
+describe("a $ref to a name with a percent sign", () => {
+  it("is found, or reported as missing, without a crash", () => {
+    const schema = { $ref: "#/$defs/100%", $defs: { "100%": { type: "number" } } };
+    validateSchema(schema);
+    expect(schemaErrors(schema, "x")).toEqual(["$ must be a number, got string"]);
+    expect(() => validateSchema({ $ref: "#/$defs/50%" })).toThrow(/not in this schema/);
+  });
+});
