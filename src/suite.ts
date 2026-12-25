@@ -89,19 +89,25 @@ function checkKeys(map: Record<string, unknown>, known: string[], where: string)
 
 const EXTENSIONS = new Set([".yaml", ".yml"]);
 
-/** A {{name}} placeholder. Names can use the letters of any language: {{question}}, {{preguntaAñadida}}, {{質問}}. */
-const PLACEHOLDER = /\{\{\s*([\p{L}\p{N}\p{M}_.-]+)\s*\}\}/gu;
+/** Anything between {{ and }}, e.g. a CSV column called "Customer question". */
+const PLACEHOLDER = /\{\{\s*([^{}\n]*[^{}\s])\s*\}\}/g;
 /** A text that is one placeholder and nothing else. */
-const ONLY_PLACEHOLDER = /^\s*\{\{\s*([\p{L}\p{N}\p{M}_.-]+)\s*\}\}\s*$/u;
+const ONLY_PLACEHOLDER = /^\s*\{\{\s*([^{}\n]*[^{}\s])\s*\}\}\s*$/;
+/**
+ * One word, with the letters of any language: {{question}}, {{質問}}. It must be a var. Anything longer is only a
+ * placeholder when a var has that very name: {{ user.name | upper }} is the app's own template language.
+ */
+const ONE_WORD = /^[\p{L}\p{N}\p{M}_.-]+$/u;
 
 /** The {{name}} placeholders in a template, in order. */
 export function placeholders(template: string): string[] {
-  return [...template.matchAll(PLACEHOLDER)].map((m) => m[1]);
+  return [...template.matchAll(PLACEHOLDER)].map((m) => m[1]).filter((name) => ONE_WORD.test(name));
 }
 
 /** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
 export function render(template: string, vars: Record<string, string>, where: string): string {
-  return template.replace(PLACEHOLDER, (_, key: string) => {
+  return template.replace(PLACEHOLDER, (whole, key: string) => {
+    if (!Object.hasOwn(vars, key) && !ONE_WORD.test(key)) return whole;
     if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
     return vars[key];
   });
@@ -722,7 +728,8 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const known = new Set(cases.flatMap((c) => Object.keys(c.vars)));
   s.expect = withSchemas(s.expect, file, file, read);
   const all = Array.isArray(s.expect) ? s.expect : [];
-  const usesVars = (entry: unknown) => placeholders(JSON.stringify(entry) ?? "").some((name) => known.has(name));
+  const usesVars = (entry: unknown): boolean =>
+    typeof entry === "string" ? [...entry.matchAll(PLACEHOLDER)].some((m) => known.has(m[1])) : !!entry && typeof entry === "object" && Object.values(entry).some(usesVars);
   const shared = checksOf(Array.isArray(s.expect) ? all.filter((e) => !usesVars(e)) : s.expect, file);
   const perCase = all.filter(usesVars);
   for (const c of cases) {

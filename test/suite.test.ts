@@ -467,3 +467,12 @@ describe("placeholders in other languages", () => {
     expect(s.cases[0].expect).toEqual([{ type: "contains", value: "Yes", ignoreCase: false }]);
   });
 });
+
+describe("placeholders with spaces", () => {
+  it("are filled when a var has that name, as CSV columns often do", () => {
+    const read = () => "Customer question,Must say\nRefund?,30 days\n";
+    const s = parseSuite('prompt: "Q: {{Customer question}} {{ user | upper }}"\ncases: { file: q.csv }\nexpect: [{ icontains: "{{Must say}}" }]\n', "a.yaml", { read });
+    expect(render(s.prompt, s.cases[0].vars, "t")).toBe("Q: Refund? {{ user | upper }}");
+    expect(s.cases[0].expect).toEqual([{ type: "contains", value: "30 days", ignoreCase: true }]);
+  });
+});
