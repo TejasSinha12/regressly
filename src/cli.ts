@@ -2,7 +2,7 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
 import { Budget } from "./budget.js";
 import { fileCache } from "./cache.js";
@@ -18,6 +18,7 @@ import { resolveRef, suitesAtRef } from "./git.js";
 import { run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
 import { filterSuites, loadSuites, pickCases, SuiteError, type Suite } from "./suite.js";
+import { closest } from "./typo.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -145,6 +146,20 @@ const CONFIG = `# regressly project settings. Every line is optional; flags on t
 `;
 
 class UsageError extends Error {}
+
+/** Node's parseArgs, with an unknown or incomplete option explained in a line, and the option that was probably meant. */
+function parseArgs<T extends ParseArgsConfig>(config: T): ReturnType<typeof nodeParseArgs<T>> {
+  try {
+    return nodeParseArgs(config);
+  } catch (error) {
+    const { code, message } = error as { code?: string; message: string };
+    if (!code?.startsWith("ERR_PARSE_ARGS")) throw error;
+    const unknown = code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? /'(-[^']*)'/.exec(message)?.[1] : undefined;
+    if (!unknown) throw new UsageError(message.split(". ")[0] + ".");
+    const meant = closest(unknown.replace(/^-+/, ""), Object.keys(config.options ?? {}));
+    throw new UsageError(`Unknown option ${unknown}. ${meant ? `Did you mean --${meant}?` : "Run regressly help to see the options."}`);
+  }
+}
 
 async function exists(path: string) {
   return access(path).then(
@@ -454,7 +469,8 @@ async function main() {
   if (command === "compare") return compareCommand(rest);
   if (command === "init") return init(rest);
   if (command === "scan") return scanCommand(rest);
-  throw new UsageError(`Unknown command "${command}". Run regressly help to see the commands.`);
+  const meant = closest(command, ["test", "compare", "init", "scan", "help"]);
+  throw new UsageError(`Unknown command "${command}". ${meant ? `Did you mean regressly ${meant}? ` : ""}Run regressly help to see the commands.`);
 }
 
 main().catch((error: unknown) => {

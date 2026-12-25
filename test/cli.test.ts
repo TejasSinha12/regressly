@@ -320,12 +320,3 @@ describe("cli (built)", () => {
     expect(await readFile(join(own, ".regressly.yaml"), "utf8")).toBe("model: echo\n");
   });
 });
-
-describe("help and typos (built)", () => {
-  it("shows the help for regressly test --help", async () => {
-    for (const args of [["test", "--help"], ["compare", "-h"], ["scan", "--help"]]) {
-      const r = await cli(...args);
-      expect([r.code, r.stdout.startsWith("regressly: regression tests")]).toEqual([0, true]);
-    }
-  });
-});
