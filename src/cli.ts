@@ -443,7 +443,9 @@ async function init(args: string[]) {
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  if (!command || command === "help" || command === "--help" || command === "-h") return console.log(HELP);
+  // regressly test --help too; after "--" it would be a file name
+  const flags = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
+  if (!command || command === "help" || command === "--help" || command === "-h" || flags.includes("--help") || flags.includes("-h")) return console.log(HELP);
   if (command === "--version" || command === "-v") {
     const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
     return console.log(pkg.version);
