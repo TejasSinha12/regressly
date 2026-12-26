@@ -22,7 +22,7 @@ export function formatMs(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
 }
 
-function shorten(text: string, max = 100): string {
+export function shorten(text: string, max = 100): string {
   const one = plain(text).replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
@@ -157,15 +157,15 @@ export function formatComparison(c: Comparison): string {
 }
 
 /** Model text as inline code, so nothing in it is read as Markdown: links, @mentions, images. */
-function code(text: string): string {
+export function code(text: string): string {
   const ticks = "`".repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((t) => t.length)) + 1);
   return ticks.length > 1 ? `${ticks} ${text} ${ticks}` : `\`${text}\``;
 }
 
-const oneLine = (text: string) => plain(text).replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => plain(text).replace(/\s+/g, " ").trim();
 
 /** Names from the test files: a | would break the table, and <b> or @name would be read as HTML or a mention. */
-function cell(text: string): string {
+export function cell(text: string): string {
   return oneLine(text).replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/@(?=\w)/g, "@\u200b");
 }
 

@@ -619,6 +619,26 @@ Keys come from your environment. If your app keeps them in a `.env`, add `--env 
 npx regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
 ```
 
+Give `--model` more than once to see them side by side, with the cases that tell them apart:
+
+```
+$ regressly test --model openai:large --model openai:small
+
+  Model         Cases     Quality   Cost        Median answer
+  openai:large  ✓ 2/2     100       $0.0027     924 ms
+  openai:small  ✗ 1/2     83        $0.00027    305 ms
+
+Where they differ
+  example: refund policy
+    ✓ openai:large
+    ✗ openai:small  answer does not contain "30 days"
+```
+
+*(Real regressly output against a local stand-in server with made-up prices. No real model was called.)*
+
+`--markdown <file>` writes the same table for a pull request, and `--json` prints every run in full. One judge grades all
+the models, so a file with `judge` checks needs a `judge-model` (or a `model` of its own).
+
 Cost is reported for Claude models from Anthropic's published prices, and local `ollama:` models cost $0. For other
 models, add their price to `.regressly.yaml` (below); until then they report tokens only.
 
@@ -647,7 +667,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --compare <run.json|ref>  fail only if something got worse than a saved run, or than the same tests at a
                               git branch or commit (e.g. main)
     --out <file>              save the results (always saved to .regressly/last.json)
-    --model <p:model>         use one model for every file
+    --model <p:model>         use one model for every file; repeat it to see several models side by side
     --judge-model <p:model>   grade judge checks with this model
     --max-cost-increase <pct> with --compare, also fail if the same tests cost more than pct% over the baseline
     --max-slower <pct>        with --compare, also fail if the median answer time of the same cases rose over pct%

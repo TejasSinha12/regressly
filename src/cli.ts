@@ -9,7 +9,8 @@ import { fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
 import { amountOf, ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
-import { ProviderError } from "./providers.js";
+import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
+import { providerFor, ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, green, red } from "./report.js";
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
@@ -27,7 +28,8 @@ const HELP = `regressly: regression tests for prompts and LLM apps
 
 Usage
   regressly test [files or folders]     Run the test files (default: ./${DEFAULT_DIR})
-      --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5
+      --model <provider:model>   use this model for every file, e.g. anthropic:claude-haiku-5-5;
+                                 give it more than once to see the models side by side
       --compare <run.json|ref>   compare with an earlier run, or with the same tests at a git commit or
                                  branch (e.g. main); fail only if something got worse
       --max-cost-increase <pct>  with --compare, also fail if the same tests cost more than pct% above the
@@ -82,6 +84,8 @@ Examples
   regressly test --compare .regressly/baseline.json
   regressly test --compare main               did this branch make any answer worse?
   regressly test --model anthropic:claude-haiku-5-5 --compare .regressly/baseline.json
+  regressly test --model anthropic:claude-haiku-5-5 --model anthropic:claude-sonnet-5-5
+                                              which model is good enough, and what does it cost?
   regressly test --repeat 5 --no-cache        find answers that pass only sometimes
   regressly test --failed --compare main     after a fix, rerun only what failed
   regressly test --filter refund --compare main   rerun only the refund cases while fixing them
@@ -225,7 +229,7 @@ async function test(args: string[]) {
     args,
     allowPositionals: true,
     options: {
-      model: { type: "string" },
+      model: { type: "string", multiple: true },
       compare: { type: "string" },
       out: { type: "string" },
       concurrency: { type: "string" },
@@ -247,6 +251,7 @@ async function test(args: string[]) {
     },
   });
   const config = await loadConfig();
+  const models = [...new Set(values.model ?? [])];
   // not called --env-file: node takes that option for itself, even after the script name
   // the settings file is shared with CI, which has its keys set and no .env; a file named on the command line must exist
   const envFile = values.env ?? config.envFile;
@@ -265,7 +270,7 @@ async function test(args: string[]) {
     if (!positionals.length && !config.tests && !(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
     const suites = await loadSuites(paths);
     const shown = chosen(suites);
-    const model = (s: Suite) => values.model ?? s.model ?? config.model ?? "(no model set)";
+    const model = (s: Suite) => (models.length ? models.join(", ") : undefined) ?? s.model ?? config.model ?? "(no model set)";
     if (values.json) {
       const list = shown.map((s) => ({
         file: s.file,
@@ -280,6 +285,10 @@ async function test(args: string[]) {
   }
   // a saved run is a baseline for later runs, so it should hold every case
   if ((filter || failed) && values.out) throw new UsageError(`--out saves a baseline, which should hold every case. Run without --${filter ? "filter" : "failed"} to save one.`);
+  if (models.length > 1) {
+    const single = (["compare", "out", "junit", "html"] as const).find((name) => values[name]);
+    if (single) throw new UsageError(`--${single} works with one model. To see several side by side, leave it out.`);
+  }
   const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
   const maxSlower = limitOf("--max-slower", values["max-slower"], config.maxSlower);
   const concurrency = values.concurrency === undefined ? (config.concurrency ?? 4) : Number(values.concurrency);
@@ -325,17 +334,17 @@ async function test(args: string[]) {
   }
   const count = (list: Suite[]) => list.reduce((n, s) => n + s.cases.length, 0);
   const cases = count(suites);
-  const calls = (cases + (baseSuites ? count(baseSuites) : 0)) * repeat;
+  const calls = (cases * Math.max(1, models.length) + (baseSuites ? count(baseSuites) : 0)) * repeat;
   const quiet = values.json || !process.stderr.isTTY;
   if (!values.json) {
-    const extra = baseSuites?.length ? `, and the same tests at ${label}` : "";
+    const extra = baseSuites?.length ? `, and the same tests at ${label}` : models.length > 1 ? ` on ${models.length} models` : "";
     console.error(dim(`Running ${cases} case${cases === 1 ? "" : "s"} from ${suites.length} file${suites.length === 1 ? "" : "s"}${extra}...`));
     // the change that adds the first tests has nothing to compare with, and must not fail for it
     if (baseSuites && !baseSuites.length) console.error(dim(`${label} has none of these tests yet, so every case counts as new.`));
   }
   let done = 0;
   const options: RunOptions = {
-    model: values.model,
+    model: models[0],
     defaultModel: config.model,
     defaultJudgeModel: config.judgeModel,
     prices: config.prices,
@@ -349,6 +358,7 @@ async function test(args: string[]) {
       if (!quiet) process.stderr.write(`\r${dim(`${done}/${calls}`)}`);
     },
   };
+  if (models.length > 1) return testModels(models, suites, options, { json: values.json, markdown: values.markdown, clear: () => quiet || process.stderr.write("\r\x1b[K") });
   // unchanged cases come from the cache, so the baseline is usually free after the first time
   if (baseSuites) baseline = await run(baseSuites, options);
   const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}), ...(failed ? { failedOnly: true as const } : {}) };
@@ -372,6 +382,27 @@ async function test(args: string[]) {
   }
   // with a baseline, only getting worse fails the build; known failures don't block unrelated changes
   if (comparison ? comparison.regressed : result.passed < result.total) process.exitCode = 1;
+}
+
+/** `test --model a --model b`: the same cases on each model, side by side. .regressly/last.json stays as it was. */
+async function testModels(models: string[], suites: Suite[], options: RunOptions, output: { json?: boolean; markdown?: string; clear: () => unknown }) {
+  // a missing key or price for the last model must not show up after the first ones are paid for
+  for (const model of models) {
+    options.budget?.needsPrice(model);
+    providerFor(model);
+  }
+  // a file that names no model at all would have each model grade its own answers
+  const own = suites.find((s) => !(options.judgeModel ?? s.judgeModel ?? options.defaultJudgeModel ?? s.model ?? options.defaultModel) && [...s.expect, ...s.cases.flatMap((c) => c.expect)].some((c) => c.type === "judge"));
+  if (own) throw new UsageError(`${own.file} has judge checks but names no judge, so each model would grade its own answers. Pass --judge-model, or set judge-model in the file.`);
+  const runs: ModelRun[] = [];
+  for (const model of models) runs.push({ model, run: await run(suites, { ...options, model }) });
+  output.clear();
+  if (options.budget && !output.json) console.error(dim(`Spent ${formatCost(options.budget.spent)} of the $${options.budget.limit} budget.`));
+  if (output.markdown) await writeOutput(output.markdown, formatModelsMarkdown(runs));
+  const cases = runs.flatMap((r) => r.run.suites.flatMap((s) => s.cases));
+  if (cases.length && cases.every((c) => c.error)) throw new ProviderError(`Every model call failed. First error: ${cases[0].error}`);
+  console.log(output.json ? JSON.stringify({ models: runs }, null, 2) : formatModels(runs));
+  if (cases.some((c) => !c.pass)) process.exitCode = 1;
 }
 
 /** What `test --list` prints: each file with its model and tools, then its cases and how many checks each has. */
