@@ -1,4 +1,4 @@
-import { formatToolCall, plain } from "./checks.js";
+import { formatToolCall, plain, type CheckResult } from "./checks.js";
 import type { Comparison, SuiteChange } from "./compare.js";
 import type { RunResult } from "./run.js";
 
@@ -25,6 +25,16 @@ export function formatMs(ms: number): string {
 export function shorten(text: string, max = 100): string {
   const one = plain(text).replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
+}
+
+/**
+ * Why a case failed, a line per reason. Several checks can fail for the same one, e.g. when the answer isn't JSON at
+ * all: it is said once, with the number of checks.
+ */
+export function failReasons(checks: CheckResult[]): string[] {
+  const counts = new Map<string, number>();
+  for (const c of checks) if (!c.pass && c.reason !== "not run") counts.set(c.reason ?? c.check, (counts.get(c.reason ?? c.check) ?? 0) + 1);
+  return [...counts].map(([reason, n]) => (n > 1 ? `${reason} (${n} checks)` : reason));
 }
 
 /**
@@ -65,7 +75,7 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
       const runs = c.runs && c.runs > 1 ? dim(`  passed ${c.passes} of ${c.runs} runs${c.flaky ? " (flaky)" : ""}`) : "";
       lines.push(`    ${c.pass ? green("✓") : red("✗")} ${c.name}${runs}`);
       if (c.error) lines.push(red(`      ${plain(c.error)}`));
-      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(red(`      - ${plain(check.reason ?? "")}`));
+      for (const reason of failReasons(c.checks)) lines.push(red(`      - ${plain(reason)}`));
       if (options.verbose && c.output) lines.push(dim(`      answer: ${shorten(c.output)}`));
       if (options.verbose || !c.pass) for (const call of c.toolCalls ?? []) lines.push(dim(`      called: ${formatToolCall(call)}`));
     }
@@ -241,7 +251,7 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
       lines.push(`- **${cell(suite)}: ${cell(c.name)}**${runs}`);
       // a reason quotes the answer, so it is shown as code too
       if (c.error) lines.push(`  - ${code(oneLine(c.error))}`);
-      for (const check of c.checks) if (!check.pass && check.reason !== "not run") lines.push(`  - ${code(oneLine(check.reason ?? check.check))}`);
+      for (const reason of failReasons(c.checks)) lines.push(`  - ${code(oneLine(reason))}`);
       const answers = changes.get(suite)?.answers[c.name];
       const change = answers && answerChange(answers.before, answers.after, 300);
       if (change) lines.push(`  - before: ${code(change.before)}`, `  - now: ${code(change.after)}`);

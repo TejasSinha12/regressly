@@ -83,3 +83,20 @@ describe("text from a model in a pull request comment", () => {
     expect(md).toContain("ask @\u200bteam &lt;b>");
   });
 });
+
+describe("several checks that fail for one reason", () => {
+  const broken: CaseResult = {
+    ...kase("ticket", false),
+    checks: [
+      { check: "json-schema", pass: false, reason: "answer is not valid JSON" },
+      { check: "max-words 5", pass: false, reason: "answer has 9 words (max 5)" },
+      { check: "json-field a exists", pass: false, reason: "answer is not valid JSON" },
+      { check: "judge", pass: false, reason: "not run" },
+    ],
+  };
+
+  it("say it once, with how many", () => {
+    expect(formatRun(runOf([broken]))).toContain("✗ ticket\n      - answer is not valid JSON (2 checks)\n      - answer has 9 words (max 5)\n\n");
+    expect(formatMarkdown(runOf([broken]))).toContain("  - `answer is not valid JSON (2 checks)`\n  - `answer has 9 words (max 5)`\n\n");
+  });
+});

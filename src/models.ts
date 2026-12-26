@@ -1,5 +1,5 @@
 import { plain } from "./checks.js";
-import { bold, cell, code, dim, formatCost, formatMs, green, oneLine, red, shorten } from "./report.js";
+import { bold, cell, code, dim, failReasons, formatCost, formatMs, green, oneLine, red, shorten } from "./report.js";
 import { median, type CaseResult, type RunResult } from "./run.js";
 
 /** The same tests run on several models (`--model` given more than once), to help choose one. */
@@ -17,7 +17,7 @@ const speed = (run: RunResult) => median(answered(run).map((c) => c.ms)) || unde
 /** Why a case failed, in one line. */
 function why(c: CaseResult): string {
   if (c.error) return `not run: ${c.error}`;
-  const reasons = c.checks.filter((r) => !r.pass && r.reason !== "not run").map((r) => r.reason ?? r.check);
+  const reasons = failReasons(c.checks);
   const more = reasons.length > 1 ? ` (and ${reasons.length - 1} more)` : "";
   const runs = c.runs && c.runs > 1 ? `passed ${c.passes} of ${c.runs} runs: ` : "";
   return `${runs}${reasons[0] ?? "failed"}${more}`;
