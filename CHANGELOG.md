@@ -1,0 +1,36 @@
+# Changelog
+
+What changed for people who use regressly. Newest first.
+
+## 0.1.0 (not on npm yet)
+
+The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs the latest commit.
+
+**Run and compare**
+
+- `regressly test` runs YAML test files against Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama or any
+  OpenAI-compatible server, and reports quality, cost and speed.
+- `--compare main` (or a saved run) fails only when something got worse. New cases, removed cases and calls that never
+  reached the model are listed apart.
+- `--model` given several times shows the models side by side, with the cases that tell them apart.
+- `--repeat`, `--filter`, `--failed`, `--list`, `--budget`, `--max-cost-increase` and `--max-slower`.
+- Answers are cached. `regressly cache` shows the space they take and `regressly cache clear` deletes them.
+- Terminal, Markdown, HTML, JUnit and JSON reports, and a GitHub Action that comments on pull requests.
+
+**Test files**
+
+- Exact checks, JSON checks (`json-schema`, `json-field`, with `items[*].price` for every item), tool call checks,
+  language and similarity checks, speed and cost limits, and `judge` rules graded by a model.
+- Prompts, tools and answer schemas are read from the app's own Python, JavaScript or TypeScript code: Pydantic, zod,
+  dataclasses, TypedDicts, LangChain, the Vercel AI SDK and the OpenAI Agents SDK. No app code is run.
+- Cases from CSV, TSV, JSONL and JSON files, chats in progress, and replies after a tool call.
+
+**For coding agents**
+
+- `regressly init --agent claude|codex|cursor` installs instructions for writing and running the tests.
+- `regressly scan` finds the prompts, tools and answer schemas in the code, with the line that tests each one.
+
+**Good to know**
+
+- Needs Node 20.12 or newer.
+- A misspelled setting or check in a test file is an error, so a check never goes missing.
