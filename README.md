@@ -487,7 +487,7 @@ expect:
 It is sent as OpenAI's and Anthropic's own helpers send it (`parse()` with a Pydantic model, `zodResponseFormat`,
 `zodOutputFormat`): OpenAI's strict mode requires every field, and for Claude the limits its API refuses move into the
 description. The test suite compares this with saved output of the real SDKs. Add a field to the model, and the next
-run tests the new shape. A `TypedDict` and a constant that holds a JSON Schema work too. `regressly scan` lists the
+run tests the new shape. A runnable version is in [examples/structured-answer](examples/structured-answer). A `TypedDict` and a constant that holds a JSON Schema work too. `regressly scan` lists the
 models an app passes to `parse()`, `generateObject`, `zodResponseFormat` or an agent's `output_type`, with the line to
 paste. In the examples of [openai-agents-python](https://github.com/openai/openai-agents-python) it reads 27 of 29:
 

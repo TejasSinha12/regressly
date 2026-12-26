@@ -1,0 +1,24 @@
+# Asks for the answer the way app/triage.py does, with the schema of its Ticket model, and checks what comes back.
+# "echo" only repeats the email, so every case fails until you set a real model, e.g. openai:<model>,
+# anthropic:claude-haiku-5-5 or ollama:<model>.
+model: echo
+system: { file: ../app/triage.py, name: SYSTEM_PROMPT }
+prompt: "{{email}}"
+output-schema: { file: ../app/triage.py, name: Ticket }
+
+expect:
+  - json-schema: { file: ../app/triage.py, name: Ticket }   # every answer has the shape the app reads
+
+cases:
+  - name: two broken parts
+    vars: { email: "Order SC-1042 arrived today. The front light doesn't turn on and the bell is cracked." }
+    expect:
+      - json-field: { path: order_id, equals: SC-1042 }
+      - json-field: { path: "items[*].problem", equals: broken }        # every item, not just the first
+      - json-field: { path: "items[0].product", icontains: light }
+
+  - name: refund without an order number
+    vars: { email: "I want my money back for the pannier bags. They are the wrong size." }
+    expect:
+      - json-field: { path: category, equals: refund }
+      - json-field: { path: order_id, equals: null }                    # never makes a number up
