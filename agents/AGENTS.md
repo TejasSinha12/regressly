@@ -64,7 +64,7 @@ regressly never runs the tools; it checks which ones the model asked to call.
   character limits (SMS, titles). When code parses the answer, use
   `json-schema:` with the shape the code reads (`{ file: ../app/models.py, name: Ticket }` for a Pydantic model or zod
   schema), and `json-field: { path: ticket.category, equals: billing }` for
-  what one case should produce in one field (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets: `"items[0].sku"`). `max-ms: n` and
+  what one case should produce in one field (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets: `"items[0].sku"`, or `"items[*].sku"` for every item). `max-ms: n` and
   `max-cost: dollars` per answer when the app has a speed or cost budget (`max-cost` needs a known price). Use `language: <code>` when the app must answer in the user's
   language, and `similar-to: <known good answer>` to catch answers drifting (it compares words, not meaning).
   With `tools:`, use `tool-call: { name: get_order, args: { order_id: "123" } }` when an input must make the model
@@ -74,11 +74,13 @@ regressly never runs the tools; it checks which ones the model asked to call.
   case's `tool-results: [{ call: get_order, args: {...}, result: {...} }]` holds the calls already made and their
   results (text, `{ file: ... }`, or a map sent as JSON; calls made at once go in a list inside the list); cover an empty
   result and an error. If the app sends a schema for structured output, send the same one with `output-schema:` (the
-  schema, `{ file: schema.json }`, or `{ file: ../app/models.py, name: Ticket }` for the Pydantic model or zod schema a
+  schema, `{ file: schema.json }`, or `{ file: ../app/models.py, name: Ticket }` for the Pydantic model, TypedDict or zod schema a
   helper like `parse()`, `zodResponseFormat` or `generateObject` is given). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
-  cases are cached and cost nothing to rerun.
+  cases are cached and cost nothing to rerun. `npx regressly cache clear --unused 30` deletes old saved answers.
+- To choose a model, give `--model` several times: a table compares them, with the cases that tell them apart. Paid calls
+  are cases x models. Files with `judge` checks need a `judge-model` for this.
 - If the repo already has example inputs in a CSV, JSONL or JSON file, use it: `cases: { file: ../data/questions.csv }`
   makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
   In `json-field` and `tool-call` args a var like `2` matches the number and the text. A var can hold a whole list:

@@ -133,11 +133,13 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   `zodResponseFormat(Ticket, ...)`, `generateObject({ schema })`), name the model: `output-schema: { file:
   ../app/models.py, name: Ticket }`. It is sent as the OpenAI and Anthropic SDKs send it. A schema file
   (`{ file: ../schemas/ticket.json }`), a schema written in the test file and a pasted `response_format` work too.
-  Dataclasses, TypedDicts and models that hold themselves can't be read: write out the JSON Schema for those.
+  A TypedDict works like a model. A dataclass works inside either of them, but as the whole answer it is refused with
+  the wrapper to add (SDKs ask for one in different ways). For models that hold themselves, write out the JSON Schema.
 - `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
   (also `one-of: [...]`, `contains: text` (or an item of a list), `icontains: text`, `regex: "/^\\d{4}-/"`, `min` and
   `max` for a number like a confidence score, or no test to just require the field). Quote paths with brackets inside
-  `{ }`: `path: "items[0].sku"`. Use `json-schema` in the file-level `expect` for the shape, `json-field` per case.
+  `{ }`: `path: "items[0].sku"`; `[*]` checks every item of a list (`"items[*].price"` with `min: 0`; an empty list
+  fails) and `[-1]` the last one. Use `json-schema` in the file-level `expect` for the shape, `json-field` per case.
 - `language: es` (or a list, `[hi, en]`) when the app must answer in the user's language. Codes: en es fr de pt it
   nl pl sv tr id vi hi bn ta te gu pa kn ml ur fa ar he ru uk el th zh ja ko. Very short answers pass if at least the script is right.
 - `similar-to: <a known good answer>` (or `{ text: ..., threshold: 0.6 }`) catches an answer drifting away from one
@@ -227,6 +229,9 @@ Good cases:
   checks every file loads and every case has its vars, without calling a model. Run it after writing or editing
   tests, before the first paid run, and use the case count when telling the user what the run will cost.
 - To compare models or cost: `npx regressly test --model <provider:model> --compare .regressly/baseline.json`
+- To help the user choose a model, give `--model` several times: a table shows cases passed, quality, cost and speed for
+  each, then the cases that tell them apart. Every model answers every case, so count the paid calls as cases x models
+  when you say what it will cost. Files with `judge` checks need a `judge-model`, so one judge grades them all.
 - When cost matters (the user asked to keep it down, or a prompt grew), add `--max-cost-increase 20` (or
   `max-cost-increase: 20` in `.regressly.yaml`): the comparison then also fails if the same tests cost more than
   20% above the baseline, even when every answer is still right. It needs prices, so it works for Claude, `ollama:`
@@ -245,7 +250,8 @@ Good cases:
 - If a case passes on one run and fails on the next, run `npx regressly test --repeat 5 --no-cache` to see which
   cases are flaky, then make the prompt more reliable or the check less brittle.
 - Answers are cached: a case whose model, prompt and settings didn't change costs nothing the second time. Use
-  `--no-cache` only when you need fresh answers.
+  `--no-cache` only when you need fresh answers. Don't delete `.regressly/cache` by hand: `npx regressly cache clear
+  --unused 30` removes answers no run has used for 30 days, and the user pays again for whatever is deleted.
 - In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`. On
   GitHub, the action does all of it: `uses: TejasSinha12/regressly@main` in a pull request job compares with the
   target branch and posts one comment that it updates on each push. Its `report` output is the HTML report's
