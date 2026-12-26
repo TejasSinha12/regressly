@@ -110,7 +110,7 @@ cases:
 | `max-chars: n` / `min-chars: n` | has at most / at least n characters (an emoji counts as one) |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
-| `json-field: { path, equals: value }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value; also `one-of`, `contains`, `icontains`, `regex`, `min` / `max`, or only a `path` to check it exists |
+| `json-field: { path, equals: value }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value; also `one-of`, `contains`, `icontains`, `regex`, `min` / `max`, or only a `path` to check it exists. `items[*].price` checks every item, `items[-1]` the last one |
 | `language: es` / `language: [hi, en]` | is written in that language (31 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |

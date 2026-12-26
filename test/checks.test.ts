@@ -353,3 +353,31 @@ group("json-field from the end of a list", () => {
     expect(run({ "json-field": { path: "steps[-3].do" } }, answer).reason).toBe("$.steps[-3] is missing");
   });
 });
+
+group("json-field over every item of a list", () => {
+  const field = (path: string, spec: Record<string, unknown>, answer: unknown) => run({ "json-field": { path, ...spec } }, JSON.stringify(answer));
+  const items = [{ sku: "A1", qty: 2 }, { sku: "Z9", qty: 0 }, { qty: 1 }];
+
+  it("[*] checks each one and names those that are wrong", () => {
+    expect(field("items[*].qty", { min: 0 }, { items }).pass).toBe(true);
+    expect(field("items[*].sku", { "one-of": ["A1", "B2"] }, { items })).toEqual({
+      check: 'json-field items[*].sku one-of "A1", "B2"',
+      pass: false,
+      reason: '$.items[1].sku is "Z9", not one of "A1", "B2"; $.items[2].sku is missing',
+    });
+    expect(field("[*]", { min: 5 }, [1, 2, 3, 4, 5]).reason).toBe("$[0] is 1, not at least 5; $[1] is 2, not at least 5; $[2] is 3, not at least 5 (and 1 more)");
+  });
+
+  it("goes into lists of lists", () => {
+    expect(field("days[*].slots[*]", { regex: "^\\d\\d:00$" }, { days: [{ slots: ["09:00"] }, { slots: ["10:00", "noon"] }] }).reason).toBe('$.days[1].slots[1] is "noon", not matching /^\\d\\d:00$/');
+  });
+
+  it("fails on an empty list, or on something that is no list", () => {
+    expect(field("items[*].sku", {}, { items: [] }).reason).toBe("$.items is an empty list");
+    expect(field("items[*].sku", {}, { items: { sku: "A1" } }).reason).toBe('$.items is {"sku":"A1"}, not a list');
+  });
+
+  it('["*"] is still a key called *', () => {
+    expect(field('["*"]', { equals: 1 }, { "*": 1 }).pass).toBe(true);
+  });
+});

@@ -32,9 +32,10 @@ export type Check =
   | { type: "json-schema"; schema: Schema }
   /**
    * One field of a JSON answer, e.g. `{ path: ticket.priority, equals: high }` or `{ path: score, min: 0, max: 1 }`.
-   * With only a path, the field just has to be there. `match` holds icontains, regex, min and max.
+   * With only a path, the field just has to be there. `match` holds icontains, regex, min and max. In `segments`, null
+   * is `[*]`: every item of the list.
    */
-  | { type: "json-field"; path: string; segments: (string | number)[]; equals?: unknown; oneOf?: unknown[]; contains?: string; match?: Record<string, unknown> }
+  | { type: "json-field"; path: string; segments: Segment[]; equals?: unknown; oneOf?: unknown[]; contains?: string; match?: Record<string, unknown> }
   /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
   | { type: "similar-to"; value: string; threshold: number }
   /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
@@ -52,6 +53,9 @@ export type Check =
   | { type: "no-tool-call"; names: string[] }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
+
+/** One step of a json-field path: a key, a place in a list, or null for every item of a list. */
+export type Segment = string | number | null;
 
 export interface CheckResult {
   check: string;
@@ -455,17 +459,17 @@ export function extractJson(text: string): unknown {
 }
 
 /** "ticket.tags[0]" or "$.ticket.tags[0]" -> ["ticket", "tags", 0]. Keys with dots or spaces: ["my key"]. */
-export function parsePath(path: string, where: string): (string | number)[] {
-  const segments: (string | number)[] = [];
+export function parsePath(path: string, where: string): Segment[] {
+  const segments: Segment[] = [];
   const rest = path.trim().replace(/^\$\.?/, "");
-  // [-1] is the last item
-  const part = /\.?([^.[\]]+)|\[(-?\d+)\]|\["([^"]*)"\]/y;
+  // [-1] is the last item, [*] every item
+  const part = /\.?([^.[\]]+)|\[(-?\d+)\]|\["([^"]*)"\]|\[\*\]/y;
   let at = 0;
   while (at < rest.length) {
     part.lastIndex = at;
     const m = part.exec(rest);
     if (!m || (at === 0 && rest[0] === ".")) throw new CheckError(`${where}: "json-field" path "${path}" is not valid; write it like ticket.tags[0]`);
-    segments.push(m[1] ?? (m[2] !== undefined ? Number(m[2]) : m[3]));
+    segments.push(m[1] ?? (m[2] !== undefined ? Number(m[2]) : (m[3] ?? null)));
     at = part.lastIndex;
   }
   if (!segments.length) throw new CheckError(`${where}: "json-field" needs a path to a field, e.g. ticket.priority`);
@@ -509,6 +513,47 @@ export function plain(text: string): string {
 function shorten(text: string, max = 60) {
   const one = plain(text).replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
+}
+
+type FieldCheck = Extract<Check, { type: "json-field" }>;
+
+/** What is wrong with the field a json-field check names, or with each one when its path has [*]. Empty when all is well. */
+function fieldProblems(check: FieldCheck, node: unknown, depth = 0, at = "$"): string[] {
+  if (depth === check.segments.length) {
+    const problem = valueProblem(check, node, at);
+    return problem ? [problem] : [];
+  }
+  const segment = check.segments[depth];
+  if (segment === null) {
+    if (!Array.isArray(node)) return [`${at} is ${shorten(JSON.stringify(node), 40)}, not a list`];
+    // nothing was checked, and a check that can pass on nothing hides an answer that lost its items
+    if (!node.length) return [`${at} is an empty list`];
+    return node.flatMap((item, i) => fieldProblems(check, item, depth + 1, `${at}[${i}]`));
+  }
+  const holds = typeof segment === "number" ? Array.isArray(node) && (segment < 0 ? -segment <= node.length : segment < node.length) : !!node && typeof node === "object" && !Array.isArray(node) && Object.hasOwn(node, segment);
+  at += typeof segment === "number" ? `[${segment}]` : /^[\p{L}_][\p{L}\p{N}_]*$/u.test(segment) ? `.${segment}` : `["${segment}"]`;
+  if (!holds) return [`${at} is missing`];
+  return fieldProblems(check, typeof segment === "number" ? (node as unknown[]).at(segment) : (node as Record<string, unknown>)[segment], depth + 1, at);
+}
+
+function valueProblem(check: FieldCheck, node: unknown, at: string): string | undefined {
+  const shown = shorten(JSON.stringify(node) ?? "undefined", 40);
+  if ("equals" in check && !sameJson(node, check.equals)) return `${at} is ${shown}, not ${JSON.stringify(check.equals)}`;
+  if (check.oneOf && !check.oneOf.some((v) => sameJson(node, v))) return `${at} is ${shown}, not one of ${check.oneOf.map((v) => JSON.stringify(v)).join(", ")}`;
+  if (check.contains !== undefined) {
+    // a list contains an item, a text contains a part
+    if (Array.isArray(node)) {
+      if (!node.some((item) => item === check.contains || (typeof item === "number" && String(item) === check.contains))) return `${at} is ${shown}, with no item "${check.contains}"`;
+    } else if (typeof node !== "string") return `${at} is ${shown}, not text`;
+    else if (!node.includes(check.contains)) return `${at} does not contain "${check.contains}"`;
+  }
+  if (check.match) {
+    // strict about types, like equals: code that compares or adds the value would trip over "0.9"
+    const type = "min" in check.match || "max" in check.match ? "number" : "string";
+    if (typeof node !== type) return `${at} is ${shown}, not ${type === "number" ? "a number" : "text"}`;
+    if (!matches(node, check.match)) return `${at} is ${shown}, not ${describeWant(check.match, 30)}`;
+  }
+  return undefined;
 }
 
 export function runCheck(check: Check, output: string): CheckResult {
@@ -596,36 +641,15 @@ export function runCheck(check: Check, output: string): CheckResult {
       return fail(errors.slice(0, 3).join("; ") + more);
     }
     case "json-field": {
-      let node: unknown;
+      let parsed: unknown;
       try {
-        node = extractJson(output);
+        parsed = extractJson(output);
       } catch {
         return fail(`answer is not valid JSON: "${shorten(output)}"`);
       }
-      let at = "$";
-      for (const segment of check.segments) {
-        const holds = typeof segment === "number" ? Array.isArray(node) && (segment < 0 ? -segment <= node.length : segment < node.length) : !!node && typeof node === "object" && !Array.isArray(node) && Object.hasOwn(node, segment);
-        at += typeof segment === "number" ? `[${segment}]` : /^[\p{L}_][\p{L}\p{N}_]*$/u.test(segment) ? `.${segment}` : `["${segment}"]`;
-        if (!holds) return fail(`${at} is missing`);
-        node = typeof segment === "number" ? (node as unknown[]).at(segment) : (node as Record<string, unknown>)[segment];
-      }
-      const shown = shorten(JSON.stringify(node) ?? "undefined", 40);
-      if ("equals" in check && !sameJson(node, check.equals)) return fail(`${at} is ${shown}, not ${JSON.stringify(check.equals)}`);
-      if (check.oneOf && !check.oneOf.some((v) => sameJson(node, v))) return fail(`${at} is ${shown}, not one of ${check.oneOf.map((v) => JSON.stringify(v)).join(", ")}`);
-      if (check.contains !== undefined) {
-        // a list contains an item, a text contains a part
-        if (Array.isArray(node)) {
-          if (!node.some((item) => item === check.contains || (typeof item === "number" && String(item) === check.contains))) return fail(`${at} is ${shown}, with no item "${check.contains}"`);
-        } else if (typeof node !== "string") return fail(`${at} is ${shown}, not text`);
-        else if (!node.includes(check.contains)) return fail(`${at} does not contain "${check.contains}"`);
-      }
-      if (check.match) {
-        // strict about types, like equals: code that compares or adds the value would trip over "0.9"
-        const type = "min" in check.match || "max" in check.match ? "number" : "string";
-        if (typeof node !== type) return fail(`${at} is ${shown}, not ${type === "number" ? "a number" : "text"}`);
-        if (!matches(node, check.match)) return fail(`${at} is ${shown}, not ${describeWant(check.match, 30)}`);
-      }
-      return { check: name, pass: true };
+      const problems = fieldProblems(check, parsed);
+      if (!problems.length) return { check: name, pass: true };
+      return fail(problems.slice(0, 3).join("; ") + (problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""));
     }
     case "similar-to": {
       const score = Math.round(similarity(output, check.value) * 100) / 100;
