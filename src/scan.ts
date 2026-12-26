@@ -109,7 +109,7 @@ function scanAnswers(source: string, path: string, names: Iterable<string>): Fou
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       const why = /built with code at line \d+ \(([^:]+):/.exec(error.message)?.[1];
-      found.push({ ...at, unreadable: why ? `built with code (${why})` : /neither a Pydantic model/.test(error.message) ? "a class, but not a Pydantic model" : error.message });
+      found.push({ ...at, unreadable: why ? `built with code (${why})` : /neither a Pydantic model/.test(error.message) ? "a class, but not a Pydantic model or TypedDict" : /is a dataclass, and SDKs/.test(error.message) ? "a dataclass, which SDKs ask for in different ways" : error.message });
     }
   }
   return found;

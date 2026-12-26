@@ -404,7 +404,8 @@ export function pythonTool(source: string, name: string, path: string, constant?
   const types = new Types(source, reader, fail, constant, files);
   if (found.kind === "class") {
     if (types.isToolClass(name)) return types.toolClass(name, found.index);
-    const model = types.model(name, found.index);
+    // LangChain takes a TypedDict as a tool too, but reads it by its own rules
+    const model = types.recordKind(name) === "model" ? types.model(name, found.index) : undefined;
     if (!model) throw new CodeError(`${name} in ${path} is a class but neither a Pydantic model (class ${name}(BaseModel)) nor a LangChain tool (class ${name}(BaseTool)), so regressly can't read it`);
     return {
       name,
@@ -416,6 +417,19 @@ export function pythonTool(source: string, name: string, path: string, constant?
   const dec = decs.find(isToolDecorator);
   if (!dec) throw new CodeError(`${name} in ${path} is a function without @tool or @function_tool, so it isn't a tool regressly can read`);
   return types.functionTool(name, found.header, dec);
+}
+
+/**
+ * The schema of a TypedDict or dataclass called `name`, as pydantic's TypeAdapter makes it (the OpenAI Agents SDK takes
+ * both as an answer's type). Undefined when the file has no such class.
+ */
+export function pythonRecord(source: string, name: string, path: string, files?: AppFiles): { kind: "dataclass" | "typeddict"; schema: Schema } | undefined {
+  const fail = codeFail(source, name, path);
+  const types = new Types(source, (at) => new Reader(source, at, fail), fail, undefined, files);
+  const kind = types.recordKind(name);
+  if (!kind || kind === "model") return undefined;
+  const { schema, doc } = types.model(name, 0)!;
+  return { kind, schema: { ...(doc ? { description: doc } : {}), ...schema } };
 }
 
 /** Settings of StructuredTool.from_function() / Tool() that change how the tool runs, not what the model sees. */
@@ -548,6 +562,16 @@ const INJECTED = new Set([
   "AsyncCallbackManagerForToolRun",
 ]);
 
+/** A TypedDict key's type without its Required[...] or NotRequired[...], and whether the key is always there. */
+function presence(annotation: Expr, there: boolean): [Expr, boolean] {
+  if (annotation.k !== "sub") return [annotation, there];
+  const name = short(annotation.base);
+  if (name === "Required" || name === "NotRequired") return [annotation.args[0], name === "Required"];
+  if (name !== "Annotated") return [annotation, there];
+  const [inner, inside] = presence(annotation.args[0], there);
+  return [{ ...annotation, args: [inner, ...annotation.args.slice(1)] }, inside];
+}
+
 class Types {
   private seen = new Set<string>();
   private imports = new Map<string, { types: Types; name: string; at: number } | undefined>();
@@ -642,12 +666,12 @@ class Types {
     return e.k === "str" ? cleandoc(e.value) : undefined;
   }
 
-  private bases(name: string): { bases: Expr[]; header: number; index: number } | undefined {
+  private bases(name: string): { bases: Expr[]; kwargs: Record<string, Expr>; header: number; index: number } | undefined {
     const found = definition(this.source, name);
     if (!found || found.kind !== "class") return undefined;
     const r = this.reader(found.header);
-    const bases = r.peek() === "(" ? r.items(")").args : [];
-    return { bases, header: found.header, index: found.index };
+    const { args: bases, kwargs } = r.peek() === "(" ? r.items(")") : { args: [], kwargs: {} };
+    return { bases, kwargs, header: found.header, index: found.index };
   }
 
   private isEnum(name: string): boolean {
@@ -667,14 +691,35 @@ class Types {
     return !!this.bases(name)?.bases.some((b) => short(b) === "BaseModel" || (b.k === "name" && !b.name.includes(".") && this.isModel(b.name, depth + 1)));
   }
 
-  /** A Pydantic model's fields as an object schema, with fields from parent models in the same file first. */
+  /** What a class with typed fields is: a Pydantic model, a @dataclass, or a TypedDict. */
+  recordKind(name: string, depth = 0): "model" | "dataclass" | "typeddict" | undefined {
+    if (depth > 10) return undefined;
+    const found = this.bases(name);
+    if (!found) {
+      const other = this.imported(name);
+      return other?.types.recordKind(other.name, depth + 1);
+    }
+    if (this.isModel(name)) return "model";
+    if (found.bases.some((b) => short(b) === "TypedDict" || (b.k === "name" && !b.name.includes(".") && this.recordKind(b.name, depth + 1) === "typeddict"))) return "typeddict";
+    return this.dataclassDecorator(found.index) ? "dataclass" : undefined;
+  }
+
+  private dataclassDecorator(index: number): Expr | undefined {
+    return decorators(this.source, index, this.reader).find((d) => short(d.k === "call" ? d.fn : d) === "dataclass");
+  }
+
+  /**
+   * The fields of a Pydantic model, dataclass or TypedDict as an object schema, with fields from parents of the same
+   * kind first.
+   */
   model(name: string, at: number): Model | undefined {
     const found = this.bases(name);
     if (!found) {
       const other = this.imported(name);
-      return other?.types.isModel(other.name) ? other.types.model(other.name, other.at) : undefined;
+      return other && other.types.model(other.name, other.at);
     }
-    if (!found || !this.isModel(name)) return undefined;
+    const kind = this.recordKind(name);
+    if (!kind) return undefined;
     if (this.seen.has(name)) this.fail(at, `"${name}" contains itself`);
     this.seen.add(name);
     this.inClass++;
@@ -682,13 +727,21 @@ class Types {
     let required: string[] = [];
     let extraForbid = false;
     for (const base of found.bases) {
-      if (base.k === "name" && short(base) !== "BaseModel" && !base.name.includes(".") && this.isModel(base.name)) {
+      if (base.k === "name" && short(base) !== "BaseModel" && !base.name.includes(".") && this.recordKind(base.name) === kind) {
         const parent = this.model(base.name, base.at)!;
         Object.assign(properties, parent.schema.properties);
         required.push(...((parent.schema.required as string[] | undefined) ?? []));
         if (parent.schema.additionalProperties === false) extraForbid = true;
+      } else if (kind === "dataclass" && !["object", "ABC", "Generic", "Protocol"].includes(short(base.k === "sub" ? base.base : base) ?? "")) {
+        // a plain class in between adds no fields of its own, but may pass on those of a dataclass above it
+        this.fail(base.at, "a parent class that isn't a dataclass");
       }
     }
+    const decorator = kind === "dataclass" ? this.dataclassDecorator(found.index) : undefined;
+    if (decorator?.k === "call" && decorator.kwargs.config) this.fail(decorator.kwargs.config.at, "@dataclass(config=...)");
+    const total = found.kwargs.total;
+    // in TypedDict(total=False) a key is there only sometimes, unless it is marked Required[...]
+    const partial = total?.k === "const" && total.value === false;
     const block = this.block(found.header);
     let doc: string | undefined;
     if (block) {
@@ -702,24 +755,30 @@ class Types {
         } else {
           const field = /^([A-Za-z_]\w*)[ \t]*:(?!=)/.exec(this.source.slice(i, i + 200));
           const config = /^model_config[ \t]*=/.exec(this.source.slice(i, i + 50));
-          if (field && !field[1].startsWith("_")) {
+          if (kind !== "model" && /^__pydantic_config__\b/.test(this.source.slice(i, i + 50))) this.fail(i, "__pydantic_config__");
+          // pydantic leaves private names out of a model, but not out of the other two
+          if (field && (kind !== "model" || !field[1].startsWith("_"))) {
             const r = this.reader(i + field[0].length);
-            const annotation = r.expr();
+            let annotation = r.expr();
             let value: Expr | undefined;
             if (r.peek() === "=") {
               r.i++;
               value = r.expr();
             }
             end = r.i;
-            if (!(annotation.k === "sub" && short(annotation.base) === "ClassVar")) {
+            // _: KW_ONLY in a dataclass is a mark, not a field
+            if (!(annotation.k === "sub" && short(annotation.base) === "ClassVar") && !(kind === "dataclass" && short(annotation) === "KW_ONLY")) {
+              let there = !partial;
+              if (kind === "typeddict") [annotation, there] = presence(annotation, there);
               const f = this.field(annotation, value);
+              if (kind === "typeddict") f.required = there;
               const key = f.alias ?? field[1];
               properties[key] = f.schema;
               // a field written again in a child class can gain a default, or lose it
               if (!f.required) required = required.filter((k) => k !== key);
               else if (!required.includes(key)) required.push(key);
             }
-          } else if (config) {
+          } else if (config && kind === "model") {
             const r = this.reader(i + config[0].length);
             const e = r.expr();
             end = r.i;
@@ -836,6 +895,15 @@ class Types {
       for (const meta of annotation.args.slice(1)) if (meta.k === "call" && short(meta.fn) === "Field") apply(meta);
     }
     if (value?.k === "call" && short(value.fn) === "Field") apply(value);
+    else if (value?.k === "call" && short(value.fn) === "field" && this.inClass) {
+      // dataclasses.field(default=..., default_factory=...); the rest is about the Python class, not the JSON
+      for (const [key, v] of Object.entries(value.kwargs)) {
+        if (key === "default") schema = { ...schema, default: this.plain(v, "a default") };
+        else if (key === "metadata") this.fail(v.at, "field(metadata=...)");
+        else if (!["default_factory", "init", "repr", "hash", "compare", "kw_only"].includes(key)) this.fail(v.at, `field(${key}=...), which regressly doesn't know`);
+        if (key.startsWith("default")) required = false;
+      }
+    }
     else if (value) {
       schema = { ...schema, default: this.plain(value, "a default") };
       required = false;
@@ -919,7 +987,7 @@ class Types {
       };
       if (name in simple) return { ...simple[name] };
       // like pydantic, a model or Enum used as a type carries its docstring as the description
-      if (!e.name.includes(".") && this.isModel(e.name)) {
+      if (!e.name.includes(".") && this.recordKind(e.name)) {
         const model = this.model(e.name, e.at)!;
         return model.doc ? { ...model.schema, description: model.doc } : model.schema;
       }
@@ -934,7 +1002,7 @@ class Types {
         if (alias) return alias;
       }
       const from = this.files ? importOf(this.source, name) : undefined;
-      if (from && this.imported(name)) this.fail(e.at, `"${name}" (from ${from.module}) isn't a Pydantic model or Enum regressly can read`);
+      if (from && this.imported(name)) this.fail(e.at, `"${name}" (from ${from.module}) isn't a Pydantic model, dataclass, TypedDict or Enum regressly can read`);
       if (from) this.fail(e.at, `"${name}" is imported from ${from.module}, which regressly didn't find in this project`);
       if (new RegExp(`^\\s*(?:from\\s+\\S+\\s+)?import\\b.*\\b${name}\\b`, "m").test(this.source)) this.fail(e.at, `"${name}" is imported from another file`);
       return this.fail(e.at, `"${e.name}" is a type regressly can't read`);

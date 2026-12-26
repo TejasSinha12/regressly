@@ -1,0 +1,1286 @@
+{
+  "accepts": {
+    "Address": {
+      "description": "Where it goes.",
+      "properties": {
+        "door": {
+          "description": "Door code",
+          "type": "string"
+        },
+        "floor": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "street": {
+          "type": "string"
+        },
+        "zip": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "street"
+      ],
+      "type": "object"
+    },
+    "Checked": {
+      "description": "Validated by pydantic.",
+      "properties": {
+        "x": {
+          "description": "From 1",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "y": {
+          "default": "q",
+          "type": "string"
+        }
+      },
+      "required": [
+        "x"
+      ],
+      "type": "object"
+    },
+    "Filters": {
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "sort": {
+          "enum": [
+            "new",
+            "old"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "GiftLine": {
+      "properties": {
+        "message": {
+          "default": "",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price": {
+          "default": 0.5,
+          "description": "In dollars",
+          "minimum": 0,
+          "type": "number"
+        },
+        "qty": {
+          "default": 2,
+          "type": "integer"
+        },
+        "sku": {
+          "type": "string"
+        },
+        "status": {
+          "default": "open",
+          "enum": [
+            "open",
+            "done"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sku"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "description": "One line of an order.",
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "price": {
+          "default": 0.5,
+          "description": "In dollars",
+          "minimum": 0,
+          "type": "number"
+        },
+        "qty": {
+          "default": 1,
+          "type": "integer"
+        },
+        "sku": {
+          "type": "string"
+        },
+        "status": {
+          "default": "open",
+          "enum": [
+            "open",
+            "done"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sku"
+      ],
+      "type": "object"
+    },
+    "Marked": {
+      "properties": {
+        "_id": {
+          "type": "integer"
+        },
+        "city": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "_id",
+        "city"
+      ],
+      "type": "object"
+    },
+    "Order": {
+      "description": "All of them in one model.",
+      "properties": {
+        "address": {
+          "description": "Where it goes.",
+          "properties": {
+            "door": {
+              "description": "Door code",
+              "type": "string"
+            },
+            "floor": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "street"
+          ],
+          "type": "object"
+        },
+        "filters": {
+          "description": "What was searched",
+          "properties": {
+            "limit": {
+              "maximum": 50,
+              "type": "integer"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "enum": [
+                "new",
+                "old"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        },
+        "gift": {
+          "anyOf": [
+            {
+              "properties": {
+                "message": {
+                  "default": "",
+                  "type": "string"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "price": {
+                  "default": 0.5,
+                  "description": "In dollars",
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "qty": {
+                  "default": 2,
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "status": {
+                  "default": "open",
+                  "enum": [
+                    "open",
+                    "done"
+                  ],
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "sku"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lines": {
+          "items": {
+            "description": "One line of an order.",
+            "properties": {
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "price": {
+                "default": 0.5,
+                "description": "In dollars",
+                "minimum": 0,
+                "type": "number"
+              },
+              "qty": {
+                "default": 1,
+                "type": "integer"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "status": {
+                "default": "open",
+                "enum": [
+                  "open",
+                  "done"
+                ],
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "sku"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "address",
+        "filters"
+      ],
+      "type": "object"
+    },
+    "PagedFilters": {
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "sort": {
+          "enum": [
+            "new",
+            "old"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "page"
+      ],
+      "type": "object"
+    },
+    "Reply": {
+      "properties": {
+        "order": {
+          "description": "All of them in one model.",
+          "properties": {
+            "address": {
+              "description": "Where it goes.",
+              "properties": {
+                "door": {
+                  "description": "Door code",
+                  "type": "string"
+                },
+                "floor": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "street": {
+                  "type": "string"
+                },
+                "zip": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "street"
+              ],
+              "type": "object"
+            },
+            "filters": {
+              "description": "What was searched",
+              "properties": {
+                "limit": {
+                  "maximum": 50,
+                  "type": "integer"
+                },
+                "query": {
+                  "type": "string"
+                },
+                "sort": {
+                  "enum": [
+                    "new",
+                    "old"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "type": "object"
+            },
+            "gift": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "message": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "price": {
+                      "default": 0.5,
+                      "description": "In dollars",
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "qty": {
+                      "default": 2,
+                      "type": "integer"
+                    },
+                    "sku": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "default": "open",
+                      "enum": [
+                        "open",
+                        "done"
+                      ],
+                      "type": "string"
+                    },
+                    "tags": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sku"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "lines": {
+              "items": {
+                "description": "One line of an order.",
+                "properties": {
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "price": {
+                    "default": 0.5,
+                    "description": "In dollars",
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "qty": {
+                    "default": 1,
+                    "type": "integer"
+                  },
+                  "sku": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "default": "open",
+                    "enum": [
+                      "open",
+                      "done"
+                    ],
+                    "type": "string"
+                  },
+                  "tags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "sku"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "lines",
+            "address",
+            "filters"
+          ],
+          "type": "object"
+        },
+        "response": {
+          "description": "One line of an order.",
+          "properties": {
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "price": {
+              "default": 0.5,
+              "description": "In dollars",
+              "minimum": 0,
+              "type": "number"
+            },
+            "qty": {
+              "default": 1,
+              "type": "integer"
+            },
+            "sku": {
+              "type": "string"
+            },
+            "status": {
+              "default": "open",
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "sku"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response",
+        "order"
+      ],
+      "type": "object"
+    }
+  },
+  "agents": "0.30.0",
+  "asked": {
+    "Address": {
+      "additionalProperties": false,
+      "description": "Where it goes.",
+      "properties": {
+        "door": {
+          "description": "Door code",
+          "type": "string"
+        },
+        "floor": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "street": {
+          "type": "string"
+        },
+        "zip": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "street",
+        "zip",
+        "floor",
+        "door"
+      ],
+      "type": "object"
+    },
+    "Checked": {
+      "additionalProperties": false,
+      "properties": {
+        "response": {
+          "additionalProperties": false,
+          "description": "Validated by pydantic.",
+          "properties": {
+            "x": {
+              "description": "From 1",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "y": {
+              "default": "q",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response"
+      ],
+      "type": "object"
+    },
+    "Filters": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "sort": {
+          "enum": [
+            "new",
+            "old"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "limit",
+        "sort"
+      ],
+      "type": "object"
+    },
+    "GiftLine": {
+      "additionalProperties": false,
+      "properties": {
+        "response": {
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "default": "",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "price": {
+              "default": 0.5,
+              "description": "In dollars",
+              "minimum": 0,
+              "type": "number"
+            },
+            "qty": {
+              "default": 2,
+              "type": "integer"
+            },
+            "sku": {
+              "type": "string"
+            },
+            "status": {
+              "default": "open",
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "sku",
+            "qty",
+            "tags",
+            "note",
+            "price",
+            "status",
+            "message"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "response": {
+          "additionalProperties": false,
+          "description": "One line of an order.",
+          "properties": {
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "price": {
+              "default": 0.5,
+              "description": "In dollars",
+              "minimum": 0,
+              "type": "number"
+            },
+            "qty": {
+              "default": 1,
+              "type": "integer"
+            },
+            "sku": {
+              "type": "string"
+            },
+            "status": {
+              "default": "open",
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "sku",
+            "qty",
+            "tags",
+            "note",
+            "price",
+            "status"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response"
+      ],
+      "type": "object"
+    },
+    "Marked": {
+      "additionalProperties": false,
+      "properties": {
+        "response": {
+          "additionalProperties": false,
+          "properties": {
+            "_id": {
+              "type": "integer"
+            },
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_id",
+            "city"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response"
+      ],
+      "type": "object"
+    },
+    "Order": {
+      "additionalProperties": false,
+      "description": "All of them in one model.",
+      "properties": {
+        "address": {
+          "additionalProperties": false,
+          "description": "Where it goes.",
+          "properties": {
+            "door": {
+              "description": "Door code",
+              "type": "string"
+            },
+            "floor": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "street": {
+              "type": "string"
+            },
+            "zip": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "street",
+            "zip",
+            "floor",
+            "door"
+          ],
+          "type": "object"
+        },
+        "filters": {
+          "additionalProperties": false,
+          "description": "What was searched",
+          "properties": {
+            "limit": {
+              "maximum": 50,
+              "type": "integer"
+            },
+            "query": {
+              "type": "string"
+            },
+            "sort": {
+              "enum": [
+                "new",
+                "old"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "query",
+            "limit",
+            "sort"
+          ],
+          "type": "object"
+        },
+        "gift": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "message": {
+                  "default": "",
+                  "type": "string"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "price": {
+                  "default": 0.5,
+                  "description": "In dollars",
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "qty": {
+                  "default": 2,
+                  "type": "integer"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "status": {
+                  "default": "open",
+                  "enum": [
+                    "open",
+                    "done"
+                  ],
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "sku",
+                "qty",
+                "tags",
+                "note",
+                "price",
+                "status",
+                "message"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lines": {
+          "items": {
+            "additionalProperties": false,
+            "description": "One line of an order.",
+            "properties": {
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "price": {
+                "default": 0.5,
+                "description": "In dollars",
+                "minimum": 0,
+                "type": "number"
+              },
+              "qty": {
+                "default": 1,
+                "type": "integer"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "status": {
+                "default": "open",
+                "enum": [
+                  "open",
+                  "done"
+                ],
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "sku",
+              "qty",
+              "tags",
+              "note",
+              "price",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "gift",
+        "address",
+        "filters"
+      ],
+      "type": "object"
+    },
+    "PagedFilters": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "sort": {
+          "enum": [
+            "new",
+            "old"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "limit",
+        "sort",
+        "page"
+      ],
+      "type": "object"
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "additionalProperties": false,
+          "description": "All of them in one model.",
+          "properties": {
+            "address": {
+              "additionalProperties": false,
+              "description": "Where it goes.",
+              "properties": {
+                "door": {
+                  "description": "Door code",
+                  "type": "string"
+                },
+                "floor": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "street": {
+                  "type": "string"
+                },
+                "zip": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "street",
+                "zip",
+                "floor",
+                "door"
+              ],
+              "type": "object"
+            },
+            "filters": {
+              "additionalProperties": false,
+              "description": "What was searched",
+              "properties": {
+                "limit": {
+                  "maximum": 50,
+                  "type": "integer"
+                },
+                "query": {
+                  "type": "string"
+                },
+                "sort": {
+                  "enum": [
+                    "new",
+                    "old"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query",
+                "limit",
+                "sort"
+              ],
+              "type": "object"
+            },
+            "gift": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "message": {
+                      "default": "",
+                      "type": "string"
+                    },
+                    "note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "price": {
+                      "default": 0.5,
+                      "description": "In dollars",
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "qty": {
+                      "default": 2,
+                      "type": "integer"
+                    },
+                    "sku": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "default": "open",
+                      "enum": [
+                        "open",
+                        "done"
+                      ],
+                      "type": "string"
+                    },
+                    "tags": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sku",
+                    "qty",
+                    "tags",
+                    "note",
+                    "price",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lines": {
+              "items": {
+                "additionalProperties": false,
+                "description": "One line of an order.",
+                "properties": {
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "price": {
+                    "default": 0.5,
+                    "description": "In dollars",
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "qty": {
+                    "default": 1,
+                    "type": "integer"
+                  },
+                  "sku": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "default": "open",
+                    "enum": [
+                      "open",
+                      "done"
+                    ],
+                    "type": "string"
+                  },
+                  "tags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "sku",
+                  "qty",
+                  "tags",
+                  "note",
+                  "price",
+                  "status"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "lines",
+            "gift",
+            "address",
+            "filters"
+          ],
+          "type": "object"
+        },
+        "response": {
+          "additionalProperties": false,
+          "description": "One line of an order.",
+          "properties": {
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "price": {
+              "default": 0.5,
+              "description": "In dollars",
+              "minimum": 0,
+              "type": "number"
+            },
+            "qty": {
+              "default": 1,
+              "type": "integer"
+            },
+            "sku": {
+              "type": "string"
+            },
+            "status": {
+              "default": "open",
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "sku",
+            "qty",
+            "tags",
+            "note",
+            "price",
+            "status"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "response",
+        "order"
+      ],
+      "type": "object"
+    }
+  },
+  "pydantic": "2.14.4"
+}

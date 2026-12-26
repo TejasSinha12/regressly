@@ -1,6 +1,6 @@
 import { CodeError, languageOf } from "./code.js";
 import { extractSchema } from "./literal.js";
-import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
+import { type AppFiles, pythonDefinition, pythonRecord, strictSchema } from "./pytools.js";
 import type { OutputSchema } from "./providers.js";
 import { langchainSchema, plainJson } from "./zod.js";
 
@@ -32,7 +32,14 @@ export function answerSchema(source: string, name: string, path: string, files: 
   const python = languageOf(path) === "python";
   const kind = python ? pythonDefinition(source, name) : undefined;
   if (kind === "function") throw new CodeError(`${name} in ${path} is a function, not a Pydantic model or a JSON Schema`);
-  const found = extractSchema(source, name, path, files);
+  const record = python ? pythonRecord(source, name, path, files) : undefined;
+  if (record?.kind === "dataclass") {
+    throw new CodeError(
+      `${name} in ${path} is a dataclass, and SDKs ask for one in different ways: the OpenAI Agents SDK puts it in {"response": ...}. For that, add a class Answer(TypedDict) with the one field "response: ${name}" to the app and point at it`,
+    );
+  }
+  // the OpenAI Agents SDK sends a TypedDict as it sends a Pydantic model
+  const found = record ? { kind: "pydantic" as const, schema: record.schema } : extractSchema(source, name, path, files);
   if (found.kind === "tool" || kind === "tool") throw new CodeError(`${name} in ${path} is a tool. Point at the model that describes the answer`);
   if (found.kind === "data") return { accepts: isMap(found.value) ? (unwrapFormat(found.value)?.schema as Schema) ?? found.value : {}, written: found.value };
   if (found.kind === "pydantic") {

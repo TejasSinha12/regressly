@@ -324,6 +324,19 @@ above. Checked against openai-python 3.76, anthropic 2.25, openai-node 7.82 and 
   whole `response_format` instead when that matters.
 - A model that holds itself (a tree) is refused by name.
 
+**Dataclasses and TypedDicts.** Both are read as the type of a tool's parameter or of a field in a Pydantic model, and a
+TypedDict also as the answer itself, as the OpenAI Agents SDK takes it (`output_type=Ticket`). `NotRequired`,
+`total=False`, `field(default=..., default_factory=...)`, `KW_ONLY` and pydantic's own `@dataclass` with `Field(...)` work.
+Checked against pydantic 2.14 and openai-agents 0.30 (`test/fixtures/pydantic/records.json`).
+
+A dataclass as the whole answer is refused, because the Agents SDK puts it in `{"response": ...}` and other libraries
+don't. For the Agents SDK, write that wrapper in the app and point the test at it:
+
+```python
+class Answer(TypedDict):
+    response: Ticket      # the dataclass given as output_type
+```
+
 ## What scan finds in real apps
 
 `regressly scan` lists all of these. On [vercel/ai-chatbot](https://github.com/vercel/ai-chatbot)'s `lib/ai/tools`

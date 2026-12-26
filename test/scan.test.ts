@@ -311,7 +311,7 @@ describe("scan finds the schemas an app asks its answers in", () => {
     const uses = new Set(["Ticket", "Old", "Gone"]);
     const source = 'from pydantic import BaseModel\n\n\nclass Ticket(BaseModel):\n    n: int\n\n\n@dataclass\nclass Old:\n    n: int\n';
     const found = scanSource(source, "app/models.py", undefined, uses);
-    expect(found.map((f) => [f.name, f.line, f.unreadable])).toEqual([["Ticket", 4, undefined], ["Old", 9, "a class, but not a Pydantic model"]]);
+    expect(found.map((f) => [f.name, f.line, f.unreadable])).toEqual([["Ticket", 4, undefined], ["Old", 9, "a dataclass, which SDKs ask for in different ways"]]);
     const text = formatScan(found);
     expect(text).toContain("app/models.py:4  Ticket\n    output-schema: { file: ../app/models.py, name: Ticket }");
     expect(text).toContain("1 answer schema regressly can't read");
