@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Completion, Request } from "./providers.js";
 
@@ -38,7 +38,11 @@ export function fileCache(dir = join(".regressly", "cache"), onSaveError?: (erro
     async get(key) {
       try {
         const data = JSON.parse(await readFile(path(key), "utf8")) as Completion;
-        return typeof data?.text === "string" ? data : undefined;
+        if (typeof data?.text !== "string") return undefined;
+        // the file's time says when the answer was last used, for `regressly cache clear --unused`
+        const now = new Date();
+        await utimes(path(key), now, now).catch(() => {});
+        return data;
       } catch {
         return undefined;
       }
@@ -57,6 +61,45 @@ export function fileCache(dir = join(".regressly", "cache"), onSaveError?: (erro
       }
     },
   };
+}
+
+export interface CacheContents {
+  answers: number;
+  bytes: number;
+}
+
+/** The files regressly writes in its cache, and only those: whatever else is in the folder is not ours to count or delete. */
+const OURS = /^[0-9a-f]{64}\.json(\.\d+\.[0-9a-f-]+\.tmp)?$/;
+
+/**
+ * What the cache holds, or what `remove` deleted from it: every answer, or those not used for `unusedDays` days.
+ * A cache that isn't there is empty.
+ */
+export async function cacheContents(options: { dir?: string; remove?: boolean; unusedDays?: number } = {}): Promise<CacheContents> {
+  const { dir = join(".regressly", "cache"), remove = false, unusedDays } = options;
+  const before = unusedDays === undefined ? Infinity : Date.now() - unusedDays * 24 * 60 * 60 * 1000;
+  const list = (path: string) =>
+    readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+  const total: CacheContents = { answers: 0, bytes: 0 };
+  for (const folder of await list(dir)) {
+    if (!folder.isDirectory() || !/^[0-9a-f]{2}$/.test(folder.name)) continue;
+    const at = join(dir, folder.name);
+    for (const file of await list(at)) {
+      if (!file.isFile() || !OURS.test(file.name)) continue;
+      const info = await stat(join(at, file.name)).catch(() => undefined);
+      if (!info || info.mtimeMs > before) continue;
+      if (remove) await rm(join(at, file.name), { force: true });
+      // a .tmp file was left by a run that was stopped: it takes space, but is no answer
+      if (file.name.endsWith(".json")) total.answers++;
+      total.bytes += info.size;
+    }
+    // refused, as it should be, when something is still in it
+    if (remove) await rmdir(at).catch(() => {});
+  }
+  return total;
 }
 
 /** For tests: a cache that lives in memory. */

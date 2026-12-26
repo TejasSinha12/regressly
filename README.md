@@ -687,6 +687,8 @@ regressly compare <before.json> <after.json>   the same limits and report files 
 regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
     --agent <name>            also install the instructions for claude, codex or cursor
+regressly cache                     show the space saved answers take
+regressly cache clear               delete them; --unused <days> only those no run has used for that long
 ```
 
 **Comparing with a branch.** `--compare main` reads your test files, and the prompt and input files they point to,
@@ -714,7 +716,8 @@ long as a rate-limited server asks (up to 90 seconds a time). On a free tier, `-
 server, if you set `OPENAI_BASE_URL` or `OLLAMA_HOST`). A case
 whose prompt didn't change is not sent again, so the `main` side of `--compare main` is usually free after the first
 run. Reports still show what a run costs without the cache, so cost comparisons stay fair. `.regressly/` gets its own
-`.gitignore` that keeps the cache out of git.
+`.gitignore` that keeps the cache out of git. `regressly cache` shows the space it takes, and
+`regressly cache clear --unused 30` deletes the answers no run has used for 30 days (without `--unused`, all of them).
 
 **Cost jumps.** A longer prompt or a chattier model can keep every answer right and still double the bill.
 `--max-cost-increase 20` (or `max-cost-increase: 20` in `.regressly.yaml`) makes the comparison fail when the same

@@ -1,8 +1,10 @@
-import { mkdtemp, writeFile, mkdir } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { access, mkdtemp, readdir, stat, utimes, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { cacheKey, fileCache, memoryCache } from "../src/cache.js";
+import { cacheContents, cacheKey, fileCache, memoryCache } from "../src/cache.js";
 import { providerFor, ProviderError, type Provider } from "../src/providers.js";
 import { run } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
@@ -149,5 +151,63 @@ describe("run with a cache", () => {
     const result = await run([suite], { providerFor: failing, cache });
     expect(result.suites[0].cases[0].error).toContain("overloaded");
     expect(cache.size()).toBe(0);
+  });
+});
+
+describe("cleaning up the cache", () => {
+  const key = (n: number) => String(n).repeat(64);
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+  const answer = { text: "hello", ms: 1 };
+  async function filled() {
+    const home = await mkdtemp(join(tmpdir(), "regressly-cache-"));
+    const dir = join(home, ".regressly", "cache");
+    const cache = fileCache(dir);
+    for (const n of [1, 2, 3]) await cache.set(key(n), answer);
+    const file = (n: number) => join(dir, key(n).slice(0, 2), `${key(n)}.json`);
+    await utimes(file(1), daysAgo(40), daysAgo(40));
+    await utimes(file(2), daysAgo(40), daysAgo(40));
+    return { home, dir, cache, file };
+  }
+
+  it("deletes what no run has used for a while; reading an answer counts as using it", async () => {
+    const { dir, cache, file } = await filled();
+    await cache.get(key(2));
+    expect((await stat(file(2))).mtimeMs).toBeGreaterThan(daysAgo(1).getTime());
+    expect(await cacheContents({ dir, unusedDays: 30, remove: true })).toEqual({ answers: 1, bytes: JSON.stringify(answer).length });
+    expect(await cache.get(key(1))).toBeUndefined();
+    expect(await cache.get(key(2))).toEqual(answer);
+    expect((await cacheContents({ dir })).answers).toBe(2);
+    // the emptied folder is gone too
+    expect((await readdir(dir)).sort()).toEqual(["22", "33"]);
+  });
+
+  it("leaves files that are not its own alone, and removes what a stopped run left", async () => {
+    const { dir } = await filled();
+    await writeFile(join(dir, "11", "notes.txt"), "mine");
+    await writeFile(join(dir, "11", `${key(1)}.json.123.0b1c-2d.tmp`), "half");
+    await mkdir(join(dir, "other"));
+    await writeFile(join(dir, "other", `${key(4)}.json`), "mine too");
+    expect((await cacheContents({ dir, remove: true })).answers).toBe(3);
+    expect((await readdir(dir)).sort()).toEqual(["11", "other"]);
+    expect(await readdir(join(dir, "11"))).toEqual(["notes.txt"]);
+    await access(join(dir, "other", `${key(4)}.json`));
+  });
+
+  it("regressly cache shows and clears them", async () => {
+    const { home } = await filled();
+    const cli = (...args: string[]) =>
+      promisify(execFile)("node", [resolve("dist/cli.js"), "cache", ...args], { cwd: home }).then(
+        (r) => r.stdout.trim(),
+        (e: { code: number; stderr: string }) => `${e.code} ${e.stderr.trim()}`,
+      );
+    expect(await cli()).toBe("3 saved answers in .regressly/cache (69 bytes). Delete them with: regressly cache clear");
+    expect(await cli("clear", "--unused", "30")).toBe("Deleted 2 saved answers not used for 30 days (46 bytes).");
+    expect(await cli("clear", "--unused", "30")).toBe("Nothing to delete: no saved answer went unused for 30 days.");
+    // asking for a clean-up the wrong way must not delete anything
+    expect(await cli("--unused", "30")).toMatch(/^2 --unused goes with clear/);
+    expect(await cli("clear", "--unused", "0")).toMatch(/^2 --unused takes a number of days/);
+    expect(await cli("clear", "everything")).toMatch(/^2 Use: regressly cache/);
+    expect(await cli("clear")).toBe("Deleted 1 saved answer (23 bytes).");
+    expect(await cli()).toBe("No answers are saved yet.");
   });
 });

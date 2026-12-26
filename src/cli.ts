@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
 import { Budget } from "./budget.js";
-import { fileCache } from "./cache.js";
+import { cacheContents, fileCache } from "./cache.js";
 import { CheckError } from "./checks.js";
 import { amountOf, ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
@@ -64,6 +64,9 @@ Usage
                                         to start from (files that exist are left alone)
       --agent <name>             also teach your coding agent to write the tests: claude, codex or cursor
                                  (several with commas). Run it again to update its instructions
+  regressly cache                       Show how many answers are saved and the space they take
+  regressly cache clear                 Delete the saved answers; the next run calls the model for every case
+      --unused <days>            only those no run has used for this many days (e.g. 30)
 
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
@@ -503,6 +506,25 @@ async function init(args: string[]) {
   if (agents.length) console.log('Now ask your agent: "Add regression tests for the prompts in this app."');
 }
 
+/** 1.4 MB, 12 KB: disk space, as Finder and most tools count it. */
+function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} bytes`;
+  return bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+async function cacheCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { unused: { type: "string" } } });
+  const clear = positionals[0] === "clear";
+  if (positionals.length > (clear ? 1 : 0)) throw new UsageError("Use: regressly cache, or regressly cache clear [--unused 30]");
+  if (values.unused !== undefined && !clear) throw new UsageError("--unused goes with clear: regressly cache clear --unused 30");
+  const unusedDays = values.unused === undefined ? undefined : Number(values.unused);
+  if (unusedDays !== undefined && !(Number.isInteger(unusedDays) && unusedDays >= 1)) throw new UsageError("--unused takes a number of days from 1, e.g. 30");
+  const { answers, bytes } = await cacheContents({ remove: clear, unusedDays });
+  const what = `${answers} saved answer${answers === 1 ? "" : "s"}${unusedDays ? ` not used for ${unusedDays} day${unusedDays === 1 ? "" : "s"}` : ""}`;
+  if (clear) return console.log(answers || bytes ? `Deleted ${what} (${formatBytes(bytes)}).` : `Nothing to delete: ${unusedDays ? `no saved answer went unused for ${unusedDays} day${unusedDays === 1 ? "" : "s"}` : "no answers are saved"}.`);
+  console.log(answers ? `${what} in .regressly/cache (${formatBytes(bytes)}). Delete them with: regressly cache clear` : "No answers are saved yet.");
+}
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   // regressly test --help too; after "--" it would be a file name
@@ -516,7 +538,8 @@ async function main() {
   if (command === "compare") return compareCommand(rest);
   if (command === "init") return init(rest);
   if (command === "scan") return scanCommand(rest);
-  const meant = closest(command, ["test", "compare", "init", "scan", "help"]);
+  if (command === "cache") return cacheCommand(rest);
+  const meant = closest(command, ["test", "compare", "init", "scan", "cache", "help"]);
   throw new UsageError(`Unknown command "${command}". ${meant ? `Did you mean regressly ${meant}? ` : ""}Run regressly help to see the commands.`);
 }
 
