@@ -551,6 +551,8 @@ const INJECTED = new Set([
 class Types {
   private seen = new Set<string>();
   private imports = new Map<string, { types: Types; name: string; at: number } | undefined>();
+  /** Above 0 while the fields of a class are read. */
+  private inClass = 0;
   constructor(
     private source: string,
     private reader: (at: number) => Reader,
@@ -675,8 +677,9 @@ class Types {
     if (!found || !this.isModel(name)) return undefined;
     if (this.seen.has(name)) this.fail(at, `"${name}" contains itself`);
     this.seen.add(name);
+    this.inClass++;
     const properties: Schema = {};
-    const required: string[] = [];
+    let required: string[] = [];
     let extraForbid = false;
     for (const base of found.bases) {
       if (base.k === "name" && short(base) !== "BaseModel" && !base.name.includes(".") && this.isModel(base.name)) {
@@ -712,7 +715,9 @@ class Types {
               const f = this.field(annotation, value);
               const key = f.alias ?? field[1];
               properties[key] = f.schema;
-              if (f.required && !required.includes(key)) required.push(key);
+              // a field written again in a child class can gain a default, or lose it
+              if (!f.required) required = required.filter((k) => k !== key);
+              else if (!required.includes(key)) required.push(key);
             }
           } else if (config) {
             const r = this.reader(i + config[0].length);
@@ -728,6 +733,7 @@ class Types {
       }
     }
     this.seen.delete(name);
+    this.inClass--;
     return {
       schema: {
         type: "object",
@@ -982,7 +988,8 @@ class Types {
         case "Annotated": {
           let schema = this.schema(args[0]);
           for (const meta of args.slice(1)) {
-            if (meta.k === "str") schema = { ...schema, description: meta.value };
+            // the tool decorators read Annotated[str, "The city"] as a description; pydantic itself, in a class, does not
+            if (meta.k === "str") schema = this.inClass ? schema : { ...schema, description: meta.value };
             else if (meta.k === "call" && short(meta.fn) === "Field") schema = this.fieldCall(meta, schema).schema;
             else if (!(meta.k === "name" || meta.k === "call") || !INJECTED.has(short(meta.k === "call" ? meta.fn : meta) ?? ""))
               this.fail(meta.at, "Annotated[...] details regressly doesn't know");

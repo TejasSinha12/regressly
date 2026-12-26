@@ -79,3 +79,16 @@ class Strict(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     query: str
+
+
+class PlainNote(BaseModel):
+    """Text beside a type is only a note to the reader: pydantic doesn't send it."""
+
+    city: Annotated[str, "The city, as the customer wrote it"]
+    days: int
+
+
+class Relaxed(PlainNote):
+    """A field that gets a default in the child class."""
+
+    days: int = 3

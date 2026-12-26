@@ -1,6 +1,6 @@
 {
-  "openai": "2.21.0",
-  "pydantic": "2.12.5",
+  "openai": "3.76.1",
+  "pydantic": "2.14.4",
   "pydantic_function_tool": {
     "Address": {
       "description": "A postal address.",
@@ -391,6 +391,51 @@
       },
       "strict": true
     },
+    "PlainNote": {
+      "description": "Text beside a type is only a note to the reader: pydantic doesn't send it.",
+      "name": "PlainNote",
+      "parameters": {
+        "additionalProperties": false,
+        "description": "Text beside a type is only a note to the reader: pydantic doesn't send it.",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "days"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Relaxed": {
+      "description": "A field that gets a default in the child class.",
+      "name": "Relaxed",
+      "parameters": {
+        "additionalProperties": false,
+        "description": "A field that gets a default in the child class.",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "default": 3,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "days"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
     "Strict": {
       "description": "Forbids extra keys.",
       "name": "Strict",
@@ -762,6 +807,38 @@
         "when",
         "day",
         "ref"
+      ],
+      "type": "object"
+    },
+    "PlainNote": {
+      "description": "Text beside a type is only a note to the reader: pydantic doesn't send it.",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "city",
+        "days"
+      ],
+      "type": "object"
+    },
+    "Relaxed": {
+      "description": "A field that gets a default in the child class.",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "days": {
+          "default": 3,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "city"
       ],
       "type": "object"
     },

@@ -341,6 +341,40 @@
       ],
       "type": "object"
     },
+    "PlainNote": {
+      "additionalProperties": false,
+      "description": "Text beside a type is only a note to the reader: pydantic doesn't send it.",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "days": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "city",
+        "days"
+      ],
+      "type": "object"
+    },
+    "Relaxed": {
+      "additionalProperties": false,
+      "description": "A field that gets a default in the child class.",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "days": {
+          "description": "{default: 3}",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "city"
+      ],
+      "type": "object"
+    },
     "Strict": {
       "additionalProperties": false,
       "description": "Forbids extra keys.",
@@ -736,6 +770,49 @@
           "when",
           "day",
           "ref"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "PlainNote": {
+      "name": "PlainNote",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Text beside a type is only a note to the reader: pydantic doesn't send it.",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "days"
+        ],
+        "type": "object"
+      },
+      "strict": true
+    },
+    "Relaxed": {
+      "name": "Relaxed",
+      "schema": {
+        "additionalProperties": false,
+        "description": "A field that gets a default in the child class.",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "default": 3,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "days"
         ],
         "type": "object"
       },
