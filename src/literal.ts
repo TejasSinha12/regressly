@@ -434,13 +434,17 @@ function claudeToolClass(source: string, name: string, path: string, seen: Set<s
 }
 
 const MCP_SERVER = /\bMcpServer\b|@modelcontextprotocol\//;
-const MCP_TOOL = /\.\s*(registerTool|tool)\s*\(\s*(["'`])([^"'`\n$]+)\2\s*,/g;
+const MCP_TOOL = /\.\s*(registerTool|tool)\s*\(\s*(?:(["'`])([^"'`\n$]+)\2|([A-Za-z_$][\w$]*))\s*,/g;
 
 /** The tools a file gives an MCP server, server.registerTool("search", {...}, handler) or the older server.tool("search", ...): by name, where the call's ( is. */
 export function mcpTools(source: string): { name: string; at: number }[] {
   if (!MCP_SERVER.test(source)) return [];
   const calls = [...source.matchAll(MCP_TOOL)].filter((m) => !/^\s*(?:\/\/|\*)/.test(source.slice(source.lastIndexOf("\n", m.index) + 1, m.index + 1)));
-  return calls.map((m) => ({ name: m[3], at: m.index + m[0].indexOf("(") }));
+  return calls.flatMap((m) => {
+    // const name = "echo"; server.registerTool(name, config, ...)
+    const name = m[3] ?? new RegExp(`^(?:export[ \\t]+)?const[ \\t]+${m[4].replace(/\$/g, "\\$")}[ \\t]*=[ \\t]*(["'\`])([^"'\`\\n$]+)\\1`, "m").exec(source)?.[2];
+    return name ? [{ name, at: m.index + m[0].indexOf("(") }] : [];
+  });
 }
 
 const INNER_TOOL = /^[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?=(?:tool|betaZodTool|betaTool|new[ \t]+Dynamic(?:Structured)?Tool)[ \t]*\()/gm;
@@ -944,7 +948,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     };
     i++;
     skip();
-    stringAt(); // its name
+    if (stringAt() === undefined) i += /^[\w$]*/.exec(source.slice(i))![0].length; // its name
     next();
     let description: unknown;
     let shape: unknown;
@@ -960,6 +964,10 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       // { readOnlyHint: true }: notes for the client, not fields
       if (isPlainJson(shape) && Object.keys(shape as object).length) shape = undefined;
     } else {
+      // the settings, written here or in a constant of this file
+      const config = /^([A-Za-z_$][\w$]*)\s*,/.exec(source.slice(i));
+      const kept = config && valueStart(source, config[1], "js");
+      if (kept !== undefined && kept !== null) i = kept;
       if (source[i] !== "{") fail(at, "a registerTool() call without its settings written out");
       ({ description, inputSchema: shape } = map(new Set(["description", "inputSchema"])));
     }

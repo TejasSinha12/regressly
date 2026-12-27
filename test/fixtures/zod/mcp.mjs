@@ -15,6 +15,12 @@ function dialect(shape) {
 }
 const ReadArgs = z.object({ path: pathArg("The file to read"), tail: z.number().optional(), encoding: z.string().default("utf8") });
 
+const name = "echo";
+const config = { title: "Echo", description: "Echoes the text.", inputSchema: z.object({ text: z.string() }), icons: icons() };
+function icons() {
+  return undefined;
+}
+
 export function makeServer(db) {
   const server = new McpServer({ name: "travel", version: "1.0.0" });
 
@@ -49,6 +55,8 @@ export function makeServer(db) {
     },
     async () => ({ content: [] }),
   );
+
+  server.registerTool(name, config, async ({ text }) => ({ content: [{ type: "text", text }] }));
 
   // the older way
   server.tool("search_docs", "Searches the docs.", place, async () => ({ content: [] }));

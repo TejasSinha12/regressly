@@ -2324,6 +2324,20 @@
         ]
       }
     },
+    "echo": {
+      "description": "Echoes the text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
     "search_docs": {
       "description": "Searches the docs.",
       "input_schema": {
