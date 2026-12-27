@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { answerUses, formatScan, looksLikePrompt, scan, scanSource, toolUses } from "../src/scan.js";
 
@@ -351,5 +352,21 @@ describe("scan tells prompts of the same name apart", () => {
   it("gives each its own line when it can't be read, and goes by the method's name, not the class's", () => {
     const source = "class PromptA:\n    def prompt(self):\n        return 'a'.join(x)\n    def docs(self):\n        return 'a'.join(x)\n\nclass PromptB:\n    def prompt(self):\n        return 'b'.join(x)\n    def docs(self):\n        return 'b'.join(x)\n";
     expect(scanSource(source, "p.py").map((f) => [f.name, f.line])).toEqual([["PromptA.prompt", 2], ["PromptB.prompt", 8]]);
+  });
+});
+
+describe("scan and the app's own tests", () => {
+  it("skips test files in a folder, and reads one given by name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-scan-tests-"));
+    try {
+      const text = 'PROMPT = "You are an assistant. Answer the question in JSON, step by step."\n';
+      for (const name of ["app.py", "test_app.py", "app_test.py", "conftest.py", "contest.py"]) await writeFile(join(dir, name), text);
+      for (const name of ["a.ts", "a.test.ts", "a.spec.tsx", "latest.js"]) await writeFile(join(dir, name), "export const " + text);
+      const files = async (path: string) => (await scan([path])).map((f) => f.file.split("/").at(-1));
+      expect(await files(dir)).toEqual(["a.ts", "app.py", "contest.py", "latest.js"]);
+      expect(await files(join(dir, "test_app.py"))).toEqual(["test_app.py"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

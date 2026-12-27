@@ -152,6 +152,8 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
 }
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
+/** The app's own tests: the text in them is made for the test, not for the model. A test file given by name is scanned. */
+const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|spec|stories)\.[cm]?[jt]sx?$/;
 const MAX_FILE = 512 * 1024;
 
 /** Words that show up in prompts far more than in other strings. */
@@ -238,7 +240,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
       if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) await walk(child);
-      else if (entry.isFile() && languageOf(child) && !/\.(d\.ts|min\.js)$/.test(entry.name)) {
+      else if (entry.isFile() && languageOf(child) && !/\.(d\.ts|min\.js)$/.test(entry.name) && !TEST_FILE.test(entry.name)) {
         if ((await stat(child)).size <= MAX_FILE) files.push(child);
       }
     }
