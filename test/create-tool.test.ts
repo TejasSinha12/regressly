@@ -32,4 +32,16 @@ describe("createTool() of the app's own", () => {
     const code = `import { createTool } from "@mastra/core/tools";\nexport const weatherTool = createTool({ id: "get-weather", description: "Weather.", inputSchema: z.object({ city: z.string() }), execute });\n`;
     expect(scanSource(code, "a.ts")).toMatchObject([{ name: "weatherTool", tools: ["weatherTool"] }]);
   });
+  it("given straight to a call is known by its name", () => {
+    const code = `export default { setup(api) {
+  api.registerTool(
+    createTool({ name: "web_search", description: "Searches.", inputSchema: ${schema}, execute }),
+  );
+  // api.registerTool(createTool({ name: "old", description: "Old.", inputSchema: ${schema}, execute }))
+  api.registerTool(createTool({ name: "web-fetch", description: "Fetches.", inputSchema: z.object({}), execute }));
+} };
+`;
+    expect(extractData(code, "web_search", "a.ts").value).toMatchObject({ name: "web_search", description: "Searches." });
+    expect(scanSource(code, "a.ts").map((f) => [f.name, f.line, !!f.unreadable])).toEqual([["web_search", 3, false], ["web-fetch", 6, true]]);
+  });
 });

@@ -451,9 +451,14 @@ export function mcpTools(source: string): { name: string; at: number }[] {
 
 const INNER_TOOL = /^[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?=(?:tool|createTool|betaZodTool|betaTool|new[ \t]+Dynamic(?:Structured)?Tool)[ \t]*\()/gm;
 
-/** Tools made inside a function, `function tools(db) { const search = tool({...}); ... }`: by variable, where the call starts. */
+/** createTool({ name: "web_search", ... }) given straight to a call, api.registerTool(createTool({...})): known by the tool's name. */
+const PASSED_TOOL = /\(\s*(?=(?:tool|createTool|betaZodTool|betaTool)\s*\(\s*\{\s*name\s*:\s*(["'`])([\w$-]+)\1)/g;
+
+/** Tools made inside a function, `function tools(db) { const search = tool({...}); ... }`: by variable, where the call starts; and tools without one, by their name. */
 export function innerTools(source: string): { name: string; at: number }[] {
-  return [...source.matchAll(INNER_TOOL)].map((m) => ({ name: m[1], at: m.index + m[0].length }));
+  const kept = [...source.matchAll(INNER_TOOL)].map((m) => ({ name: m[1], at: m.index + m[0].length }));
+  const passed = [...source.matchAll(PASSED_TOOL)].filter((m) => !/^\s*(?:\/\/|\*)/.test(source.slice(source.lastIndexOf("\n", m.index) + 1, m.index + 1)));
+  return [...kept, ...passed.map((m) => ({ name: m[2], at: m.index + m[0].length }))];
 }
 
 /** `from` reads the value that starts there instead of the constant's own; `given` holds the parameters of a helper function called with them. */
