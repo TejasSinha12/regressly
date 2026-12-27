@@ -5,6 +5,7 @@
   "@openai/agents": "0.25.0",
   "@anthropic-ai/sdk": "1.25.0",
   "@modelcontextprotocol/sdk": "1.32.3",
+  "@mastra/core": "1.91.0",
   "tools": {
     "choices": {
       "description": "Enums, literals, booleans and unions.",
@@ -2384,6 +2385,99 @@
       "input_schema": {
         "type": "object",
         "properties": {}
+      }
+    }
+  },
+  "mastra": {
+    "bookTrip": {
+      "description": "Books a trip.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Where to"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 30
+          },
+          "cabin": {
+            "default": "economy",
+            "type": "string",
+            "enum": [
+              "economy",
+              "business"
+            ]
+          },
+          "stops": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                },
+                "nights": {
+                  "default": 1,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "city",
+          "stops",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "listTrips": {
+      "description": "Lists the trips.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "search": {
+      "description": "Searches the trips.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "dates": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
       }
     }
   }

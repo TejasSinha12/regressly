@@ -1,13 +1,14 @@
 // Write the JSON Schema real libraries send for the zod tools in test/fixtures/zod/: the Vercel AI SDK's tool()
 // (tools.mjs), LangChain JS's tool(fn, { schema }) (langchain.mjs) and the OpenAI Agents SDK's tool({ name,
 // parameters }) (agents.mjs), and Anthropic's own betaZodTool() and betaTool() (anthropic.mjs),
-// and what an MCP server lists for the tools it is given (mcp.mjs).
+// and what an MCP server lists for the tools it is given (mcp.mjs), and
+// what a Mastra agent sends for createTool() (mastra.mjs).
 //
 // test/zod-real.test.ts compares regressly's schemas with this file, so regressly's zod reader is checked against
 // real library output, not against what their docs say. CI has none of these packages, so the output is saved.
 // Run it from any folder where they are installed:
 //
-//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents @anthropic-ai/sdk @modelcontextprotocol/sdk
+//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents @anthropic-ai/sdk @modelcontextprotocol/sdk @mastra/core
 //   node /path/to/regressly/scripts/zod-schemas.mjs > /path/to/regressly/test/fixtures/zod/schemas.json
 //
 // The fixtures are copied next to that folder's node_modules so their imports resolve. The "$schema" line the
@@ -65,6 +66,29 @@ for (const tool of (await client.listTools()).tools) {
 }
 await client.close();
 
+// a Mastra agent with a stand-in model that keeps the tools it is sent. Mastra words limits differently for OpenAI,
+// Anthropic and Google models; a provider it doesn't know gets the schema before that
+const { Agent } = await import(pathToFileURL(require.resolve("@mastra/core/agent")).href);
+let sent;
+const model = {
+  specificationVersion: "v2",
+  provider: "stand-in",
+  modelId: "stand-in",
+  supportedUrls: {},
+  doGenerate: async ({ tools }) => {
+    sent = tools;
+    return { content: [{ type: "text", text: "ok" }], finishReason: "stop", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, warnings: [] };
+  },
+};
+model.doStream = async ({ tools }) => {
+  sent = tools;
+  throw new Error("only the tools are needed");
+};
+await new Agent({ id: "check", name: "check", instructions: "x", model, tools: { ...(await load("mastra.mjs")) } }).generate("hi", { maxRetries: 0 }).catch(() => {});
+const mastra = {};
+for (const tool of sent) mastra[tool.name] = { description: tool.description, input_schema: withoutSchemaLine(tool.inputSchema) };
+
 console.log(
-  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), "@anthropic-ai/sdk": version("@anthropic-ai/sdk"), "@modelcontextprotocol/sdk": version("@modelcontextprotocol/sdk"), tools: ai, langchain, agents, anthropic, mcp }, null, 2),
+  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), "@anthropic-ai/sdk": version("@anthropic-ai/sdk"), "@modelcontextprotocol/sdk": version("@modelcontextprotocol/sdk"), "@mastra/core": version("@mastra/core"), tools: ai, langchain, agents, anthropic, mcp, mastra }, null, 2),
 );
+process.exit(0);

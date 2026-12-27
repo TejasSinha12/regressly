@@ -10,6 +10,7 @@ const files: Record<string, string> = {
   "langchain.mjs": readFileSync(new URL("langchain.mjs", dir), "utf8"),
   "agents.mjs": readFileSync(new URL("agents.mjs", dir), "utf8"),
   "mcp.mjs": readFileSync(new URL("mcp.mjs", dir), "utf8"),
+  "mastra.mjs": readFileSync(new URL("mastra.mjs", dir), "utf8"),
   "anthropic.mjs": readFileSync(new URL("anthropic.mjs", dir), "utf8"),
 };
 const saved = JSON.parse(readFileSync(new URL("schemas.json", dir), "utf8")) as {
@@ -19,6 +20,8 @@ const saved = JSON.parse(readFileSync(new URL("schemas.json", dir), "utf8")) as 
   "@openai/agents": string;
   "@anthropic-ai/sdk": string;
   "@modelcontextprotocol/sdk": string;
+  "@mastra/core": string;
+  mastra: Record<string, { description: string; input_schema: Record<string, unknown> }>;
   mcp: Record<string, { description: string; input_schema: Record<string, unknown> }>;
   anthropic: Record<string, { description: string; input_schema: Record<string, unknown> }>;
   agents: Record<string, { description: string; input_schema: Record<string, unknown> }>;
@@ -48,3 +51,4 @@ describe(`zod tools match what LangChain JS (@langchain/core ${saved["@langchain
 describe(`zod tools match what the OpenAI Agents SDK (@openai/agents ${saved["@openai/agents"]}) sends with zod ${saved.zod}`, () => check("agents.mjs", saved.agents));
 describe(`tools made with Anthropic's SDK (${saved["@anthropic-ai/sdk"]}) match what it sends with zod ${saved.zod}`, () => check("anthropic.mjs", saved.anthropic, ["bookFlight", "search"]));
 describe(`tools of an MCP server (@modelcontextprotocol/sdk ${saved["@modelcontextprotocol/sdk"]}) match what it lists with zod ${saved.zod}`, () => check("mcp.mjs", saved.mcp));
+describe(`tools of a Mastra agent (@mastra/core ${saved["@mastra/core"]}) match what it sends with zod ${saved.zod}`, () => check("mastra.mjs", saved.mastra));

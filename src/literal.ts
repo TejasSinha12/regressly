@@ -449,7 +449,7 @@ export function mcpTools(source: string): { name: string; at: number }[] {
   });
 }
 
-const INNER_TOOL = /^[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?=(?:tool|betaZodTool|betaTool|new[ \t]+Dynamic(?:Structured)?Tool)[ \t]*\()/gm;
+const INNER_TOOL = /^[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?=(?:tool|createTool|betaZodTool|betaTool|new[ \t]+Dynamic(?:Structured)?Tool)[ \t]*\()/gm;
 
 /** Tools made inside a function, `function tools(db) { const search = tool({...}); ... }`: by variable, where the call starts. */
 export function innerTools(source: string): { name: string; at: number }[] {
@@ -695,6 +695,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       const after = source.slice(i + word.length).match(/^\s*([.(])/)?.[1];
       if (word === "z" && after === ".") return zod();
       if (word === "tool" && after === "(") return toolCall();
+      if (word === "createTool" && after === "(") return createdTool();
       if ((word === "betaZodTool" || word === "betaTool") && after === "(") return anthropicTool(word);
       const made = /^new\s+(DynamicStructuredTool|DynamicTool)\s*\(/.exec(source.slice(i, i + 60));
       if (made) return langchainClass(made[1] as "DynamicTool" | "DynamicStructuredTool", made[0].length);
@@ -1006,6 +1007,36 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       input_schema: zod ? plainJson(closeObjects(outputSchema((inputSchema as ZodSchema).schema))) : inputSchema,
       [AI_TOOL]: true,
     };
+  }
+
+  /**
+   * createTool({ id, description, inputSchema, execute }): Mastra's, which names a tool after its key as the AI SDK does,
+   * or a function of the app's own. What that one does with a zod schema only the app knows, so it needs plain JSON Schema.
+   */
+  function createdTool(): Record<string | symbol, unknown> {
+    const at = i;
+    i += "createTool".length;
+    skip();
+    i++; // (
+    skip();
+    if (source[i] !== "{") fail(at, "a createTool() call without its settings written out");
+    const { name: toolName, description, inputSchema, parameters } = map(TOOL_KEYS);
+    skip();
+    if (source[i] === ",") i++;
+    skip();
+    if (source[i] !== ")") fail(i, "expected )");
+    i++;
+    if (description !== undefined && typeof description !== "string") fail(at, "a createTool() whose description isn't text");
+    const told = description !== undefined ? { description } : {};
+    if (/^\s*import\s*\{[^}]*\bcreateTool\b[^}]*\}\s*from\s*["']@mastra\//m.test(source)) {
+      if (inputSchema !== undefined && !(inputSchema instanceof ZodSchema) && !isPlainJson(inputSchema)) fail(at, "a createTool() whose inputSchema isn't zod or a JSON Schema written out");
+      const schema = inputSchema instanceof ZodSchema ? sentSchema(inputSchema, "ai-sdk") : plainJson(closeObjects((inputSchema as Record<string, unknown> | undefined) ?? { type: "object", properties: {} }));
+      return { ...told, input_schema: schema, [AI_TOOL]: true };
+    }
+    const schema = inputSchema ?? parameters;
+    if (typeof toolName !== "string") fail(at, "a createTool() of the app's own, without a name written out");
+    if (!isPlainJson(schema)) fail(at, "a createTool() of the app's own whose schema isn't JSON Schema written out");
+    return { name: toolName, ...told, input_schema: schema, [AI_TOOL]: true };
   }
 
   /** `tool({ description, inputSchema, execute })` or LangChain's `tool(fn, { name, description, schema })`. */

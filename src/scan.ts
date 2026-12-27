@@ -64,7 +64,7 @@ function toolNames(value: unknown, name: string): string[] | undefined {
   return names.length && names.every((n) => n) ? (names as string[]) : undefined;
 }
 
-const TOOL_MAKERS = ["tool", "betaZodTool", "betaTool", "Tool", "StructuredTool", "DynamicTool", "DynamicStructuredTool"];
+const TOOL_MAKERS = ["tool", "createTool", "betaZodTool", "betaTool", "Tool", "StructuredTool", "DynamicTool", "DynamicStructuredTool"];
 
 /**
  * `const getWeather = tool({...})`, `const search = new DynamicStructuredTool({...})` (or DynamicTool), a function
@@ -81,7 +81,7 @@ function makesTool(source: string, name: string): boolean {
     return true; // it returns one in several places
   }
   if (valueStart(source, name, "js") === undefined) return false;
-  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|betaZodTool|betaTool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
+  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|createTool|betaZodTool|betaTool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
 /**
@@ -159,7 +159,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
         // new Set(["search"]) or frozenset({...}): names of tools, not tools; registerTools(server) gives them to a server
         if (/^"(?:new|frozenset|set)" is/.test(why) || (!python && /^(?:register|load|add|init|setup)[A-Z]/.test(name) && !makesTool(source, name))) continue;
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
-        if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
+        if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|createTool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
       }
     }
