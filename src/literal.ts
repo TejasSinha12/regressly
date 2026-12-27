@@ -1,4 +1,4 @@
-import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
+import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, returnedTool, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
@@ -437,7 +437,7 @@ function claudeToolClass(source: string, name: string, path: string, seen: Set<s
 function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
-  const start = from ?? valueStart(source, name, language);
+  const start = from ?? (language === "js" ? returnedTool(source, name, path) : undefined) ?? valueStart(source, name, language);
   if (start === undefined && language === "python") {
     const own = claudeToolClass(source, name, path, seen, files);
     if (own) return own;
@@ -632,6 +632,27 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         return zodContinue(start, zodChain(), (what) => fail(at, what));
       }
     }
+    // { search: searchTool(stream) }: the tool that function returns, which doesn't depend on what it's given
+    if (word && language === "js" && !/^(?:tool|async|function|new)$/.test(word) && /^\s*\(/.test(source.slice(i + word.length))) {
+      let found: { value: unknown } | undefined;
+      try {
+        found = constant(word, at);
+      } catch (error) {
+        // the function was looked for in the other file and makes no tool there
+        if (error instanceof CodeError && error.message.includes("is imported from another file")) fail(at, `a call to ${word}()`);
+        throw error;
+      }
+      if ((found?.value as Record<symbol, unknown> | undefined)?.[AI_TOOL]) {
+        i += word.length;
+        skip();
+        do {
+          i++;
+          skipCode();
+        } while (source[i] === ",");
+        i++;
+        return found!.value;
+      }
+    }
     if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
       const found = constant(word, at);
       if (found !== undefined) {
@@ -703,6 +724,8 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
+    // a function that makes a tool, whether it's called here or only named
+    if (language === "js" && !seen.has(word) && returnedTool(source, word, path) !== undefined) return { value: readConstant(source, word, path, seen, files).value };
     if (language === "js" && seen.has(word)) {
       const tree = treeRef(source, word, path, files);
       if (tree) return { value: tree };

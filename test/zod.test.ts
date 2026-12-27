@@ -108,7 +108,6 @@ describe("reading tool() and zod schemas from code", () => {
   it("refuses what it can't copy, naming why and where", () => {
     expect(() => extractData(aiSdk, "broken", "lib/tools.ts")).toThrow(/line 46 \("kinds" is imported from another file/);
     expect(() => extractData(aiSdk, "odd", "lib/tools.ts")).toThrow(/\.cuid2\(\) is a zod method regressly can't copy yet \(on a string\)/);
-    expect(() => extractData("export const t = ({ s }) => { return tool({}) };", "t", "a.ts")).toThrow(/a function with a body/);
   });
 
   it("reads OpenAI Agents SDK and LangChain tools, which name themselves", () => {
@@ -487,5 +486,46 @@ describe("checks the model never sees", () => {
       required: ["a", "b"],
       additionalProperties: false,
     });
+  });
+});
+
+describe("tools made by a function with a body", () => {
+  const code = `import { tool } from "ai";
+import { z } from "zod";
+export function searchTool(stream?: Writer<{ a: string }>) {
+  const log = () => { return "x"; };
+  return tool({ description: "Search.", inputSchema: z.object({ q: z.string() }), execute: async ({ q }) => { return { q }; } });
+}
+export const bookTool = async ({ user }: { user: string }): Promise<Tool> => {
+  return tool({ description: "Book.", inputSchema: z.object({}) });
+};
+export function pick(kind: string) {
+  if (kind === "a") return tool({ description: "A", inputSchema: z.object({}) });
+  return tool({ description: "B", inputSchema: z.object({}) });
+}
+export function named(description: string) {
+  return tool({ description, inputSchema: z.object({}) });
+}
+export const tools = { search: searchTool, book: bookTool };
+export const called = { search: searchTool(writer, (x) => [x, 1]), book: bookTool({ user: "a", id: 2 }), both: arrow(1) };
+const arrow = (n: number) => tool({ description: "Arrow.", inputSchema: z.object({}) });
+export const asked = pick("a");
+`;
+  const read = (name: string) => extractData(code, name, "tools.ts").value as Record<string, any>;
+  it("reads the tool the function returns", () => {
+    expect(read("searchTool")).toMatchObject({ description: "Search.", input_schema: { properties: { q: { type: "string" } } } });
+    expect(read("bookTool").description).toBe("Book.");
+    expect(read("tools")).toMatchObject({ search: { description: "Search." }, book: { description: "Book." } });
+  });
+  it("follows a call to such a function in a list of tools, also one from another file", () => {
+    expect(read("called")).toMatchObject({ search: { description: "Search." }, book: { description: "Book." }, both: { description: "Arrow." } });
+    const files: Record<string, string> = { "tools.ts": code };
+    const list = 'import { searchTool } from "./tools";\nexport const t = { find: searchTool(null) };\n';
+    expect(extractData(list, "t", "list.ts", { path: "list.ts", read: (p) => files[p] }).value).toMatchObject({ find: { description: "Search." } });
+    expect(() => read("asked")).toThrow();
+  });
+  it("refuses one that returns several, or that needs its arguments", () => {
+    expect(() => read("pick")).toThrow("it returns a tool in 2 places");
+    expect(() => read("named")).toThrow(/a shorthand key that names a variable: `description/);
   });
 });

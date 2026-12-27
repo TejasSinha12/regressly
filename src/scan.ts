@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
-import { CodeError, definitionLine, extractPrompt, placesOf, languageOf } from "./code.js";
+import { CodeError, definitionLine, extractPrompt, placesOf, returnedTool, languageOf } from "./code.js";
 import { extractData, importsOf, jsClass, valueStart } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
@@ -70,6 +70,11 @@ function toolNames(value: unknown, name: string): string[] | undefined {
  */
 function makesTool(source: string, name: string): boolean {
   if (new RegExp(`^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+${name.replace(/\$/g, "\\$")}\\s+extends\\s+(?:StructuredTool|Tool|DynamicStructuredTool|DynamicTool)\\b`, "m").test(source)) return true;
+  try {
+    if (returnedTool(source, name, "") !== undefined) return true;
+  } catch {
+    return true; // it returns one in several places
+  }
   return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
@@ -125,7 +130,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
     const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
     if (python === "function" || (python === "class" && !uses.has(name))) continue;
     // a name the file only imports is listed where it is defined
-    if (!python && valueStart(source, name, languageOf(path)!) === undefined && !jsClass(source, name)) continue;
+    if (!python && valueStart(source, name, languageOf(path)!) === undefined && !jsClass(source, name) && !makesTool(source, name)) continue;
     try {
       const { value, line } = extractData(source, name, path, { path, read: readOther });
       const tools = toolNames(value, name);
@@ -139,7 +144,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       if (((TOOLS_NAME.test(name) && !isComponent(name, path)) || makesTool(source, name) || python) && /built with code at line (\d+)/.test(error.message)) {
-        const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:(?:const|let|var|class)\\s+)?`;
+        const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:(?:const|let|var|class|function)\\s+)?`;
         const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them

@@ -922,3 +922,44 @@ export function placesOf(source: string, name: string, path: string): string[] {
 export function definitionLine(source: string, name: string, path: string): number {
   return lineOf(source, definitionOf(source, name, languageOf(path)!)?.index ?? 0);
 }
+
+/**
+ * Where the tool starts that a top-level function makes and returns: `export function searchTool(db) { return tool({...}); }`,
+ * also with an arrow and a body. Undefined when `name` isn't such a function; a CodeError when it returns one in several places.
+ */
+export function returnedTool(source: string, name: string, path: string): number | undefined {
+  const at = placesOfWord(source, name).find((place) => {
+    const line = source.slice(source.lastIndexOf("\n", place - 1) + 1, place);
+    if (/^(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?function[ \t]+$/.test(line)) return true;
+    return /^(?:export[ \t]+)?(?:const|let|var)[ \t]+$/.test(line) && /^[^=\n]*=\s*(?:async\s*)?(?:\(|[\w$]+\s*=>)/.test(source.slice(place + name.length, place + name.length + 300));
+  });
+  if (at === undefined) return undefined;
+  const isFunction = /function[ \t]+$/.test(source.slice(Math.max(0, at - 20), at));
+  return withTokens(source, "js", at + name.length, (tokens) => {
+    const text = (n: number) => (tokens[n]?.kind === "string" ? undefined : (tokens[n] as Other | undefined)?.text);
+    // the body: the first { outside parentheses; of an arrow function, the one right after =>
+    let depth = 0;
+    let open = -1;
+    for (let i = 0; i < tokens.length && open < 0; i++) {
+      const t = text(i);
+      if (t === "(") depth++;
+      else if (t === ")") depth--;
+      else if (depth === 0 && isFunction && t === "{") open = i;
+      else if (depth === 0 && !isFunction && t === "=>") {
+        if (text(i + 1) !== "{") return undefined;
+        open = i + 1;
+      }
+    }
+    if (open < 0) return undefined;
+    const found: number[] = [];
+    let braces = 0;
+    for (let i = open; i < tokens.length; i++) {
+      const t = text(i);
+      if (t === "{") braces++;
+      else if (t === "}" && --braces === 0) break;
+      else if (t === "return" && ((text(i + 1) === "tool" && text(i + 2) === "(") || (text(i + 1) === "new" && /^Dynamic(?:Structured)?Tool$/.test(text(i + 2) ?? "")))) found.push(tokens[i + 1].start);
+    }
+    if (found.length > 1) throw new CodeError(`${name} in ${path} is built with code at line ${lineOf(source, found[1])} (it returns a tool in ${found.length} places), so regressly can't tell which one to read. Copy the one you need into the test file`);
+    return found[0];
+  });
+}
