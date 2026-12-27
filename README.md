@@ -259,9 +259,26 @@ key of a dict (`{PROMPTS['rules']}`), and a constant of a file imported whole (`
 prompt: { file: ../app/prompts.py, name: ShortPrompts.ask }
 ```
 
-A value joined to the text (`"Rules: " + rules`) becomes a var as well. When code builds the prompt in other ways
-(joins a list, adds parts with `if`, uses `%`), regressly says so instead
-of guessing, and the test copies that prompt.
+**Prompts written straight into a call** have no name of their own. They are called by the function around them, or the
+constant the call is kept in, and what the text is given as:
+
+```python
+def plan(task):
+    return client.chat.completions.create(messages=[
+        {"role": "system", "content": "You are a planner. Answer in JSON."},      # plan.system
+        {"role": "user", "content": f"Plan this: {task}"},                         # plan.user
+    ])
+
+triage = Agent(name="Triage", instructions="You send the customer on.")         # triage.instructions
+```
+
+When one function gives the same key several texts, `return: 2` reads the second. The docstring of a DSPy signature is
+its prompt, and is called by the class (`name: PolishPage`). It holds the instructions; the fields DSPy adds are not in it.
+
+A value joined to the text (`"Rules: " + rules`) becomes a var as well, and a list of lines is joined as the app joins it
+(`[ROLE, "Answer in JSON."].join("\n")`, `"\n".join([...])`) when every line is written out. When code builds the prompt
+in other ways (adds lines in a loop or with `if`, uses `%`), regressly says so instead of guessing, and the test copies
+that prompt.
 
 `regressly scan` lists every prompt it can read, with the line to paste. On
 [gpt-researcher](https://github.com/assafelovic/gpt-researcher)'s `prompts.py` it finds 20 prompts it can read,
@@ -277,7 +294,7 @@ Found 20 prompts regressly can read from the code:
   ...
 ```
 
-On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 10 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
+On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:
 
 ```
@@ -446,9 +463,13 @@ tools: { file: ../lib/tools.ts, name: [searchTool, bookTool] } # one constant pe
 |---|---|
 | plain definitions | lists and objects written out in Python, JS or TS |
 | Vercel AI SDK | `tool({ inputSchema })` with zod |
+| Mastra | `createTool({ inputSchema })` with zod |
+| Anthropic's SDK | `betaZodTool()` and `betaTool()` in JS |
+| an MCP server | `server.registerTool("search", {...})` in JS and `@mcp.tool()` in Python, by the tool's name |
 | LangChain | `@tool`, `StructuredTool`, `Tool`, tool classes, bound Pydantic models; `tool()` and tool classes in JS |
 | OpenAI Agents SDK | `@function_tool` in Python, `tool()` in JS |
 | OpenAI in Python | `pydantic_function_tool(...)` |
+| the app's own | tool classes with `name`, `description` and `input_schema`, `createTool({...})` with JSON Schema |
 
 regressly turns these into the JSON Schema the library itself sends. The test suite compares them with saved output
 of the real libraries. Imports from other files of the app are followed, no app code is run, and anything regressly

@@ -33,6 +33,11 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   `dedent(...)`, `.strip()` and strings joined inside parentheses are handled, and a value joined to the text
   (`"Rules: " + rules`) becomes a var. A prompt in a class, object or dict is `name: Prompts.ask`; use that form when
   two of them have a prompt of the same name, since a plain name reads the first.
+- **If the prompt is written straight into a call** (`messages=[{"role": "system", "content": "..."}]`,
+  `generateText({ system: "..." })`, `Agent(instructions="...")`), name the function or constant around it and what the
+  text is given as: `name: plan.system`, `name: triage_agent.instructions` (scan prints it). A DSPy signature's docstring
+  is `name: ClassName`. A list of lines joined with `.join("\n")` / `"\n".join([...])` is read when each line is
+  written out.
 - **A function that returns a different prompt in each branch** (scan says `returns a prompt in 2 places`) is read
   up to its first return. Add `return: 2` (and so on) to read another: `{ file: ..., name: systemPrompt, return: 2 }`.
   Test each branch the app really uses, one test file per branch.
@@ -43,7 +48,7 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   prompt (scan says `built from: ...`). Two placeholders that differ only in a string get names of their own:
   `{task['title']}` and `{task['query']}` become `task` and `task_query`.
   If a case misses vars, the error lists all of them at once: add them, don't remove the prompt.
-- **If code builds the prompt in other ways** (joins lists, adds pieces with `if`, uses `%`), regressly says so;
+- **If code builds the prompt in other ways** (joins a list made by a loop, adds pieces with `if`, uses `%`), regressly says so;
   then copy the prompt **exactly** as the app sends it, turning the parts that vary into `{{placeholders}}`, and
   add a comment naming the function it came from.
 - Values every case shares (a company name, the same shop notes) go in a file-level `vars:` block; a case's own
@@ -89,6 +94,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   with the strict schema openai-python sends for the first, so point at that list rather than at the model alone.
   When the call is made inside the request (`tools=[openai.pydantic_function_tool(Query)]`), add `strict: true`:
   `tools: { file: ../app/agent.py, name: Query, strict: true }` (scan prints it).
+  Tools given to an MCP server (`server.registerTool("search", {...})`, `@mcp.tool()`), Anthropic's `betaZodTool({...})`,
+  Mastra's `createTool({...})`, tools made inside a function and tool classes with `name`, `description` and
+  `input_schema` work too: use the name scan prints.
   regressly reads the type hints, `Field(...)`, `Annotated[...]` and docstring the way the framework does, and leaves
   out parameters the framework fills in (`RunnableConfig`, `InjectedToolArg`, `RunContextWrapper`, `ToolContext`).
   Names imported from the app's own files are followed: JS/TS relative imports and tsconfig.json path aliases

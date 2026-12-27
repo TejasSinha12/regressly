@@ -88,8 +88,20 @@ The schema is the one each library really sends, not just what zod would write:
 | LangChain JS `tool(fn, { schema })` and `new DynamicStructuredTool({ schema })` | zod 4's output schema made strict: a field with a `.default()` is required, every object is closed. A JSON Schema written out is sent as it is | real `@langchain/core` 1.5 + zod 4.6 output |
 | LangChain JS `tool(fn, {...})` with parts left out, `new DynamicTool({...})` | no `schema`, or a `z.string()` one: one text field called `input`. `tool()` with no description sends the schema's description, or "`<name>` tool" | real `@langchain/core` 1.5 output |
 | LangChain JS tool classes: `class X extends StructuredTool` / `Tool`, a `DynamicStructuredTool` subclass | the class's `schema` field, sent like `tool(fn, { schema })`; a `Tool` subclass takes one text field, `input`. No description field means none is sent | real `@langchain/core` 1.5 + zod 4.6 output |
-| OpenAI Agents SDK `tool({ name, parameters })` | always strict. zod 4's schema with every field required and every object closed, when every optional field is also nullable; otherwise (a plain `.optional()`, a record, a loose object) the SDK's own converter for the whole tool: no limits, formats or defaults, integers as numbers, optional fields as `anyOf [field, null]` | real `@openai/agents` 0.23 + zod 4.6 output, both routes |
-| OpenAI Agents SDK, plain JSON Schema `parameters` | strict unless `strict: false`: every object with properties closed and fully required, optional fields made nullable, limits kept. `oneOf`, `allOf` and other keywords the SDK refuses in strict mode are refused | real `@openai/agents` 0.23 output |
+| OpenAI Agents SDK `tool({ name, parameters })` | always strict. zod 4's schema with every field required and every object closed, when every optional field is also nullable; otherwise (a plain `.optional()`, a record, a loose object) the SDK's own converter for the whole tool: no limits, formats or defaults, integers as numbers, optional fields as `anyOf [field, null]` | real `@openai/agents` 0.25 + zod 4.6 output, both routes |
+| OpenAI Agents SDK, plain JSON Schema `parameters` | strict unless `strict: false`: every object with properties closed and fully required, optional fields made nullable, limits kept. `oneOf`, `allOf` and other keywords the SDK refuses in strict mode are refused | real `@openai/agents` 0.25 output |
+
+| Anthropic's SDK, `betaZodTool({ inputSchema })` and `betaTool({...})` | zod 4's output schema with every object closed; `betaTool()` sends its JSON Schema as it is | real `@anthropic-ai/sdk` 1.25 + zod 4.6 output |
+| MCP server, `server.registerTool(name, { inputSchema })` and the older `server.tool(name, ...)` | what the server lists to a client. The tool is known by its name in the call | a real `@modelcontextprotocol/sdk` 1.32 server and client |
+| Mastra `createTool({ id, inputSchema })` | like the AI SDK, and named after its key in the agent's `tools`. For OpenAI, Anthropic and Google models Mastra then moves limits such as `max(40)` into the description; regressly sends them as limits | a real `@mastra/core` 1.91 agent with a stand-in model |
+
+A `createTool()` that isn't Mastra's is a function of the app's own. With JSON Schema written out it is read; with zod it is
+refused, because only the app knows how it turns zod into JSON Schema.
+
+Tools don't need a constant of their own. One made inside a function (`const search = tool({...})` in `makeTools(db)`)
+is known by its variable, one given straight to a call (`api.registerTool(createTool({ name: "web_search", ... }))`) by
+its name. Text filled in with constants (`` `At most ${MAX} results.` ``), spreads of constants (`...baseFields`), and
+small functions that only return a schema (`pathArg("The file")`) are filled in.
 
 The check lives in `test/fixtures/zod/`: a file of tools using every zod type and method regressly knows, and the
 output the real libraries gave for it (saved by `scripts/zod-schemas.mjs`). regressly's schemas are identical,
@@ -366,20 +378,21 @@ Found 5 tool lists the app gives the model:
 ```
 
 On [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts)
-scan reads 3 tool lists (one is the financial data analyst's `tools` in `app/api/finance/route.ts`; `vizTools` keeps
-a `handler` function next to each definition, which is skipped) and names 1 built with code:
+scan reads 10 tool lists (`vizTools` keeps a `handler` function next to each definition, which is skipped; the six tools
+of the Cloudflare worker are made with Anthropic's `betaZodTool()`) and names 1 built with code. Four of them:
 
 ```
-Found 3 tool lists the app gives the model:
-
-  computer-use-best-practices/dev_ui/localization_demo/server.py:43  _POINT_AT_TOOL  (1 tool: point_at)
-    tools: { file: ../computer-use-best-practices/dev_ui/localization_demo/server.py, name: _POINT_AT_TOOL }
+  agents/tools/calculator_mcp.py:13  calculator  (1 tool: calculator)
+    tools: { file: ../agents/tools/calculator_mcp.py, name: calculator }
 
   financial-data-analyst/app/api/finance/route.ts:27  tools  (1 tool: generate_graph_data)
     tools: { file: ../financial-data-analyst/app/api/finance/route.ts, name: tools }
 
   managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts:15  vizTools  (4 tools: show_payoff_timeline, show_growth_projection, show_budget_breakdown, show_comparison)
     tools: { file: ../managed-agents/copilot-kit-ag-ui/server/src/vizTools.ts, name: vizTools }
+
+  managed-agents/self-hosted-sandboxes/cloudflare-worker/src/tools.ts:35  read  (1 tool: read)
+    tools: { file: ../managed-agents/self-hosted-sandboxes/cloudflare-worker/src/tools.ts, name: read }
 
 1 tool list is built with code regressly can't read, so a test needs a copy in its tools: list:
 

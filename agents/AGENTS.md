@@ -8,7 +8,8 @@ placeholders become vars; add `return: 2` to read a function's second returned p
 `npx regressly scan` lists the prompts in the code with the line to paste, the tool lists the app gives the model, and the
 Pydantic or zod models it asks its answers in. Code in a
 placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
-prompts a prompt uses by name are filled in. Only prompts that code assembles (joins, `if`, `%`) are copied
+prompts a prompt uses by name are filled in. A prompt written straight into a call is named by the function or constant
+around it and what it is given as (`plan.system`, `triage_agent.instructions`). Only prompts that code assembles (loops, `if`, `%`) are copied
 exactly as the app sends them. Long inputs live in files
 too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
@@ -39,7 +40,8 @@ field. A list such as
 When the call is made inside the request, point at the model with `strict: true` (scan prints it). Names imported from
 the app's own files (JS/TS relative imports and tsconfig.json path aliases like `@/lib/x`; Python `from .schemas import
 X` and package `__init__.py` files) are read from those files; point at the file that defines the tool or list.
-regressly never runs the tools; it checks which ones the model asked to call.
+Tools of an MCP server, Anthropic's `betaZodTool()`, Mastra's `createTool()` and tools made inside a function are read by
+the name scan prints. regressly never runs the tools; it checks which ones the model asked to call.
 
 - After changing a prompt, the model, or code that builds a prompt, run `npx regressly test --compare main` (it runs
   the same tests as they are on `main`). Without git, compare with a saved run instead:

@@ -25,7 +25,12 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   language and similarity checks, speed and cost limits, and `judge` rules graded by a model.
 - Prompts, tools and answer schemas are read from the app's own Python, JavaScript or TypeScript code: Pydantic, zod,
   dataclasses, TypedDicts, LangChain, the Vercel AI SDK and the OpenAI Agents SDK. Prompts built from constants of other
-  files are read whole, also from an object, class or dict of prompts (`name: Prompts.ask` points at one), and an answer schema may hold itself. No app code is run.
+  files are read whole, also from an object, class or dict of prompts (`name: Prompts.ask` points at one), and an answer
+  schema may hold itself. No app code is run.
+- Prompts written straight into a call are read by the function and what they are given as: `plan.system`,
+  `triage_agent.instructions`. So are DSPy signatures, and prompts written as a list of lines that is joined.
+- Tools of Anthropic's SDK (`betaZodTool`), Mastra (`createTool`) and MCP servers (`registerTool`, `@mcp.tool()`), and
+  tools made inside a function or by a small helper function.
 - Schemas for editors, which complete and check test files and `.regressly.yaml` as you type.
 - Cases from CSV, TSV, JSONL and JSON files, chats in progress, and replies after a tool call.
 
