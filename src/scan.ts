@@ -210,6 +210,8 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
       const own = name.split(".").at(-1)!;
+      // document.getElementById("prompt").value, page.locator("#message").first(): the string names a part of a page
+      if (languageOf(path) === "js" && /^[\w#.[\]=-]+$/.test(error.text ?? "")) continue;
       if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && /built with code/.test(error.message)) {
         const line = definitionLine(source, name, path);
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });

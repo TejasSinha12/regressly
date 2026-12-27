@@ -12,7 +12,10 @@ import { extname } from "node:path";
 
 export type Language = "python" | "js";
 
-export class CodeError extends Error {}
+export class CodeError extends Error {
+  /** The string the code starts from, when a method is called on it: "\\n" in "\\n".join(parts). */
+  text?: string;
+}
 
 const LANGUAGES: Record<string, Language> = {
   ".py": "python",
@@ -635,7 +638,9 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
     const trim = TRIMS[method];
     if (trim) template = trim(template);
     else if (method !== "format") {
-      throw new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
+      const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
+      error.text = literal.template;
+      throw error;
     }
     // only "...".strip() and friends chain; .format(...) has arguments and ends the prompt
     if (method === "format" || (tokens[k + 3] as Other | undefined)?.text !== ")") break;

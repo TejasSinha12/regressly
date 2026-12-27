@@ -326,8 +326,10 @@ describe("scan finds the schemas an app asks its answers in", () => {
     expect(names(`SYSTEM_PROMPT = """<document>{doc}</document> ${rules}"""\n`, "a.py")).toEqual(["SYSTEM_PROMPT"]);
     const tools = "export const Tools = ({ open }) => {\n  return <div>{open}</div>;\n};\nexport const tools = makeTools();\n";
     expect(names(tools, "bar.tsx")).toEqual(["tools"]);
+    expect(names('const prompt = document.getElementById("prompt").value;\nconst message = page.locator("[data-role=x]").first();\nconst systemPrompt = "\\n\\n".concat(parts);\n', "page.ts")).toEqual(["systemPrompt"]);
     const table = 'export const messageId = uuid("messageId").notNull();\nexport const message = text("message").notNull();\n';
-    expect(names(table, "schema.ts")).toEqual(["message"]);
+    expect(names(table, "schema.ts")).toEqual([]);
+    expect(names('const messageId = "a b".concat(c);\nconst message = "a b".concat(c);\n', "schema.ts")).toEqual(["message"]);
   });
 });
 
