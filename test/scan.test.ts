@@ -377,6 +377,11 @@ describe("scan and the app's own tests", () => {
 describe("scan keeps its list short and to the point", () => {
   it("leaves out programs and database queries kept in a string", () => {
     const more = " the user must answer the question in the context of the following task and instructions, in JSON, step by step, with the text of the document";
+    // error messages of Continue and LightRAG, and the usage of Stagehand's scripts
+    for (const start of ["Failed to parse colocated rule file {{path}}:", "Error converting invokable rule {{name}}:", "Couldn't read", "Cannot open", "Warning: token-limit truncation hit", "Usage: report.ts <exp> [options]"]) {
+      expect(looksLikePrompt(start + more, "message", ["path"]), start).toBe(false);
+      expect(looksLikePrompt(start + more, "repairPrompt", ["path"]), start).toBe(true);
+    }
     for (const code of ["import pandas as pd\nimport numpy", "from x import y\n", "() => { const refs = {};", "(() => {", "async function run() {", "SELECT a FROM b WHERE", "WITH x AS (SELECT 1)", "CREATE TABLE t ON"]) expect(looksLikePrompt(code + more, "prompt", []), code).toBe(false);
     for (const text of ["From the text below, answer", "Import rules: always answer", "Select the best answer from the list", "Update the document, set the tone", "With care, answer", "Function calling is on: answer"]) expect(looksLikePrompt(text + more, "prompt", []), text).toBe(true);
   });
