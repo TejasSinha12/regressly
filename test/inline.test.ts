@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { extractPrompt } from "../src/code.js";
+import { inlinePrompts } from "../src/inline.js";
+import { scanSource } from "../src/scan.js";
+
+const python = `import openai
+from textwrap import dedent
+
+class Planner:
+    """Plans research, step by step, for the user."""
+
+    async def plan(
+        self, task: str,
+    ) -> dict:
+        """Make a plan."""
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a research planner. "
+                    "Answer in JSON only, with the steps you must do."
+                ),
+            },
+            {"role": "user", "content": f"Plan this task: {task}. Answer with the following instructions in mind."},
+        ]
+        return await self.client.create(messages=messages)
+
+    def review(self, text):
+        return self.client.create(system="You are an editor. You must answer with the text and the task only.", messages=[])
+
+def outer():
+    def inner(q):
+        prompt = f"""
+Answer the question in the following context, step by step:
+{q}
+"""
+        return ask(prompt)
+    prompt = "You are the outer assistant. Answer the user step by step, and do not guess."
+    return ask(prompt)
+
+client.create(messages=[{"role": "developer", "content": "You are a script. Answer the user in JSON, please, with context."}])
+`;
+
+const js = `import { generateText } from "ai";
+export async function suggest(history: string): Promise<string> {
+  const { text } = await generateText({
+    model,
+    system: \`You suggest questions. The user must like the following: \${history}\`,
+    prompt: "Go on",
+  });
+  return text;
+}
+export const title = async (text: string) => {
+  return generateText({ model, system: "You write titles. Answer with the title for the context only.", prompt: text });
+};
+class Agent {
+  async run(input: string) {
+    const options: { system: string } = on ? system : "You are not a prompt";
+    return openai.chat.completions.create({ messages: [{ role: "system" as const, content: "You are an agent. Answer the user's question in JSON." }, { role: "user", content: input }] });
+  }
+}
+`;
+
+const template = (source: string, path: string, name: string) => extractPrompt(source, name, path).template;
+
+describe("prompts written inside a function", () => {
+  it("are read by the function and the role of the message, or the key they are given as", () => {
+    expect(template(python, "a.py", "plan.system")).toBe("You are a research planner. Answer in JSON only, with the steps you must do.");
+    expect(extractPrompt(python, "plan.user", "a.py")).toMatchObject({ vars: ["task"], line: 19 });
+    expect(template(python, "a.py", "review.system")).toMatch(/^You are an editor/);
+    expect(template(python, "a.py", "inner.prompt")).toMatch(/context, step by step:\n\{\{q\}\}/);
+    expect(template(python, "a.py", "outer.prompt")).toMatch(/^You are the outer/);
+    expect(template(js, "a.ts", "suggest.system")).toMatch(/^You suggest .*\{\{history\}\}$/);
+    expect(template(js, "a.ts", "title.system")).toMatch(/^You write titles/);
+    expect(template(js, "a.ts", "run.system")).toMatch(/^You are an agent/);
+  });
+
+  it("are read by the role alone at the top level of a script", () => {
+    expect(template(python, "a.py", "developer")).toMatch(/^You are a script/);
+  });
+
+  it("leaves out docstrings, types and choices", () => {
+    const names = (source: string, language: "python" | "js") => inlinePrompts(source, language).map((p) => (p.root ? `${p.root}.${p.key}` : p.key));
+    expect(names(python, "python")).toEqual(["plan.role", "plan.system", "plan.role", "plan.user", "review.system", "inner.prompt", "outer.prompt", "role", "developer"]);
+    expect(names(js, "js")).toEqual(["suggest.system", "suggest.prompt", "title.system", "run.role", "run.system", "run.role"]);
+  });
+
+  it("says when there is none", () => {
+    expect(() => extractPrompt(python, "plan.developer", "a.py")).toThrow('a.py: no function, variable or field called "plan.developer"');
+    expect(() => extractPrompt(python, "nothing.system", "a.py")).toThrow('no function, variable or field called "nothing.system"');
+  });
+
+  it("are listed by scan, each once", () => {
+    const list = (source: string, path: string) => scanSource(source, path).map((f) => f.name);
+    expect(list(python, "a.py")).toEqual(expect.arrayContaining(["plan.user", "outer.prompt", "developer"]));
+    expect(new Set(scanSource(python, "a.py").map((f) => f.line)).size).toBe(scanSource(python, "a.py").length);
+    expect(list(js, "a.ts")).toEqual(expect.arrayContaining(["title.system"]));
+  });
+});

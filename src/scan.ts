@@ -1,3 +1,4 @@
+import { inlinePrompts } from "./inline.js";
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -175,6 +176,8 @@ const MAX_FILE = 512 * 1024;
 
 /** Words that show up in prompts far more than in other strings. */
 const PROMPT_WORDS = /\b(you are|you're|assistant|answer|respond|reply|instructions?|task|summari[sz]e|classify|extract|json|the user|the following|do not|must|step by step|context|question)\b/gi;
+/** What a prompt written inside a function is given as. "message" alone is mostly an error's text. */
+const INLINE_KEY = /prompt|instruction|^system|^(?:user|developer|content|template|persona|goal|backstory|task)$|_?system_?message/i;
 const PROMPT_NAME = /prompt|instruction|system|template|persona|message/i;
 
 /** Candidate names in a file: functions, and variables or fields assigned at the start of a line. */
@@ -246,6 +249,23 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       }
     }
   }
+  // prompts written straight into a call inside a function, in places the names above don't reach: plan.system
+  const seen = new Set(found.map((p) => p.line));
+  const inlined = new Map<string, FoundPrompt>();
+  for (const { root, key } of inlinePrompts(source, languageOf(path)!)) {
+    if (!INLINE_KEY.test(key)) continue;
+    const name = root ? `${root}.${key}` : key;
+    if (inlined.has(name)) continue;
+    try {
+      const p = extractPrompt(source, name, path, 1, imports);
+      if (seen.has(p.line) || descriptions.has(p.template.trim()) || !looksLikePrompt(p.template, key, p.vars)) continue;
+      seen.add(p.line);
+      inlined.set(name, { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), preview: preview(p.template) });
+    } catch (error) {
+      if (!(error instanceof CodeError)) throw error;
+    }
+  }
+  found.push(...inlined.values());
   const prompts = new Set(found.map((p) => p.name));
   found.push(...tools.filter((t) => !prompts.has(t.name)));
   found.push(...scanAnswers(source, path, answers));

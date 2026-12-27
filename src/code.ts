@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import { inlinePrompt } from "./inline.js";
 
 /**
  * Read prompts that live in an app's code, so a test uses the real prompt instead of a copy that drifts:
@@ -555,7 +556,7 @@ function lineOf(source: string, index: number): number {
 export function extractPrompt(source: string, name: string, path: string, which = 1, imports?: Imports): CodePrompt {
   const language = languageOf(path);
   // a file that only passes the prompt on: from .prompts import SYSTEM, export { system } from "./prompts"
-  for (const from of language && !definitionOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
+  for (const from of language && !namedOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
     if (from.name === WHOLE_FILE) continue;
     if (anchorOf(from.source, from.name, languageOf(from.path)!) || from.imports(from.source, from.name).length) return extractPrompt(from.source, from.name, from.path, which, from.imports);
   }
@@ -763,11 +764,13 @@ function inline(prompt: CodePrompt, source: string, path: string, before: string
 
 /** The text a top-level constant of this file holds, or undefined when it has none by that name that can be read. */
 function constantPrompt(source: string, name: string, path: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
+  const anchor = anchorOf(source, name, languageOf(path)!);
+  if (!anchor) return undefined;
   try {
     const part = read(source, name, path, seen, 1, imports);
     // an indented `x = ...` may be a local in another function, or a keyword argument in a call, and isn't what a
     // placeholder of another prompt holds
-    const at = anchorOf(source, name, languageOf(path)!)!.index;
+    const at = anchor.index;
     return part.isFunction || /\s/.test(source[source.lastIndexOf("\n", at - 1) + 1] ?? "") ? undefined : part.prompt;
   } catch (error) {
     if (error instanceof CodeError) return undefined;
@@ -884,6 +887,13 @@ export function fieldStart(source: string, root: string, key: string, language: 
 
 /** Where `name` is defined, also as Root.field or Root.method: the one in that object or class, not one of the same name elsewhere. */
 function definitionOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
+  const defined = namedOf(source, name, language);
+  if (defined) return defined;
+  const inline = inlinePrompt(source, name, language);
+  return inline === undefined ? undefined : { index: inline, isFunction: false };
+}
+
+function namedOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
   const dot = name.indexOf(".");
   if (dot < 0) return anchorOf(source, name, language);
   const [root, key] = [name.slice(0, dot), name.slice(dot + 1)];
@@ -920,10 +930,10 @@ export function placesOf(source: string, name: string, path: string): string[] {
     return AFTER_NAME.test(source) && BEFORE_NAME.test(source);
   });
   if (defined.length < 2) return [name];
-  const roots = holdersOf(source, language).filter((root) => definitionOf(source, `${root}.${name}`, language));
+  const roots = holdersOf(source, language).filter((root) => namedOf(source, `${root}.${name}`, language));
   const anchor = anchorOf(source, name, language);
   // the plain name finds the first one: keep it when that one is in none of the classes and objects
-  const own = anchor && !roots.some((root) => definitionOf(source, `${root}.${name}`, language)!.index === anchor.index);
+  const own = anchor && !roots.some((root) => namedOf(source, `${root}.${name}`, language)!.index === anchor.index);
   return roots.length + (own ? 1 : 0) < 2 ? [name] : [...(own ? [name] : []), ...roots.map((root) => `${root}.${name}`)];
 }
 
