@@ -124,6 +124,55 @@ function lineOf(source: string, index: number): number {
   return source.slice(0, index).split("\n").length;
 }
 
+/** Pydantic's ready-made types and those of Python's own modules, as pydantic writes them (test/fixtures/pydantic/types.json). */
+const READY_MADE: Record<string, Record<string, unknown>> = {
+  JsonValue: {},
+  Json: {contentMediaType: "application/json", contentSchema: {}, type: "string"},
+  PositiveInt: {exclusiveMinimum: 0, type: "integer"},
+  NegativeInt: {exclusiveMaximum: 0, type: "integer"},
+  NonNegativeInt: {minimum: 0, type: "integer"},
+  NonPositiveInt: {maximum: 0, type: "integer"},
+  PositiveFloat: {exclusiveMinimum: 0, type: "number"},
+  NegativeFloat: {exclusiveMaximum: 0, type: "number"},
+  NonNegativeFloat: {minimum: 0, type: "number"},
+  NonPositiveFloat: {maximum: 0, type: "number"},
+  FiniteFloat: {type: "number"},
+  StrictStr: {type: "string"},
+  StrictInt: {type: "integer"},
+  StrictFloat: {type: "number"},
+  StrictBool: {type: "boolean"},
+  SecretStr: {format: "password", type: "string", writeOnly: true},
+  SecretBytes: {format: "password", type: "string", writeOnly: true},
+  Base64Str: {format: "base64", type: "string"},
+  Base64Bytes: {format: "base64", type: "string"},
+  AwareDatetime: {format: "date-time", type: "string"},
+  NaiveDatetime: {format: "date-time", type: "string"},
+  PastDate: {format: "date", type: "string"},
+  FutureDate: {format: "date", type: "string"},
+  PastDatetime: {format: "date-time", type: "string"},
+  FutureDatetime: {format: "date-time", type: "string"},
+  FilePath: {format: "file-path", type: "string"},
+  DirectoryPath: {format: "directory-path", type: "string"},
+  NewPath: {format: "path", type: "string"},
+  UUID1: {format: "uuid1", type: "string"},
+  UUID3: {format: "uuid3", type: "string"},
+  UUID4: {format: "uuid4", type: "string"},
+  UUID5: {format: "uuid5", type: "string"},
+  AnyHttpUrl: {format: "uri", minLength: 1, type: "string"},
+  FileUrl: {format: "uri", minLength: 1, type: "string"},
+  WebsocketUrl: {format: "uri", maxLength: 2083, minLength: 1, type: "string"},
+  IPvAnyAddress: {format: "ipvanyaddress", type: "string"},
+  ByteSize: {anyOf: [{pattern: "^\\s*(\\d*\\.?\\d+)\\s*(\\w+)?", type: "string"}, {minimum: 0, type: "integer"}]},
+  Decimal: {anyOf: [{type: "number"}, {type: "string"}]},
+  Path: {format: "path", type: "string"},
+  timedelta: {format: "duration", type: "string"},
+  bytes: {format: "binary", type: "string"},
+  IPv4Address: {format: "ipv4", type: "string"},
+  IPv6Address: {format: "ipv6", type: "string"},
+  frozenset: {items: {}, type: "array", uniqueItems: true},
+  deque: {items: {}, type: "array"},
+};
+
 /** Reads one Python expression: names, strings, numbers, subscripts, calls, `|`, lists and tuples. */
 class Reader {
   depth = 0;
@@ -253,6 +302,11 @@ class Reader {
     const word = /^[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*/.exec(this.src.slice(this.i, this.i + 200))?.[0];
     if (!word) return this.fail(at, "not a value regressly can read");
     this.i += word.length;
+    // default_factory=lambda: [1, 2]: what it makes is only known when the app runs
+    if (word === "lambda") {
+      this.skipLambda();
+      return { k: "name", name: word, at };
+    }
     const name = word.replace(/\s/g, "");
     if (name === "None" || name === "True" || name === "False")
       return {
@@ -272,6 +326,25 @@ class Reader {
         this.i = before;
         return out;
       }
+    }
+  }
+
+  /** To the end of a lambda's body: the comma or bracket after it, or the end of the line. */
+  private skipLambda(): void {
+    let depth = 0;
+    let body = false;
+    for (; this.i < this.src.length; this.i++) {
+      const text = /^(?:"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*)/.exec(this.src.slice(this.i));
+      if (text) {
+        this.i += text[0].length - 1;
+        continue;
+      }
+      const c = this.src[this.i];
+      if ("([{".includes(c)) depth++;
+      else if (depth && ")]}".includes(c)) depth--;
+      else if (depth) continue;
+      else if (!body) body = c === ":";
+      else if (",)]}".includes(c) || (c === "\n" && this.depth === 0)) return;
     }
   }
 
@@ -856,14 +929,16 @@ class Types {
           if (field && (kind !== "model" || !field[1].startsWith("_"))) {
             const r = this.reader(i + field[0].length);
             let annotation = r.expr();
+            // a ClassVar is no field, so its value may be anything: frozenset({"a", "b"}), a compiled pattern
+            const shared = short(annotation.k === "sub" ? annotation.base : annotation) === "ClassVar";
             let value: Expr | undefined;
-            if (r.peek() === "=") {
+            if (!shared && r.peek() === "=") {
               r.i++;
               value = r.expr();
             }
-            end = r.i;
+            if (!shared) end = r.i;
             // _: KW_ONLY in a dataclass is a mark, not a field
-            if (!(annotation.k === "sub" && short(annotation.base) === "ClassVar") && !(kind === "dataclass" && short(annotation) === "KW_ONLY")) {
+            if (!shared && !(kind === "dataclass" && short(annotation) === "KW_ONLY")) {
               let there = !partial;
               if (kind === "typeddict") [annotation, there] = presence(annotation, there);
               const f = this.field(annotation, value);
@@ -1020,7 +1095,21 @@ class Types {
       hasDefault = true;
     }
     if (call.kwargs.default_factory) hasDefault = true;
-    const isArray = schema.type === "array";
+    let alias: string | undefined;
+    // limits go with the part that isn't null, and with the number of a Decimal; pydantic leaves them as they are
+    // written, "ge": 0, beside a choice of several other types (its lengths get their usual names, its pattern is left out)
+    let target = out;
+    let several = false;
+    if (Array.isArray(out.anyOf)) {
+      const parts = (out.anyOf as Schema[]).map((p) => ({ ...p }));
+      const real = parts.filter((p) => p.type !== "null");
+      const decimal = JSON.stringify(real) === JSON.stringify(READY_MADE.Decimal.anyOf);
+      if (real.length === 1 || decimal) {
+        out.anyOf = parts;
+        target = real[0];
+      } else several = true;
+    }
+    const kind = target.type === "array" ? "Items" : target.type === "object" ? "Properties" : "Length";
     const keys: Record<string, string> = {
       description: "description",
       title: "title",
@@ -1028,21 +1117,22 @@ class Types {
       le: "maximum",
       gt: "exclusiveMinimum",
       lt: "exclusiveMaximum",
-      min_length: isArray ? "minItems" : "minLength",
-      max_length: isArray ? "maxItems" : "maxLength",
+      min_length: `min${kind}`,
+      max_length: `max${kind}`,
       pattern: "pattern",
       examples: "examples",
       multiple_of: "multipleOf",
     };
-    let alias: string | undefined;
     for (const [key, v] of Object.entries(call.kwargs)) {
       if (key === "default" || key === "default_factory") continue;
       if (key === "alias" || key === "serialization_alias") {
         const a = this.plain(v, "an alias");
         if (typeof a !== "string") this.fail(v.at, "an alias that isn't text");
         alias = a as string;
-      } else if (key in keys) out[keys[key]] = this.plain(v, `Field(${key}=...)`);
-      else if (!["validation_alias", "frozen", "repr", "exclude", "init", "kw_only", "strict", "coerce_numbers_to_str", "validate_default"].includes(key)) {
+      } else if (several && key === "pattern") continue;
+      else if (/^(?:ge|le|gt|lt|multiple_of|min_length|max_length|pattern)$/.test(key)) target[several && !/length/.test(key) ? key : keys[key]] = this.plain(v, `Field(${key}=...)`);
+      else if (key in keys) out[keys[key]] = this.plain(v, `Field(${key}=...)`);
+      else if (!["validation_alias", "frozen", "repr", "exclude", "exclude_if", "init", "kw_only", "strict", "coerce_numbers_to_str", "validate_default"].includes(key)) {
         this.fail(v.at, `Field(${key}=...), which regressly doesn't know`);
       }
     }
@@ -1101,6 +1191,8 @@ class Types {
         const alias = this.alias(e.name);
         if (alias) return alias;
       }
+      // after the app's own classes: a model of the app may be called Path
+      if (name in READY_MADE && /^(?:pydantic|decimal|pathlib|datetime|ipaddress|collections|typing)?$/.test(importOf(this.source, name)?.module.split(".")[0] ?? "")) return structuredClone(READY_MADE[name]);
       const from = this.files ? importOf(this.source, name) : undefined;
       if (from && this.imported(name)) this.fail(e.at, `"${name}" (from ${from.module}) isn't a Pydantic model, dataclass, TypedDict or Enum regressly can read`);
       if (from) this.fail(e.at, `"${name}" is imported from ${from.module}, which regressly didn't find in this project`);
@@ -1119,6 +1211,8 @@ class Types {
         case "List":
         case "Sequence":
         case "Iterable":
+        case "deque":
+        case "Deque":
           return { type: "array", items: this.schema(args[0]) };
         case "set":
         case "Set":

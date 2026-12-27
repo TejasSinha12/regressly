@@ -1,0 +1,567 @@
+{
+ "pydantic": "2.14.4",
+ "types": {
+  "JsonValue": {},
+  "Json": {
+   "contentMediaType": "application/json",
+   "contentSchema": {},
+   "type": "string"
+  },
+  "PositiveInt": {
+   "exclusiveMinimum": 0,
+   "type": "integer"
+  },
+  "NegativeInt": {
+   "exclusiveMaximum": 0,
+   "type": "integer"
+  },
+  "NonNegativeInt": {
+   "minimum": 0,
+   "type": "integer"
+  },
+  "NonPositiveInt": {
+   "maximum": 0,
+   "type": "integer"
+  },
+  "PositiveFloat": {
+   "exclusiveMinimum": 0,
+   "type": "number"
+  },
+  "NegativeFloat": {
+   "exclusiveMaximum": 0,
+   "type": "number"
+  },
+  "NonNegativeFloat": {
+   "minimum": 0,
+   "type": "number"
+  },
+  "NonPositiveFloat": {
+   "maximum": 0,
+   "type": "number"
+  },
+  "FiniteFloat": {
+   "type": "number"
+  },
+  "StrictStr": {
+   "type": "string"
+  },
+  "StrictInt": {
+   "type": "integer"
+  },
+  "StrictFloat": {
+   "type": "number"
+  },
+  "StrictBool": {
+   "type": "boolean"
+  },
+  "SecretStr": {
+   "format": "password",
+   "type": "string",
+   "writeOnly": true
+  },
+  "SecretBytes": {
+   "format": "password",
+   "type": "string",
+   "writeOnly": true
+  },
+  "Base64Str": {
+   "format": "base64",
+   "type": "string"
+  },
+  "Base64Bytes": {
+   "format": "base64",
+   "type": "string"
+  },
+  "AwareDatetime": {
+   "format": "date-time",
+   "type": "string"
+  },
+  "NaiveDatetime": {
+   "format": "date-time",
+   "type": "string"
+  },
+  "PastDate": {
+   "format": "date",
+   "type": "string"
+  },
+  "FutureDate": {
+   "format": "date",
+   "type": "string"
+  },
+  "PastDatetime": {
+   "format": "date-time",
+   "type": "string"
+  },
+  "FutureDatetime": {
+   "format": "date-time",
+   "type": "string"
+  },
+  "FilePath": {
+   "format": "file-path",
+   "type": "string"
+  },
+  "DirectoryPath": {
+   "format": "directory-path",
+   "type": "string"
+  },
+  "NewPath": {
+   "format": "path",
+   "type": "string"
+  },
+  "UUID1": {
+   "format": "uuid1",
+   "type": "string"
+  },
+  "UUID3": {
+   "format": "uuid3",
+   "type": "string"
+  },
+  "UUID4": {
+   "format": "uuid4",
+   "type": "string"
+  },
+  "UUID5": {
+   "format": "uuid5",
+   "type": "string"
+  },
+  "AnyHttpUrl": {
+   "format": "uri",
+   "minLength": 1,
+   "type": "string"
+  },
+  "AnyUrl": {
+   "format": "uri",
+   "minLength": 1,
+   "type": "string"
+  },
+  "HttpUrl": {
+   "format": "uri",
+   "maxLength": 2083,
+   "minLength": 1,
+   "type": "string"
+  },
+  "FileUrl": {
+   "format": "uri",
+   "minLength": 1,
+   "type": "string"
+  },
+  "WebsocketUrl": {
+   "format": "uri",
+   "maxLength": 2083,
+   "minLength": 1,
+   "type": "string"
+  },
+  "IPvAnyAddress": {
+   "format": "ipvanyaddress",
+   "type": "string"
+  },
+  "ByteSize": {
+   "anyOf": [
+    {
+     "pattern": "^\\s*(\\d*\\.?\\d+)\\s*(\\w+)?",
+     "type": "string"
+    },
+    {
+     "minimum": 0,
+     "type": "integer"
+    }
+   ]
+  },
+  "Decimal": {
+   "anyOf": [
+    {
+     "type": "number"
+    },
+    {
+     "type": "string"
+    }
+   ]
+  },
+  "Path": {
+   "format": "path",
+   "type": "string"
+  },
+  "timedelta": {
+   "format": "duration",
+   "type": "string"
+  },
+  "bytes": {
+   "format": "binary",
+   "type": "string"
+  },
+  "IPv4Address": {
+   "format": "ipv4",
+   "type": "string"
+  },
+  "IPv6Address": {
+   "format": "ipv6",
+   "type": "string"
+  },
+  "frozenset": {
+   "items": {},
+   "type": "array",
+   "uniqueItems": true
+  },
+  "deque": {
+   "items": {},
+   "type": "array"
+  },
+  "FrozenSet[str]": {
+   "items": {
+    "type": "string"
+   },
+   "type": "array",
+   "uniqueItems": true
+  },
+  "Iterable[str]": {
+   "items": {
+    "type": "string"
+   },
+   "type": "array"
+  },
+  "deque[str]": {
+   "items": {
+    "type": "string"
+   },
+   "type": "array"
+  },
+  "Optional[PositiveInt]": {
+   "anyOf": [
+    {
+     "exclusiveMinimum": 0,
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "list[JsonValue]": {
+   "items": {},
+   "type": "array"
+  },
+  "dict[str, JsonValue]": {
+   "additionalProperties": {},
+   "type": "object"
+  }
+ },
+ "fields": {
+  "Decimal = Field(gt=1, le=99, description=\"The price\")": {
+   "schema": {
+    "anyOf": [
+     {
+      "exclusiveMinimum": 1.0,
+      "maximum": 99.0,
+      "type": "number"
+     },
+     {
+      "type": "string"
+     }
+    ],
+    "description": "The price"
+   },
+   "required": true
+  },
+  "Decimal | None = Field(ge=0, description=\"The discount\")": {
+   "schema": {
+    "anyOf": [
+     {
+      "minimum": 0.0,
+      "type": "number"
+     },
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "The discount"
+   },
+   "required": true
+  },
+  "PositiveInt = Field(le=10, description=\"How many\")": {
+   "schema": {
+    "description": "How many",
+    "exclusiveMinimum": 0,
+    "maximum": 10,
+    "type": "integer"
+   },
+   "required": true
+  },
+  "Path = Field(description=\"The file\")": {
+   "schema": {
+    "description": "The file",
+    "format": "path",
+    "type": "string"
+   },
+   "required": true
+  },
+  "Optional[int] = Field(ge=0, le=5)": {
+   "schema": {
+    "anyOf": [
+     {
+      "maximum": 5,
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "required": true
+  },
+  "int | None = Field(default=None, ge=0, description=\"d\")": {
+   "schema": {
+    "anyOf": [
+     {
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "d"
+   },
+   "required": false
+  },
+  "Optional[str] = Field(None, min_length=2, max_length=9, pattern=\"^a\")": {
+   "schema": {
+    "anyOf": [
+     {
+      "maxLength": 9,
+      "minLength": 2,
+      "pattern": "^a",
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "Optional[list[str]] = Field(None, min_length=1, max_length=3)": {
+   "schema": {
+    "anyOf": [
+     {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "list[str] | None = Field(None, max_length=3, examples=[[\"a\"]])": {
+   "schema": {
+    "anyOf": [
+     {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 3,
+      "type": "array"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "examples": [
+     [
+      "a"
+     ]
+    ]
+   },
+   "required": false
+  },
+  "dict[str, int] = Field(min_length=1, max_length=2)": {
+   "schema": {
+    "additionalProperties": {
+     "type": "integer"
+    },
+    "maxProperties": 2,
+    "minProperties": 1,
+    "type": "object"
+   },
+   "required": true
+  },
+  "Optional[dict[str, int]] = Field(None, min_length=1)": {
+   "schema": {
+    "anyOf": [
+     {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "minProperties": 1,
+      "type": "object"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "Union[int, float] = Field(ge=0)": {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "type": "number"
+     }
+    ],
+    "ge": 0
+   },
+   "required": true
+  },
+  "Union[str, list[str]] = Field(min_length=1)": {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    ],
+    "minLength": 1
+   },
+   "required": true
+  },
+  "Union[str, list[str]] = Field(pattern=\"^a\", max_length=4)": {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    ],
+    "maxLength": 4
+   },
+   "required": true
+  },
+  "Annotated[int | None, Field(ge=0)]": {
+   "schema": {
+    "anyOf": [
+     {
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "required": true
+  },
+  "Annotated[Optional[int], Field(ge=0)] = 3": {
+   "schema": {
+    "anyOf": [
+     {
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": 3
+   },
+   "required": false
+  },
+  "Optional[Annotated[int, Field(ge=0)]] = None": {
+   "schema": {
+    "anyOf": [
+     {
+      "minimum": 0,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "set[str] = Field(min_length=1)": {
+   "schema": {
+    "items": {
+     "type": "string"
+    },
+    "minItems": 1,
+    "type": "array",
+    "uniqueItems": true
+   },
+   "required": true
+  },
+  "tuple[int, ...] = Field(max_length=2)": {
+   "schema": {
+    "items": {
+     "type": "integer"
+    },
+    "maxItems": 2,
+    "type": "array"
+   },
+   "required": true
+  },
+  "float = Field(multiple_of=0.5, lt=3)": {
+   "schema": {
+    "exclusiveMaximum": 3,
+    "multipleOf": 0.5,
+    "type": "number"
+   },
+   "required": true
+  },
+  "list[int] = Field(default_factory=lambda: [1, 2])": {
+   "schema": {
+    "items": {
+     "type": "integer"
+    },
+    "type": "array"
+   },
+   "required": false
+  },
+  "dict[str, str] = Field(default_factory=lambda: {\"a\": \"),\", 'b': f\"{len('x')}\"}, description=\"d\")": {
+   "schema": {
+    "additionalProperties": {
+     "type": "string"
+    },
+    "description": "d",
+    "type": "object"
+   },
+   "required": false
+  },
+  "int = Field(default_factory=lambda: next(iter([1])), ge=1)": {
+   "schema": {
+    "minimum": 1,
+    "type": "integer"
+   },
+   "required": false
+  }
+ }
+}
