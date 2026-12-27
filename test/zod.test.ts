@@ -474,3 +474,18 @@ export const tools = [new LookupTool({ client: db }), new CalcTool()];
     expect(tool(`name = "t"; schema = z.object({});\nconstructor(params) {\n  super(params);\n  this.name = params?.name ?? this.name;\n}`)).toThrow(/T's constructor sets this\.name from code/);
   });
 });
+
+describe("checks the model never sees", () => {
+  it("skips every argument of .refine() and .transform(), also a message with its path", () => {
+    const code = `export const t = tool({ description: "d", inputSchema: z.object({
+      a: z.string().refine((v) => v.length > 1, "too short").describe("A"),
+      b: z.number().superRefine((v, ctx) => { ctx.addIssue({ code: "x" }); }),
+    }).refine((d) => { return !(d.a && d.b); }, { message: "a, or b", path: ["a", "b"], }), execute: run });`;
+    expect((extractData(code, "t", "t.ts").value as { input_schema: unknown }).input_schema).toEqual({
+      type: "object",
+      properties: { a: { type: "string", description: "A" }, b: { type: "number" } },
+      required: ["a", "b"],
+      additionalProperties: false,
+    });
+  });
+});

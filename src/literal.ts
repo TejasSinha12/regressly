@@ -755,8 +755,11 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       }
       // code inside refine()/transform() and friends is skipped: the model never sees it
       if (["refine", "superRefine", "transform", "catch", "brand", "pipe"].includes(method!)) {
-        i++;
-        skipCode();
+        // the check, and what to say when it fails: .refine((v) => v.a < v.b, { message: "..." })
+        do {
+          i++;
+          skipCode();
+        } while (source[i] === ",");
         i++;
         chain.push({ method: method!, args: [] });
         continue;
