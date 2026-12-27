@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
-import { CodeError, extractPrompt, languageOf } from "./code.js";
+import { CodeError, definitionLine, extractPrompt, placesOf, languageOf } from "./code.js";
 import { extractData, importsOf, jsClass, valueStart } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
@@ -200,17 +200,18 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   const tools = scanTools(source, path, candidates(source, path), descriptions, uses);
   const found: FoundPrompt[] = [];
   const imports = importsOf({ path, read: readOther });
-  for (const name of candidates(source, path)) {
+  for (const name of candidates(source, path).flatMap((n) => placesOf(source, n, path))) {
     if (tools.some((t) => t.name === name)) continue;
     try {
       const p = extractPrompt(source, name, path, 1, imports);
       if (descriptions.has(p.template.trim())) continue;
-      if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
+      if (looksLikePrompt(p.template, name.split(".").at(-1)!, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
-      if (PROMPT_NAME.test(name) && !/I[dD]s?$/.test(name) && /built with code/.test(error.message)) {
-        const line = source.slice(0, source.search(new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`))).split("\n").length;
+      const own = name.split(".").at(-1)!;
+      if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && /built with code/.test(error.message)) {
+        const line = definitionLine(source, name, path);
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }
     }

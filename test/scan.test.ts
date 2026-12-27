@@ -330,3 +330,24 @@ describe("scan finds the schemas an app asks its answers in", () => {
     expect(names(table, "schema.ts")).toEqual(["message"]);
   });
 });
+
+describe("scan tells prompts of the same name apart", () => {
+  const long = "You are an assistant. Answer the question in JSON, step by step, with the context.";
+  it("Python: two classes with the same method, and a function outside them", () => {
+    const source = `class Base:\n    def ask(self, q):\n        return f"${long} {q}"\n\n    def only(self):\n        return "Only one. ${long}"\n\nclass Short(Base):\n    def ask(self, q):\n        return f"Be short. ${long} {q}"\n\ndef ask_all():\n    ask = f"${long} local"\n    return ask\n`;
+    const found = scanSource(source, "p.py");
+    expect(found.map((f) => [f.name, f.line])).toEqual([["Base.ask", 3], ["only", 6], ["Short.ask", 10]]);
+    expect(formatScan(found)).toContain("prompt: { file: ../p.py, name: Short.ask }");
+  });
+
+  it("JS/TS: the same prompt in two languages", () => {
+    const source = `const EN = {\n  ask: \`${long}\`,\n};\nconst DE = {\n  ask: \`Deutsch. ${long}\`,\n};\n`;
+    expect(scanSource(source, "p.ts").map((f) => f.name)).toEqual(["EN.ask", "DE.ask"]);
+    expect(scanSource(`const ask = \`${long}\`;\n${source}`, "p.ts").map((f) => f.name)).toEqual(["ask", "EN.ask", "DE.ask"]);
+  });
+
+  it("gives each its own line when it can't be read, and goes by the method's name, not the class's", () => {
+    const source = "class PromptA:\n    def prompt(self):\n        return 'a'.join(x)\n    def docs(self):\n        return 'a'.join(x)\n\nclass PromptB:\n    def prompt(self):\n        return 'b'.join(x)\n    def docs(self):\n        return 'b'.join(x)\n";
+    expect(scanSource(source, "p.py").map((f) => [f.name, f.line])).toEqual([["PromptA.prompt", 2], ["PromptB.prompt", 8]]);
+  });
+});

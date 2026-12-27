@@ -751,3 +751,25 @@ function definitionOf(source: string, name: string, language: Language): { index
   const method = anchorOf(blank(source.slice(0, inside.from)) + source.slice(inside.from, inside.end), key, language);
   return method?.isFunction ? method : undefined;
 }
+
+/**
+ * The places of a file that define a prompt called `name`, when there are several: ["Base.ask", "Short.ask"], or
+ * ["ask", "Short.ask"] when one of them is on its own. Just [name] when there is one.
+ */
+export function placesOf(source: string, name: string, path: string): string[] {
+  const language = languageOf(path)!;
+  const n = name.replace(/\$/g, "\\$");
+  const defined = source.match(new RegExp(`^[ \\t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\\*?)[ \\t]+)*(?:["']${n}["']|${n}(?![\\w$]))[ \\t]*(?:[:(]|=(?!=))`, "gm"));
+  if ((defined?.length ?? 0) < 2) return [name];
+  const holders = language === "python" ? /^(?:class[ \t]+(\w+)|(\w+)[ \t]*(?::[^=\n]+)?=[ \t]*\{)/gm : /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?(?:class[ \t]+([\w$]+)|(?:const|let|var)[ \t]+([\w$]+)\b[^=\n]*=\s*(?:Object\.freeze\(\s*)?\{)/gm;
+  const roots = [...new Set([...source.matchAll(holders)].map((m) => m[1] ?? m[2]))].filter((root) => definitionOf(source, `${root}.${name}`, language));
+  const anchor = anchorOf(source, name, language);
+  // the plain name finds the first one: keep it when that one is in none of the classes and objects
+  const own = anchor && !roots.some((root) => definitionOf(source, `${root}.${name}`, language)!.index === anchor.index);
+  return roots.length + (own ? 1 : 0) < 2 ? [name] : [...(own ? [name] : []), ...roots.map((root) => `${root}.${name}`)];
+}
+
+/** The line where `name` (or Root.name) is defined, 1 when it can't be found. */
+export function definitionLine(source: string, name: string, path: string): number {
+  return lineOf(source, definitionOf(source, name, languageOf(path)!)?.index ?? 0);
+}
