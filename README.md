@@ -251,7 +251,16 @@ out, the error lists every missing var at once and the code each one stands for.
 another file of the app (`from .rules import RULES`, `import { rules } from "@/lib/rules"`), the test sends the real
 `regularPrompt` text. So a change to a shared rule is tested in every prompt that uses it. Parameters, local variables and functions stay vars for the test to set.
 
-When code builds the prompt in other ways (joins a list, adds parts with `if`, uses `%`), regressly says so instead
+Prompts kept together work too: a field of an object (`${PROMPTS.rules}`), of a class or `Enum` (`{Prompts.RULES}`), a
+key of a dict (`{PROMPTS['rules']}`), and a constant of a file imported whole (`import * as prompts`,
+`from app import prompts`). To point a test at one of them, or at one of two classes with the same method, name both:
+
+```yaml
+prompt: { file: ../app/prompts.py, name: ShortPrompts.ask }
+```
+
+A value joined to the text (`"Rules: " + rules`) becomes a var as well. When code builds the prompt in other ways
+(joins a list, adds parts with `if`, uses `%`), regressly says so instead
 of guessing, and the test copies that prompt.
 
 `regressly scan` lists every prompt it can read, with the line to paste. On

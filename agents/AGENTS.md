@@ -3,7 +3,7 @@
 This project tests its LLM prompts with [regressly](https://github.com/TejasSinha12/regressly). Test files live in
 `regressly/`, one YAML file per prompt. Tests point at the real prompt instead of a copy, relative to the test
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
-variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`; its `{question}` or `${question}`
+variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`, or `Class.method` / `OBJECT.key`; its `{question}` or `${question}`
 placeholders become vars; add `return: 2` to read a function's second returned prompt instead of its first).
 `npx regressly scan` lists the prompts in the code with the line to paste, the tool lists the app gives the model, and the
 Pydantic or zod models it asks its answers in. Code in a

@@ -30,7 +30,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
 - **If the prompt is a string in the code** (a constant, or a function that returns an f-string or template
   literal), point at it by name: `prompt: { file: ../app/prompts.py, name: answer_prompt }`. Its own placeholders
   (`{question}` in Python, `${question}` in JS/TS) become vars, so each case sets `vars: { question: ... }`.
-  `dedent(...)`, `.strip()` and strings joined inside parentheses are handled. The name must be unique in the file.
+  `dedent(...)`, `.strip()` and strings joined inside parentheses are handled, and a value joined to the text
+  (`"Rules: " + rules`) becomes a var. A prompt in a class, object or dict is `name: Prompts.ask`; use that form when
+  two of them have a prompt of the same name, since a plain name reads the first.
 - **A function that returns a different prompt in each branch** (scan says `returns a prompt in 2 places`) is read
   up to its first return. Add `return: 2` (and so on) to read another: `{ file: ..., name: systemPrompt, return: 2 }`.
   Test each branch the app really uses, one test file per branch.
