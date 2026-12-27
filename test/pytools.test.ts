@@ -749,3 +749,50 @@ class Nameless:
     expect(() => extractData(code, "Nameless", "t.py")).toThrow("has an input_schema but no name written out in the class");
   });
 });
+
+// From the MCP Python SDK's own code (Tool.from_function and func_metadata)
+describe("tools of an MCP server in Python", () => {
+  const code = `from typing import Annotated
+from mcp.server.fastmcp import FastMCP, Context
+from pydantic import Field
+
+mcp = FastMCP("Shop")
+
+@mcp.tool(name="calculator", annotations=ToolAnnotations(readOnlyHint=True))
+async def calc(a: float, b: Annotated[int, Field(description="Second", ge=1)] = 2, *, ctx: Context) -> str:
+    """Does calculations.
+
+    Args:
+        a: First number
+    """
+    return ""
+
+@mcp.tool()
+def search(ctx: Context[ServerSession, None], q, page=1, tags: list[str] | None = None, db: Annotated[Db, Resolve(get_db)] = None):
+    "Searches."
+
+@mcp.tool(title="Given", description="Given.")
+def given(ctx: Context | None = None) -> str:
+    """Doc."""
+`;
+  const read = (name: string, from = code) => JSON.parse(JSON.stringify(extractData(from, name, "server.py").value));
+  it("keeps the whole docstring and leaves out what the server fills in itself", () => {
+    expect(read("calc")).toEqual({
+      name: "calculator",
+      description: "Does calculations.\n\nArgs:\n    a: First number",
+      input_schema: { type: "object", properties: { a: { type: "number" }, b: { type: "integer", minimum: 1, default: 2, description: "Second" } }, required: ["a"] },
+    });
+    expect(read("given")).toEqual({ name: "given", description: "Given.", input_schema: { type: "object", properties: {} } });
+  });
+  it("sends a parameter with no type as text", () => {
+    expect(read("search").input_schema).toEqual({
+      type: "object",
+      properties: { q: { type: "string" }, page: { type: "string", default: 1 }, tags: { anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }], default: null } },
+      required: ["q"],
+    });
+  });
+  it("does this only for an MCP server's tools", () => {
+    const langchain = "from langchain_core.tools import tool\n\n@tool\ndef find(q):\n    \"\"\"Finds.\"\"\"\n";
+    expect(read("find", langchain).input_schema.properties.q).toEqual({});
+  });
+});

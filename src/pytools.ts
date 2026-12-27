@@ -1128,6 +1128,18 @@ class Types {
     return false;
   }
 
+  /** A parameter an MCP server fills in itself, which the model never sees: `ctx: Context`, or one with Resolve() or Depends(). */
+  private givenByServer(annotation: Expr | undefined, value: Expr | undefined): boolean {
+    const own = (e: Expr | undefined): boolean => {
+      if (!e) return false;
+      if (e.k === "call") return ["Resolve", "Depends", "CurrentContext"].includes(short(e.fn) ?? "");
+      if (e.k === "or") return e.items.some(own);
+      if (e.k === "sub") return short(e.base) === "Context" || (["Annotated", "Optional"].includes(short(e.base) ?? "") && e.args.some(own));
+      return short(e) === "Context";
+    };
+    return own(annotation) || (value?.k === "call" && own(value));
+  }
+
   /** A def's parameters, from the ( at `header` (self and cls left out), and where the ) ends. */
   private signature(header: number): { params: { name: string; annotation?: Expr; value?: Expr; star?: "*" | "**"; at: number }[]; end: number } {
     const r = this.reader(header);
@@ -1277,6 +1289,8 @@ class Types {
     const settings = dec.k === "call" ? dec : undefined;
     // the OpenAI Agents SDK: @function_tool, or @tool imported from agents (agents.decorators)
     const agents = short(settings ? settings.fn : dec) === "function_tool" || fromAgents(this.source);
+    // a tool of an MCP server, @mcp.tool(): its description is the docstring, as in LangChain, but the parameters differ
+    const mcp = fromMcp(this.source) && this.source[(settings ? settings.fn : dec).at + /^\w*/.exec(this.source.slice((settings ? settings.fn : dec).at))![0].length] === ".";
     const text = (key: string) => {
       const v = settings?.kwargs[key];
       if (!v) return undefined;
@@ -1322,6 +1336,12 @@ class Types {
           return;
         }
         if (this.injected(p.annotation)) return;
+        if (mcp && this.givenByServer(p.annotation, p.value)) return;
+        if (mcp && !p.annotation) {
+          properties[p.name] = { type: "string", ...(p.value ? { default: this.plain(p.value, `the default of ${p.name}`) } : {}) };
+          if (!p.value) required.push(p.name);
+          return;
+        }
         // the Agents SDK passes a run context first when the function takes one
         if (agents && n === 0 && p.annotation && /Context/.test(short(p.annotation.k === "sub" ? p.annotation.base : p.annotation) ?? "")) return;
         const f = this.field(p.annotation, p.value);
@@ -1353,6 +1373,11 @@ function fromAgents(source: string): boolean {
     if (/(?:^|[\s,])tool(?:\s*(?:,|$))/m.test(m[1] ?? m[2])) return true;
   }
   return false;
+}
+
+/** Does the file make an MCP server's tools (the official SDK's FastMCP / MCPServer, or the fastmcp package)? */
+function fromMcp(source: string): boolean {
+  return /^(?:from|import)[ \t]+(?:mcp|fastmcp)\b/m.test(source);
 }
 
 /** anyOf, with a nested anyOf flattened, as pydantic writes Optional[...] and unions. */
