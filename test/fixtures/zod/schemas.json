@@ -4,6 +4,7 @@
   "@langchain/core": "1.5.7",
   "@openai/agents": "0.25.0",
   "@anthropic-ai/sdk": "1.25.0",
+  "@modelcontextprotocol/sdk": "1.32.3",
   "tools": {
     "choices": {
       "description": "Enums, literals, booleans and unions.",
@@ -2164,6 +2165,141 @@
         "required": [
           "query"
         ]
+      }
+    }
+  },
+  "mcp": {
+    "get-forecast": {
+      "description": "Gets the forecast for a city.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "days": {
+            "default": 3,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14
+          },
+          "units": {
+            "type": "string",
+            "enum": [
+              "c",
+              "f"
+            ]
+          }
+        },
+        "required": [
+          "city"
+        ]
+      }
+    },
+    "book_trip": {
+      "description": "Books a trip.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "stops": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                },
+                "nights": {
+                  "default": 1,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "city"
+              ]
+            }
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "author": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "author"
+                ],
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stops",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_trips": {
+      "description": "Lists the trips.",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "search_docs": {
+      "description": "Searches the docs.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The city"
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          }
+        },
+        "required": [
+          "city"
+        ]
+      }
+    },
+    "add_note": {
+      "description": "Adds a note.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "ping": {
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "status": {
+      "description": "Shows the status.",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
       }
     }
   }

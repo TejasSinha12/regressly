@@ -433,6 +433,16 @@ function claudeToolClass(source: string, name: string, path: string, seen: Set<s
   return { value, line: lineOf(source, source.search(new RegExp(`^class[ \\t]+${name}\\b`, "m"))) };
 }
 
+const MCP_SERVER = /\bMcpServer\b|@modelcontextprotocol\//;
+const MCP_TOOL = /\.\s*(registerTool|tool)\s*\(\s*(["'`])([^"'`\n$]+)\2\s*,/g;
+
+/** The tools a file gives an MCP server, server.registerTool("search", {...}, handler) or the older server.tool("search", ...): by name, where the call's ( is. */
+export function mcpTools(source: string): { name: string; at: number }[] {
+  if (!MCP_SERVER.test(source)) return [];
+  const calls = [...source.matchAll(MCP_TOOL)].filter((m) => !/^\s*(?:\/\/|\*)/.test(source.slice(source.lastIndexOf("\n", m.index) + 1, m.index + 1)));
+  return calls.map((m) => ({ name: m[3], at: m.index + m[0].indexOf("(") }));
+}
+
 /** `from` reads the value that starts there instead of the constant's own. */
 function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number): CodeData {
   const language = languageOf(path);
@@ -452,14 +462,16 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
   }
   // an app's own LangChain JS tool class: class WeatherTool extends StructuredTool { ... }
   const ownClass = start === undefined && language === "js" ? jsClass(source, name) : undefined;
-  if (start === undefined && !ownClass) {
+  const mcp = start === undefined && !ownClass && language === "js" ? mcpTools(source).filter((t) => t.name === name) : [];
+  if (mcp.length > 1) throw new CodeError(`${path} gives an MCP server ${mcp.length} tools called ${name}, so regressly can't tell which one to read. Copy the one you need into the test file`);
+  if (start === undefined && !ownClass && !mcp.length) {
     // a file that only passes the name on: from .search import search / export { search } from "./search"
     const passed = fromOtherFile(source, name, language, files, true);
     if (passed) return passed;
     throw new CodeError(`${path} has no top-level constant called ${name}`);
   }
   seen = new Set([...seen, name]);
-  let i = start ?? ownClass!.at;
+  let i = start ?? ownClass?.at ?? mcp[0].at;
   const i0 = i;
 
   const fail = (at: number, what: string): never => {
@@ -812,6 +824,43 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       chain.push({ method: method!, args: list(")") });
     }
     return chain;
+  }
+
+  /** A tool given to an MCP server, from the ( of the call, as the server lists it (and an app passes on to the model). */
+  function mcpTool(): Record<string | symbol, unknown> {
+    const at = i;
+    const old = !/registerTool\s*$/.test(source.slice(Math.max(0, at - 40), at));
+    const next = () => {
+      skip();
+      if (source[i] === ",") i++;
+      skip();
+    };
+    i++;
+    skip();
+    stringAt(); // its name
+    next();
+    let description: unknown;
+    let shape: unknown;
+    if (old) {
+      // server.tool(name, description?, zod fields or annotations?, annotations?, handler)
+      if (/["'`]/.test(source[i]) || (/^[A-Za-z_$][\w$.]*\s*,/.test(source.slice(i)) && !/^\{/.test(source.slice(i)))) {
+        const first = value();
+        if (typeof first === "string") description = first;
+        else shape = first;
+        next();
+      }
+      if (shape === undefined && (source[i] === "{" || /^[A-Za-z_$][\w$.]*\s*,/.test(source.slice(i)) || /^z\s*\./.test(source.slice(i)))) shape = value();
+      // { readOnlyHint: true }: notes for the client, not fields
+      if (isPlainJson(shape) && Object.keys(shape as object).length) shape = undefined;
+    } else {
+      if (source[i] !== "{") fail(at, "a registerTool() call without its settings written out");
+      ({ description, inputSchema: shape } = map(new Set(["description", "inputSchema"])));
+    }
+    if (description !== undefined && typeof description !== "string") fail(at, "an MCP tool whose description isn't text");
+    let schema: Record<string, unknown> = { type: "object", properties: {} };
+    if (shape instanceof ZodSchema) schema = plainJson(shape.schema);
+    else if (shape !== undefined) schema = plainJson(zodToSchema([{ method: "object", args: [shape] }], (what) => fail(at, what)).schema);
+    return { name, ...(description !== undefined ? { description } : {}), input_schema: schema, [AI_TOOL]: true };
   }
 
   /** betaZodTool({ name, description, inputSchema, run }) or betaTool(...) with plain JSON Schema, from Anthropic's SDK. */
@@ -1195,6 +1244,6 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     }
   }
 
-  const result = ownClass ? classTool(name, ownClass.at) : value();
+  const result = ownClass ? classTool(name, ownClass.at) : mcp.length ? mcpTool() : value();
   return { value: result, line: lineOf(source, i0) };
 }

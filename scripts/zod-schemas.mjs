@@ -1,12 +1,13 @@
 // Write the JSON Schema real libraries send for the zod tools in test/fixtures/zod/: the Vercel AI SDK's tool()
 // (tools.mjs), LangChain JS's tool(fn, { schema }) (langchain.mjs) and the OpenAI Agents SDK's tool({ name,
-// parameters }) (agents.mjs), and Anthropic's own betaZodTool() and betaTool() (anthropic.mjs).
+// parameters }) (agents.mjs), and Anthropic's own betaZodTool() and betaTool() (anthropic.mjs),
+// and what an MCP server lists for the tools it is given (mcp.mjs).
 //
 // test/zod-real.test.ts compares regressly's schemas with this file, so regressly's zod reader is checked against
 // real library output, not against what their docs say. CI has none of these packages, so the output is saved.
 // Run it from any folder where they are installed:
 //
-//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents @anthropic-ai/sdk
+//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents @anthropic-ai/sdk @modelcontextprotocol/sdk
 //   node /path/to/regressly/scripts/zod-schemas.mjs > /path/to/regressly/test/fixtures/zod/schemas.json
 //
 // The fixtures are copied next to that folder's node_modules so their imports resolve. The "$schema" line the
@@ -52,6 +53,18 @@ for (const tool of Object.values(await load("anthropic.mjs"))) {
   anthropic[tool.name] = { description: tool.description, input_schema: withoutSchemaLine(tool.input_schema) };
 }
 
+// what a client gets when it asks the server for its tools, over a real connection inside this process
+const { Client } = await import(pathToFileURL(require.resolve("@modelcontextprotocol/sdk/client/index.js")).href);
+const { InMemoryTransport } = await import(pathToFileURL(require.resolve("@modelcontextprotocol/sdk/inMemory.js")).href);
+const [ours, theirs] = InMemoryTransport.createLinkedPair();
+const client = new Client({ name: "check", version: "1.0.0" });
+await Promise.all([(await load("mcp.mjs")).makeServer({}).connect(theirs), client.connect(ours)]);
+const mcp = {};
+for (const tool of (await client.listTools()).tools) {
+  mcp[tool.name] = { description: tool.description, input_schema: withoutSchemaLine(tool.inputSchema) };
+}
+await client.close();
+
 console.log(
-  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), "@anthropic-ai/sdk": version("@anthropic-ai/sdk"), tools: ai, langchain, agents, anthropic }, null, 2),
+  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), "@anthropic-ai/sdk": version("@anthropic-ai/sdk"), "@modelcontextprotocol/sdk": version("@modelcontextprotocol/sdk"), tools: ai, langchain, agents, anthropic, mcp }, null, 2),
 );
