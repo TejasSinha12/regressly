@@ -204,6 +204,8 @@ export function looksLikePrompt(text: string, name: string, vars: string[]): boo
   if (/^\s*<(?:!doctype|html|head|svg|style|script|\?xml)\b/i.test(text)) return false;
   // a program or a database query kept in a string
   if (/^\s*(?:(?:import|from)\s+[\w.]+(?:\s+(?:import|as)\s|\s*\n|\s*;)|\(\(?[\w\s,]*\)?\s*=>|\(?(?:async\s+)?function\b[^.\n]*\(|(?:SELECT|WITH|INSERT INTO|UPDATE|DELETE FROM|CREATE (?:OR REPLACE )?(?:TABLE|VIEW|INDEX|FUNCTION))\s[\s\S]*\b(?:FROM|AS|VALUES|SET|ON|WHERE)\b)/.test(text)) return false;
+  // a shell or browser script, whose lines have words like "exit" and "json"
+  if (/^_?(?:command|cmd|script)$/i.test(name)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   // "You are a helpful agent." is short, and still the prompt when it is given as one
   if (words >= 4 && /^\s*You(?: are|'re) an? /.test(text) && (PROMPT_NAME.test(name) || /^(?:content|developer)$/.test(name))) return true;
@@ -245,7 +247,9 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       const own = name.split(".").at(-1)!;
       // document.getElementById("prompt").value, page.locator("#message").first(): the string names a part of a page
       if (languageOf(path) === "js" && /^[\w#.[\]=-]+$/.test(error.text ?? "")) continue;
-      if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && !/^_?(?:is|has|should|can|use|show|on|handle|set|with)(?:_|[A-Z])/.test(own) && /built with code/.test(error.message)) {
+      if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && !/^_?(?:is|has|should|can|use|show|on|handle|set|with)(?:_|[A-Z])/.test(own) && /built with code/.test(error.message)
+        // many lists are joined for a log or an error, so those need a name that says prompt
+        && !(/a list with code/.test(error.message) && (!/prompt|instruction|system/i.test(own) || /^register/.test(own)))) {
         const line = definitionLine(source, name, path);
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }

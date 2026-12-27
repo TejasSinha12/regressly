@@ -1,4 +1,4 @@
-import { tokenize, type Language, type Token } from "./code.js";
+import { isJoined, tokenize, type Language, type Token } from "./code.js";
 
 /**
  * Prompts written where they are used, inside a function, and not kept in a constant of their own:
@@ -138,7 +138,7 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
   // the text may stand in brackets: "content": ("You are " "a planner.")
   const textAt = (n: number) => {
     while (text(tokens[n]) === "(") n++;
-    return tokens[n]?.kind === "string" ? tokens[n].start : undefined;
+    return tokens[n]?.kind === "string" || (language === "js" && text(tokens[n]) === "[" && isJoined(tokens, n)) ? tokens[n].start : undefined;
   };
   for (let i = 0; i + 2 < tokens.length; i++) {
     if (text(tokens[i - 1]) === "class") {

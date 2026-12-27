@@ -465,6 +465,88 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
 }
 
 /**
+ * A prompt written as a list of lines: ["You are a baker.", `Today is ${day}.`, RULES].join("\n") in JS, and
+ * "\n".join(["You are a baker.", RULES]) in Python. Undefined when the list isn't written out item by item, since then
+ * only the running app knows what is in it.
+ */
+function joinedLines(source: string, tokens: Token[], at: number, where: string, language: Language): { literal: Literal; next: number } | undefined {
+  const is = (n: number, text: string) => (tokens[n] as Other | undefined)?.text === text;
+  let open = at;
+  let between = "\n";
+  if (language === "python") {
+    const t = tokens[at];
+    if (t?.kind !== "string" || t.vars.length || !is(at + 1, ".") || !is(at + 2, "join") || !is(at + 3, "(")) return undefined;
+    between = t.template;
+    open = at + 4;
+  }
+  if (!is(open, "[") && !(language === "python" && is(open, "("))) return undefined;
+  const items: Literal[] = [];
+  let names = false;
+  let i = open + 1;
+  while (!is(i, "]") && !is(i, ")")) {
+    const t = tokens[i];
+    if (t?.kind === "string") {
+      const item = joinLiterals(source, tokens, i, where, language, true);
+      items.push(item.literal);
+      i = item.next;
+    } else if (t?.kind === "word") {
+      // a name on its own is a value the test sets, or another prompt that is filled in
+      const more: Literal = { kind: "string", start: t.start, end: t.end, template: "", vars: [], filled: {} };
+      const end = valueEnd(source, tokens, i, language);
+      const code = source.slice(t.start, tokens[end - 1].end);
+      if (/^(?:await|new|typeof|not|lambda|None|null|undefined|true|false)$/.test(t.text) || code.includes("=>")) return undefined;
+      more.template = IDENT.test(code) ? plainVar(code, more) : fillWithVar(code, language === "js" ? "${" + code + "}" : `{${code}}`, more.vars, more.filled);
+      items.push(more);
+      names = true;
+      i = end;
+    } else return undefined;
+    // a condition or a loop inside the list: x ? "a" : "b", "a" if x else "b", f(x) for x in xs
+    if (is(i, ",")) i++;
+    else if (!is(i, "]") && !is(i, ")")) return undefined;
+  }
+  let next = i + 1;
+  let lines = items;
+  if (language === "js") {
+    if (is(next, ".") && is(next + 1, "filter")) {
+      // [..].filter(Boolean) drops the empty lines, and a name may turn out to be one
+      if (names || !is(next + 2, "(") || !is(next + 3, "Boolean") || !is(next + 4, ")")) return undefined;
+      lines = items.filter((l) => l.template);
+      next += 5;
+    }
+    if (!is(next, ".") || !is(next + 1, "join") || !is(next + 2, "(")) return undefined;
+    const by = tokens[next + 3];
+    if (by?.kind === "string" && !by.vars.length) between = by.template;
+    else if (is(next + 3, ")")) between = ",";
+    else return undefined;
+    next += by.kind === "string" ? 5 : 4;
+  } else if (!is(next++, ")")) return undefined;
+  if (!lines.some((l) => l.template.trim() && l.vars.length === 0) && !lines.some((l) => /\s/.test(l.template))) return undefined;
+  const literal: Literal = { ...lines[0], vars: [...lines[0].vars], filled: { ...lines[0].filled } };
+  for (const line of lines.slice(1)) {
+    const more: Literal = { ...line, vars: [...line.vars], filled: { ...line.filled } };
+    keepApart(literal, more);
+    literal.template += between + more.template;
+    for (const v of more.vars) if (!literal.vars.includes(v)) literal.vars.push(v);
+    literal.filled = { ...more.filled, ...literal.filled };
+  }
+  return { literal, next };
+}
+
+/** Is this [ the start of a list that is joined to a text: [...].join("\n"), [...].filter(Boolean).join("\n")? */
+export function isJoined(tokens: Token[], open: number): boolean {
+  let depth = 0;
+  for (let j = open; j < tokens.length; j++) {
+    const text = (tokens[j] as Other).text;
+    if (text === "[" || text === "(" || text === "{") depth++;
+    else if ((text === "]" || text === ")" || text === "}") && --depth === 0) {
+      const name = (tokens[j + 2] as Other | undefined)?.text;
+      return (tokens[j + 1] as Other | undefined)?.text === "." && (name === "join" || name === "filter");
+    }
+  }
+  return false;
+}
+
+/**
  * Is `"..." if x else "..."` the whole prompt, so its first string is one the app sends? Not when more text is added to it:
  * ("..." if x else "") + rest. `open` is how many parentheses are open at the `if`.
  */
@@ -705,7 +787,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     if (i < 0) throw new CodeError(`${where}: the function has no return`);
     // other branches may return other prompts; say how many there are, and read the one asked for
     const body = tokens.slice(0, end);
-    const stringReturns = body.flatMap((t, k) => (t.kind === "word" && t.text === "return" && [body[k + 1], body[k + 2]].some((n, m) => n?.kind === "string" && (m === 0 || (body[k + 1] as Other).text === "(")) ? [k] : []));
+    const stringReturns = body.flatMap((t, k) => (t.kind === "word" && t.text === "return" && [body[k + 1], body[k + 2]].some((n, m) => (n?.kind === "string" || (n?.text === "[" && isJoined(body, k + 1 + m))) && (m === 0 || (body[k + 1] as Other).text === "(")) ? [k] : []));
     returns = stringReturns.length;
     if (which > 1) {
       if (which > returns) throw new CodeError(`${where}: asked for return ${which}, but the function returns a string in ${returns} place${returns === 1 ? "" : "s"}`);
@@ -725,18 +807,20 @@ function readAt(source: string, name: string, path: string, language: Language, 
     i++;
   }
   const t = tokens[i];
-  if (t?.kind !== "string") {
+  const joined = joinedLines(source, tokens, i, where, language);
+  if (!joined && t?.kind !== "string") {
+    if ((t as Other | undefined)?.text === "[" && isJoined(tokens, i)) throw new CodeError(`${where}: the prompt is built with code (a list with code in it, joined). regressly can read a prompt written as one string; copy this one into the test file.`);
     const what = isFunction ? "returns" : "is set to";
     throw new CodeError(`${where} ${what} ${tokenText(t)}, not a string. regressly can read a prompt written as one string; copy this one into the test file.`);
   }
   // state.get("messages"), os.getenv("PROMPT"): the string says where the value is kept, it isn't the prompt
   const lookup = wrappers.at(-1);
-  if (lookup && LOOKUPS.has(lookup) && (tokens[i - 1] as Other).text === "(") {
+  if (t?.kind === "string" && lookup && LOOKUPS.has(lookup) && (tokens[i - 1] as Other).text === "(") {
     const text = source.slice(t.start, t.end);
     if (/^(?:open|read)/.test(lookup)) throw new CodeError(`${where} is read from the file ${text} when the app runs. Point the test at that file: { file: ... }`);
     throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
-  const { literal, next } = joinLiterals(source, tokens, i, where, language, parens > 0);
+  const { literal, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
