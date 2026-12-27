@@ -119,6 +119,21 @@ export function closeObjects(schema: Record<string, unknown>): Record<string, un
   return out;
 }
 
+/** zod's "output" schema: a field with a default always has a value once it is parsed, so it is required. */
+export function outputSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...schema };
+  const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
+  const inner = (v: unknown) => (isMap(v) ? outputSchema(v) : v);
+  if (isMap(out.properties)) {
+    const required = new Set([...((out.required as string[]) ?? []), ...defaulted]);
+    if (required.size) out.required = Object.keys(out.properties).filter((k) => required.has(k));
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, inner(v)]));
+  }
+  for (const key of ["items", "additionalProperties"]) if (key in out) out[key] = inner(out[key]);
+  for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map(inner);
+  return out;
+}
+
 /**
  * What LangChain JS sends for a zod schema: zod's "output" schema with every object made strict. A field with a
  * default is required (it always has a value once parsed), and every object is closed, loose ones too.

@@ -75,7 +75,7 @@ function makesTool(source: string, name: string): boolean {
   } catch {
     return true; // it returns one in several places
   }
-  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
+  return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|betaZodTool|betaTool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
 /**
@@ -148,7 +148,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
         const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
-        if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
+        if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
       }
     }

@@ -1,12 +1,12 @@
 // Write the JSON Schema real libraries send for the zod tools in test/fixtures/zod/: the Vercel AI SDK's tool()
 // (tools.mjs), LangChain JS's tool(fn, { schema }) (langchain.mjs) and the OpenAI Agents SDK's tool({ name,
-// parameters }) (agents.mjs).
+// parameters }) (agents.mjs), and Anthropic's own betaZodTool() and betaTool() (anthropic.mjs).
 //
 // test/zod-real.test.ts compares regressly's schemas with this file, so regressly's zod reader is checked against
 // real library output, not against what their docs say. CI has none of these packages, so the output is saved.
 // Run it from any folder where they are installed:
 //
-//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents
+//   mkdir /tmp/zodcheck && cd /tmp/zodcheck && npm init -y && npm install zod ai @langchain/core @openai/agents @anthropic-ai/sdk
 //   node /path/to/regressly/scripts/zod-schemas.mjs > /path/to/regressly/test/fixtures/zod/schemas.json
 //
 // The fixtures are copied next to that folder's node_modules so their imports resolve. The "$schema" line the
@@ -46,6 +46,12 @@ for (const [name, tool] of Object.entries(await load("agents.mjs"))) {
   agents[name] = { description: tool.description, input_schema: withoutSchemaLine(tool.parameters) };
 }
 
+// Anthropic's SDK makes the input_schema when the tool is made
+const anthropic = {};
+for (const tool of Object.values(await load("anthropic.mjs"))) {
+  anthropic[tool.name] = { description: tool.description, input_schema: withoutSchemaLine(tool.input_schema) };
+}
+
 console.log(
-  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), tools: ai, langchain, agents }, null, 2),
+  JSON.stringify({ zod: version("zod"), ai: version("ai"), "@langchain/core": version("@langchain/core"), "@openai/agents": version("@openai/agents"), "@anthropic-ai/sdk": version("@anthropic-ai/sdk"), tools: ai, langchain, agents, anthropic }, null, 2),
 );

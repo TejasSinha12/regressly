@@ -957,7 +957,7 @@ export function returnedTool(source: string, name: string, path: string): number
       const t = text(i);
       if (t === "{") braces++;
       else if (t === "}" && --braces === 0) break;
-      else if (t === "return" && ((text(i + 1) === "tool" && text(i + 2) === "(") || (text(i + 1) === "new" && /^Dynamic(?:Structured)?Tool$/.test(text(i + 2) ?? "")))) found.push(tokens[i + 1].start);
+      else if (t === "return" && ((/^(?:tool|betaZodTool|betaTool)$/.test(text(i + 1) ?? "") && text(i + 2) === "(") || (text(i + 1) === "new" && /^Dynamic(?:Structured)?Tool$/.test(text(i + 2) ?? "")))) found.push(tokens[i + 1].start);
     }
     if (found.length > 1) throw new CodeError(`${name} in ${path} is built with code at line ${lineOf(source, found[1])} (it returns a tool in ${found.length} places), so regressly can't tell which one to read. Copy the one you need into the test file`);
     return found[0];

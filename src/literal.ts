@@ -1,7 +1,7 @@
 import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, returnedTool, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
-import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
+import { agentsPlainSchema, agentsSchema, closeObjects, outputSchema, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -594,6 +594,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       const after = source.slice(i + word.length).match(/^\s*([.(])/)?.[1];
       if (word === "z" && after === ".") return zod();
       if (word === "tool" && after === "(") return toolCall();
+      if ((word === "betaZodTool" || word === "betaTool") && after === "(") return anthropicTool(word);
       const made = /^new\s+(DynamicStructuredTool|DynamicTool)\s*\(/.exec(source.slice(i, i + 60));
       if (made) return langchainClass(made[1] as "DynamicTool" | "DynamicStructuredTool", made[0].length);
       const own = /^new\s+([A-Za-z_$][\w$]*)/.exec(source.slice(i, i + 200));
@@ -811,6 +812,32 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       chain.push({ method: method!, args: list(")") });
     }
     return chain;
+  }
+
+  /** betaZodTool({ name, description, inputSchema, run }) or betaTool(...) with plain JSON Schema, from Anthropic's SDK. */
+  function anthropicTool(helper: string): Record<string | symbol, unknown> {
+    const at = i;
+    i += helper.length;
+    skip();
+    i++; // (
+    skip();
+    if (source[i] !== "{") fail(at, `a ${helper}() call without its settings written out`);
+    const { name: toolName, description, inputSchema } = map(new Set(["name", "description", "inputSchema"]));
+    skip();
+    if (source[i] === ",") i++;
+    skip();
+    if (source[i] !== ")") fail(i, "expected )");
+    i++;
+    if (typeof toolName !== "string") fail(at, `a ${helper}() whose name isn't text`);
+    if (description !== undefined && typeof description !== "string") fail(at, `a ${helper}() whose description isn't text`);
+    const zod = helper === "betaZodTool";
+    if (zod ? !(inputSchema instanceof ZodSchema) : !isPlainJson(inputSchema)) fail(at, `a ${helper}() whose inputSchema isn't ${zod ? "a zod schema" : "a JSON Schema written out"}`);
+    return {
+      name: toolName,
+      ...(description !== undefined ? { description } : {}),
+      input_schema: zod ? plainJson(closeObjects(outputSchema((inputSchema as ZodSchema).schema))) : inputSchema,
+      [AI_TOOL]: true,
+    };
   }
 
   /** `tool({ description, inputSchema, execute })` or LangChain's `tool(fn, { name, description, schema })`. */

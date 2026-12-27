@@ -1,8 +1,9 @@
 {
   "zod": "4.6.7",
-  "ai": "7.1.15",
-  "@langchain/core": "1.5.6",
-  "@openai/agents": "0.24.0",
+  "ai": "7.1.21",
+  "@langchain/core": "1.5.7",
+  "@openai/agents": "0.25.0",
+  "@anthropic-ai/sdk": "1.25.0",
   "tools": {
     "choices": {
       "description": "Enums, literals, booleans and unions.",
@@ -2061,6 +2062,108 @@
           "id"
         ],
         "additionalProperties": false
+      }
+    }
+  },
+  "anthropic": {
+    "book_flight": {
+      "description": "Books a flight.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Where to"
+          },
+          "seats": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cabin": {
+            "type": "string",
+            "enum": [
+              "economy",
+              "business"
+            ]
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                },
+                "nights": {
+                  "default": 1,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "city",
+                "nights"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "author": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "author"
+                ],
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prices": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "city",
+          "seats",
+          "stops",
+          "notes",
+          "prices"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "search": {
+      "description": "Searches the help pages.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ]
       }
     }
   }

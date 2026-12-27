@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { scanSource } from "../src/scan.js";
 import { describe, expect, it } from "vitest";
 import { extractData } from "../src/literal.js";
 import { parseSuite } from "../src/suite.js";
@@ -527,5 +528,23 @@ export const asked = pick("a");
   it("refuses one that returns several, or that needs its arguments", () => {
     expect(() => read("pick")).toThrow("it returns a tool in 2 places");
     expect(() => read("named")).toThrow(/a shorthand key that names a variable: `description/);
+  });
+});
+
+describe("tools made with Anthropic's own betaZodTool() and betaTool()", () => {
+  const head = 'import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";\n';
+  it("are listed by scan, also from a function that returns one", () => {
+    const code = `${head}export const book = betaZodTool({ name: "book", description: "Books.", inputSchema: z.object({}), run: () => "" });
+export function makeSearch(db: Db) {
+  return betaTool({ name: "search", inputSchema: { type: "object", properties: {} }, run: () => db.all() });
+}
+`;
+    expect(scanSource(code, "a.ts").map((f) => [f.name, f.tools])).toEqual([["book", ["book"]], ["makeSearch", ["search"]]]);
+  });
+  it("refuse a name built with code and a schema of the wrong kind", () => {
+    const read = (call: string) => () => extractData(`${head}export const t = ${call};\n`, "t", "a.ts");
+    expect(read('betaZodTool({ description: "x", inputSchema: z.object({}) })')).toThrow("a betaZodTool() whose name isn't text");
+    expect(read('betaZodTool({ name: "a", inputSchema: { type: "object" } })')).toThrow("a betaZodTool() whose inputSchema isn't a zod schema");
+    expect(read('betaTool({ name: "a", inputSchema: z.object({}) })')).toThrow("a betaTool() whose inputSchema isn't a JSON Schema written out");
   });
 });
