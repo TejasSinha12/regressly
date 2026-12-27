@@ -898,6 +898,16 @@ function definitionOf(source: string, name: string, language: Language): { index
 const BEFORE_NAME = /(?<=^[ \t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\*?)[ \t]+)*["']?)/my;
 const AFTER_NAME = /["']?[ \t]*(?:[:(]|=(?!=))/my;
 
+const holders = { source: "", names: [] as string[] };
+
+/** The names of a file's top-level classes and objects, in order; kept for the last file, since a scan asks for each name. */
+function holdersOf(source: string, language: Language): string[] {
+  if (holders.source === source) return holders.names;
+  const pattern = language === "python" ? /^(?:class[ \t]+(\w+)|(\w+)[ \t]*(?::[^=\n]+)?=[ \t]*\{)/gm : /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?(?:class[ \t]+([\w$]+)|(?:const|let|var)[ \t]+([\w$]+)\b[^=\n]*=\s*(?:Object\.freeze\(\s*)?\{)/gm;
+  Object.assign(holders, { source, names: [...new Set([...source.matchAll(pattern)].map((m) => m[1] ?? m[2]))] });
+  return holders.names;
+}
+
 /**
  * The places of a file that define a prompt called `name`, when there are several: ["Base.ask", "Short.ask"], or
  * ["ask", "Short.ask"] when one of them is on its own. Just [name] when there is one.
@@ -910,8 +920,7 @@ export function placesOf(source: string, name: string, path: string): string[] {
     return AFTER_NAME.test(source) && BEFORE_NAME.test(source);
   });
   if (defined.length < 2) return [name];
-  const holders = language === "python" ? /^(?:class[ \t]+(\w+)|(\w+)[ \t]*(?::[^=\n]+)?=[ \t]*\{)/gm : /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?(?:class[ \t]+([\w$]+)|(?:const|let|var)[ \t]+([\w$]+)\b[^=\n]*=\s*(?:Object\.freeze\(\s*)?\{)/gm;
-  const roots = [...new Set([...source.matchAll(holders)].map((m) => m[1] ?? m[2]))].filter((root) => definitionOf(source, `${root}.${name}`, language));
+  const roots = holdersOf(source, language).filter((root) => definitionOf(source, `${root}.${name}`, language));
   const anchor = anchorOf(source, name, language);
   // the plain name finds the first one: keep it when that one is in none of the classes and objects
   const own = anchor && !roots.some((root) => definitionOf(source, `${root}.${name}`, language)!.index === anchor.index);

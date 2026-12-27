@@ -72,12 +72,14 @@ const TOOL_MAKERS = ["tool", "betaZodTool", "betaTool", "Tool", "StructuredTool"
  */
 function makesTool(source: string, name: string): boolean {
   if (!TOOL_MAKERS.some((word) => placesOfWord(source, word).length)) return false;
-  if (new RegExp(`^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+${name.replace(/\$/g, "\\$")}\\s+extends\\s+(?:StructuredTool|Tool|DynamicStructuredTool|DynamicTool)\\b`, "m").test(source)) return true;
+  const isClass = placesOfWord(source, name).some((at) => /\bclass\s+$/.test(source.slice(Math.max(0, at - 12), at)));
+  if (isClass && new RegExp(`^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+${name.replace(/\$/g, "\\$")}\\s+extends\\s+(?:StructuredTool|Tool|DynamicStructuredTool|DynamicTool)\\b`, "m").test(source)) return true;
   try {
     if (returnedTool(source, name, "") !== undefined) return true;
   } catch {
     return true; // it returns one in several places
   }
+  if (valueStart(source, name, "js") === undefined) return false;
   return new RegExp(`^(?:export\\s+)?(?:const|let|var)\\s+${name.replace(/\$/g, "\\$")}\\b[^=\\n]*=\\s*(?:async\\s+)?(?:\\([^)]*\\)[^=]*=>\\s*|[\\w$]+\\s*=>\\s*)?\\(?\\s*(?:tool|betaZodTool|betaTool|new\\s+Dynamic(?:Structured)?Tool)\\s*\\(`, "m").test(source);
 }
 
