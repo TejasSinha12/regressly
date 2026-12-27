@@ -254,13 +254,13 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   // prompts written straight into a call inside a function, in places the names above don't reach: plan.system
   const seen = new Set(found.map((p) => p.line));
   const inlined = new Map<string, FoundPrompt>();
-  for (const { root, key } of inlinePrompts(source, languageOf(path)!)) {
-    if (!INLINE_KEY.test(key)) continue;
+  for (const { root, key, doc } of inlinePrompts(source, languageOf(path)!)) {
+    if (!doc && !INLINE_KEY.test(key)) continue;
     const name = root ? `${root}.${key}` : key;
     if (inlined.has(name)) continue;
     try {
       const p = extractPrompt(source, name, path, 1, imports);
-      if (seen.has(p.line) || descriptions.has(p.template.trim()) || !looksLikePrompt(p.template, key, p.vars)) continue;
+      if (seen.has(p.line) || descriptions.has(p.template.trim()) || !looksLikePrompt(p.template, doc ? "instructions" : key, p.vars)) continue;
       seen.add(p.line);
       inlined.set(name, { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
     } catch (error) {

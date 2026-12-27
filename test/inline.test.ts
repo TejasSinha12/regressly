@@ -133,3 +133,34 @@ export const poet: Agent = new Agent({ name: "poet", instructions: "You are a po
     expect(() => extractPrompt(agents, "TASKS.prompt", "a.py", 3)).toThrow("asked for return 3, but it has a text in 2 places");
   });
 });
+
+describe("the docstring of a DSPy signature", () => {
+  const code = `import dspy
+
+class Polish(dspy.Signature):
+    """  You are an editor.
+        1. Do not   guess.
+
+          - deeper
+        2. Keep the citations.
+    """
+
+    draft = dspy.InputField(prefix="The draft:")
+
+class Query(Signature):
+    """You want to answer the question using Google. What do you type in the search box?"""
+    question: str = dspy.InputField()
+
+class Editor(BaseModel):
+    """You are an editor of the text in the following context."""
+`;
+  it("is read as Python's cleandoc gives it to DSPy", () => {
+    // the expected text is what inspect.cleandoc() returned for it
+    expect(template(code, "a.py", "Polish")).toBe("You are an editor.\n1. Do not   guess.\n\n  - deeper\n2. Keep the citations.");
+    expect(template(code, "a.py", "Query")).toMatch(/^You want to answer .*box\?$/);
+  });
+  it("is listed by scan, and that of another class isn't", () => {
+    expect(scanSource(code, "a.py").map((f) => f.name)).toEqual(["Polish", "Query"]);
+    expect(() => extractPrompt(code, "Editor", "a.py")).toThrow('no function, variable or field called "Editor"');
+  });
+});

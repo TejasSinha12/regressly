@@ -10,8 +10,11 @@ import { tokenize, type Language, type Token } from "./code.js";
  *
  *   triage = Agent(name="Triage", instructions="You send the customer to the right agent.")
  *
+ *   class Polish(dspy.Signature):
+ *       """You are an editor. Remove what the article says twice."""
+ *
  * They are called by the function, or the constant they belong to, and what they are given as: plan.system,
- * title.system, triage.instructions.
+ * title.system, triage.instructions. The docstring of a DSPy signature, its instructions, is called by the class.
  */
 export interface InlinePrompt {
   /** The function, method or top-level constant they stand in; undefined in a call at the top level of the file. */
@@ -22,6 +25,8 @@ export interface InlinePrompt {
   at: number;
   /** Where its text starts: after the brackets it may stand in. */
   text: number;
+  /** The docstring of a DSPy signature. */
+  doc?: true;
 }
 
 type Other = Exclude<Token, { kind: "string" }>;
@@ -136,7 +141,13 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
     return tokens[n]?.kind === "string" ? tokens[n].start : undefined;
   };
   for (let i = 0; i + 2 < tokens.length; i++) {
-    if (text(tokens[i - 1]) === "class") continue;
+    if (text(tokens[i - 1]) === "class") {
+      // class Polish(dspy.Signature): """..."""
+      const from = text(tokens[i + 2]) === "dspy" ? i + 4 : i + 2;
+      const at = tokens[from + 3];
+      if (language === "python" && /^Signature$/.test(text(tokens[from]) ?? "") && text(tokens[from + 1]) === ")" && at?.kind === "string") found.push({ key: text(tokens[i])!, at: at.start, text: at.start, doc: true });
+      continue;
+    }
     const key = word(tokens[i]);
     const mark = text(tokens[i + 1]);
     if (!key || !/^[A-Za-z_$][\w$]*$/.test(key)) continue;

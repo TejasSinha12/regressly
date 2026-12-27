@@ -288,6 +288,12 @@ function regexEnd(source: string, i: number, before: Token | undefined): number 
   return undefined;
 }
 
+/** Python's inspect.cleandoc, which DSPy reads a docstring with: no indent, also when the text starts on the line of the quotes. */
+function cleandoc(text: string): string {
+  const [first, ...rest] = text.replace(/\t/g, "        ").split("\n");
+  return [first.trimStart(), ...(rest.length ? dedent(rest.join("\n")).split("\n") : [])].join("\n").replace(/^\n+|\n+$/g, "");
+}
+
 /** Split code into string literals, words and punctuation, skipping comments. Good enough to find prompts, not a full parser. */
 export function tokenize(source: string, language: Language, from = 0, to = source.length): Token[] {
   const tokens: Token[] = [];
@@ -732,7 +738,8 @@ function readAt(source: string, name: string, path: string, language: Language, 
   }
   const { literal, next } = joinLiterals(source, tokens, i, where, language, parens > 0);
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
-  let template = wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
+  const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
+  let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
   // step out of the wrapping parentheses: textwrap.dedent("""...""").strip()
   let k = next;
   let open = parens;
