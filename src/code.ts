@@ -485,24 +485,22 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
   let i = open + 1;
   while (!is(i, "]") && !is(i, ")")) {
     const t = tokens[i];
-    if (t?.kind === "string") {
-      const item = joinLiterals(source, tokens, i, where, language, true);
-      items.push(item.literal);
-      i = item.next;
-    } else if (t?.kind === "word") {
-      // a name on its own is a value the test sets, or another prompt that is filled in
-      const more: Literal = { kind: "string", start: t.start, end: t.end, template: "", vars: [], filled: {} };
-      const end = valueEnd(source, tokens, i, language);
-      const code = source.slice(t.start, tokens[end - 1].end);
-      if (/^(?:await|new|typeof|not|lambda|None|null|undefined|true|false)$/.test(t.text) || code.includes("=>")) return undefined;
+    const end = itemEnd(tokens, i);
+    if (end === undefined || end === i) return undefined;
+    // ...rules and *rules are any number of lines, and so is f(x) for x in xs
+    if (is(i, ".") || is(i, "*") || (language === "python" && hasLoop(tokens, i, end))) return undefined;
+    const item = t.kind === "string" ? wholeItem(() => joinLiterals(source, tokens, i, where, language, true), end) : undefined;
+    if (item) items.push(item);
+    else {
+      // a name, a call or a choice is one line whatever it holds: a value the test sets, or another prompt that is filled in
+      const more: Literal = { kind: "string", start: t.start, end: tokens[end - 1].end, template: "", vars: [], filled: {} };
+      const code = source.slice(t.start, more.end);
+      if (/^(?:None|null|undefined|true|false|True|False)$/.test(code)) return undefined;
       more.template = IDENT.test(code) ? plainVar(code, more) : fillWithVar(code, language === "js" ? "${" + code + "}" : `{${code}}`, more.vars, more.filled);
       items.push(more);
       names = true;
-      i = end;
-    } else return undefined;
-    // a condition or a loop inside the list: x ? "a" : "b", "a" if x else "b", f(x) for x in xs
-    if (is(i, ",")) i++;
-    else if (!is(i, "]") && !is(i, ")")) return undefined;
+    }
+    i = is(end, ",") ? end + 1 : end;
   }
   let next = i + 1;
   let lines = items;
@@ -530,6 +528,42 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
     literal.filled = { ...more.filled, ...literal.filled };
   }
   return { literal, next };
+}
+
+/** Where the item of a list that starts at `at` ends: its comma, or the bracket that closes the list. */
+function itemEnd(tokens: Token[], at: number): number | undefined {
+  let depth = 0;
+  for (let i = at; i < tokens.length; i++) {
+    if (tokens[i].kind !== "punct") continue;
+    const text = (tokens[i] as Other).text;
+    if (depth === 0 && (text === "," || text === "]" || text === ")")) return i;
+    if ("([{".includes(text)) depth++;
+    else if (")]}".includes(text)) depth--;
+  }
+  return undefined;
+}
+
+/** Python: does the item itself loop, "- " + r for r in rules? Not a loop inside its brackets. */
+function hasLoop(tokens: Token[], from: number, to: number): boolean {
+  let depth = 0;
+  for (let i = from; i < to; i++) {
+    const { kind, text } = tokens[i] as Other;
+    if (kind === "punct" && "([{".includes(text)) depth++;
+    else if (kind === "punct" && ")]}".includes(text)) depth--;
+    else if (kind === "word" && text === "for" && depth === 0) return true;
+  }
+  return false;
+}
+
+/** The text of an item, when the item is nothing but text: not "a" in ["a" if x else "b"] or ["- ".concat(x)]. */
+function wholeItem(read: () => { literal: Literal; next: number }, end: number): Literal | undefined {
+  try {
+    const { literal, next } = read();
+    return next === end ? literal : undefined;
+  } catch (error) {
+    if (error instanceof CodeError) return undefined;
+    throw error;
+  }
 }
 
 /** Is this [ the start of a list that is joined to a text: [...].join("\n"), [...].filter(Boolean).join("\n")? */

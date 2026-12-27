@@ -18,6 +18,8 @@ export function ask(question: string, notes: string[]) {
 const short = ["You are a poet.", "", "Write one line."].filter(Boolean).join(" ");
 const listed = ["You are a poet.", ...rules, "Write one line."].join("\\n");
 const chosen = ["You are a poet.", formal ? "Be formal." : "Be kind."].join("\\n");
+const none = ["You are a poet.", null].join("\\n");
+const fallback = [tools ?? "Use the browser.", "Never edit files.", rules.map((r) => \`- \${r}\`).join("\\n")].join("\\n");
 const commas = ["You are a poet", "write one line"].join();
 async function title(text: string) {
   return generateText({ model, system: ["You write titles.", "Answer with the title only."].join("\\n"), prompt: text });
@@ -39,6 +41,8 @@ LISTED = "\\n".join([f"- {r}" for r in rules])
 CHOSEN = "\\n".join(["You are a poet.", "Be formal." if formal else "Be kind."])
 def ask(question):
     return "\\n\\n".join(["Answer the question.", question])
+STARRED = "\\n".join(["You are a poet.", *rules])
+RULED = "\\n".join(["You are a poet.", "Rules: " + ", ".join(r for r in rules), "Write one line."])
 PASSED = "\\n".join(lines)
 `;
 const get = (name: string, which = 1) => extractPrompt(js, name, "a.ts", which);
@@ -59,14 +63,20 @@ describe("a prompt written as a list of lines", () => {
     expect(extractPrompt(python, "PAIR", "a.py").template).toBe("You are a poet. Write one line.");
     expect(extractPrompt(python, "ask", "a.py")).toMatchObject({ template: "Answer the question.\n\n{{question}}", vars: ["question"] });
   });
+  it("has one line to fill in for a choice or a call, as inside a template", () => {
+    expect(get("chosen")).toMatchObject({ vars: [expect.stringMatching(/^formal/)], template: expect.stringMatching(/^You are a poet\.\n\{\{\w+\}\}$/) });
+    expect(get("fallback").template).toMatch(/^\{\{tools\w*\}\}\nNever edit files\.\n\{\{rules_map\w*\}\}$/);
+    expect(extractPrompt(python, "CHOSEN", "a.py").template).toMatch(/^You are a poet\.\n\{\{\w+\}\}$/);
+    expect(extractPrompt(python, "RULED", "a.py").template).toMatch(/^You are a poet\.\n.*\{\{\w+\}\}\nWrite one line\.$/);
+  });
   it("counts each return", () => {
     expect(get("pick")).toMatchObject({ returns: 2, template: "You are A.\nAnswer in JSON." });
     expect(get("pick", 2).template).toBe("You are B.\nAnswer in JSON.");
   });
   it("is refused when only the running app knows what is in it", () => {
     // a value that may be empty is dropped by filter(Boolean)
-    for (const name of ["ask", "listed", "chosen"]) expect(() => get(name), name).toThrow("the prompt is built with code (a list with code in it, joined)");
-    for (const name of ["LISTED", "CHOSEN", "PASSED"]) expect(() => extractPrompt(python, name, "a.py"), name).toThrow("the prompt is built with code (a string, then .join())");
+    for (const name of ["ask", "listed", "none"]) expect(() => get(name), name).toThrow("the prompt is built with code (a list with code in it, joined)");
+    for (const name of ["LISTED", "STARRED", "PASSED"]) expect(() => extractPrompt(python, name, "a.py"), name).toThrow("the prompt is built with code (a string, then .join())");
   });
   it("is listed by scan", () => {
     expect(scanSource(js, "a.ts").filter((f) => !f.unreadable).map((f) => f.name)).toEqual(expect.arrayContaining(["systemPrompt", "title.system"]));
