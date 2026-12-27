@@ -1,0 +1,724 @@
+{
+ "zod": "4.6.7",
+ "openai": "7.82.1",
+ "@anthropic-ai/sdk": "1.25.0",
+ "accepts": {
+  "Comment": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "What it says"
+    },
+    "replies": {
+     "type": "array",
+     "items": {
+      "$ref": "#"
+     }
+    }
+   },
+   "required": [
+    "text",
+    "replies"
+   ]
+  },
+  "Folder": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "$ref": "#"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "size": {
+     "default": 0,
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    }
+   },
+   "required": [
+    "name",
+    "parent"
+   ]
+  },
+  "Person": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "members": {
+         "type": "array",
+         "items": {
+          "$ref": "#"
+         }
+        }
+       },
+       "required": [
+        "title",
+        "members"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "team"
+   ]
+  },
+  "Post": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "top": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "all": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/__schema0"
+     },
+     "description": "Every comment"
+    }
+   },
+   "required": [
+    "title",
+    "top",
+    "all"
+   ],
+   "$defs": {
+    "__schema0": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "What it says"
+      },
+      "replies": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/__schema0"
+       }
+      }
+     },
+     "required": [
+      "text",
+      "replies"
+     ]
+    }
+   }
+  },
+  "Reply": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "What it says"
+    },
+    "replies": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "replies",
+    "to"
+   ],
+   "$defs": {
+    "__schema0": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "What it says"
+       },
+       "replies": {
+        "$ref": "#/$defs/__schema0"
+       }
+      },
+      "required": [
+       "text",
+       "replies"
+      ]
+     }
+    }
+   }
+  },
+  "Rule": {
+   "type": "object",
+   "properties": {
+    "all": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "all"
+   ]
+  },
+  "Team": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "members": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "team": {
+        "anyOf": [
+         {
+          "$ref": "#"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "team"
+      ]
+     }
+    }
+   },
+   "required": [
+    "title",
+    "members"
+   ]
+  }
+ },
+ "asked": {
+  "Comment": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "What it says"
+    },
+    "replies": {
+     "type": "array",
+     "items": {
+      "$ref": "#"
+     }
+    }
+   },
+   "required": [
+    "text",
+    "replies"
+   ],
+   "additionalProperties": false
+  },
+  "Folder": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "$ref": "#"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "size": {
+     "default": 0,
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    }
+   },
+   "required": [
+    "name",
+    "parent",
+    "size"
+   ],
+   "additionalProperties": false
+  },
+  "Person": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "members": {
+         "type": "array",
+         "items": {
+          "$ref": "#"
+         }
+        }
+       },
+       "required": [
+        "title",
+        "members"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "team"
+   ],
+   "additionalProperties": false
+  },
+  "Post": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "top": {
+     "$ref": "#/definitions/__schema0"
+    },
+    "all": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/__schema0"
+     },
+     "description": "Every comment"
+    }
+   },
+   "required": [
+    "title",
+    "top",
+    "all"
+   ],
+   "additionalProperties": false,
+   "definitions": {
+    "__schema0": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "What it says"
+      },
+      "replies": {
+       "type": "array",
+       "items": {
+        "$ref": "#/definitions/__schema0"
+       }
+      }
+     },
+     "required": [
+      "text",
+      "replies"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "Reply": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "What it says"
+    },
+    "replies": {
+     "$ref": "#/definitions/__schema0"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "replies",
+    "to"
+   ],
+   "additionalProperties": false,
+   "definitions": {
+    "__schema0": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "What it says"
+       },
+       "replies": {
+        "$ref": "#/definitions/__schema0"
+       }
+      },
+      "required": [
+       "text",
+       "replies"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  "Rule": {
+   "type": "object",
+   "properties": {
+    "all": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "all"
+   ],
+   "additionalProperties": false
+  },
+  "Team": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "members": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "team": {
+        "anyOf": [
+         {
+          "$ref": "#"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "team"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "title",
+    "members"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "claude": {
+  "Comment": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What it says\n\n{maxLength: 200}"
+    },
+    "replies": {
+     "type": "array",
+     "items": {
+      "$ref": "#"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "text",
+    "replies"
+   ]
+  },
+  "Folder": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "$ref": "#"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "size": {
+     "type": "integer",
+     "description": "{default: 0, minimum: -9007199254740991, maximum: 9007199254740991}"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "parent",
+    "size"
+   ]
+  },
+  "Person": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "members": {
+         "type": "array",
+         "items": {
+          "$ref": "#"
+         }
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title",
+        "members"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "team"
+   ]
+  },
+  "Post": {
+   "$defs": {
+    "__schema0": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "description": "What it says\n\n{maxLength: 200}"
+      },
+      "replies": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/__schema0"
+       }
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "text",
+      "replies"
+     ]
+    }
+   },
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "top": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "all": {
+     "type": "array",
+     "description": "Every comment",
+     "items": {
+      "$ref": "#/$defs/__schema0"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "top",
+    "all"
+   ]
+  },
+  "Reply": {
+   "$defs": {
+    "__schema0": {
+     "type": "string",
+     "description": "What it says\n\n{maxLength: 200}"
+    },
+    "__schema1": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/$defs/__schema0"
+       },
+       "replies": {
+        "$ref": "#/$defs/__schema1"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "replies"
+      ]
+     }
+    }
+   },
+   "type": "object",
+   "properties": {
+    "text": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "replies": {
+     "$ref": "#/$defs/__schema1"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "text",
+    "replies",
+    "to"
+   ]
+  },
+  "Rule": {
+   "type": "object",
+   "properties": {
+    "all": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "$ref": "#"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "all"
+   ]
+  },
+  "Team": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "members": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "team": {
+        "anyOf": [
+         {
+          "$ref": "#"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "team"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "members"
+   ]
+  }
+ }
+}

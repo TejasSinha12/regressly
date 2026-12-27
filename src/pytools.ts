@@ -57,6 +57,14 @@ export interface AppFiles {
   chain?: string[];
   /** Read a model that holds itself, with "$ref". Tools are sent in other ways, so there it is refused. */
   trees?: boolean;
+  /** The same for zod schemas: those found so far that hold themselves, by their place in the answer's "$defs". */
+  zodTrees?: ZodTrees;
+}
+
+export interface ZodTrees {
+  /** The "$defs" name of a constant that was met again inside itself, by file and name. */
+  names: Map<string, string>;
+  defs: Record<string, Record<string, unknown>>;
 }
 
 /** The module and the name it has there, when `name` comes from a `from module import ...` line. */

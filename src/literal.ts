@@ -1,6 +1,6 @@
 import { CodeError, WHOLE_FILE, languageOf, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
-import { type AppFiles, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
+import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -197,8 +197,9 @@ export function extractData(source: string, name: string, path: string, files?: 
  * Pydantic model, a tool (not an answer at all), or plain data such as a JSON Schema written out.
  */
 export function extractSchema(source: string, name: string, path: string, files?: AppFiles): { kind: "zod" | "pydantic"; schema: Record<string, unknown> } | { kind: "tool" } | { kind: "data"; value: unknown } {
-  const { value } = readConstant(source, name, path, new Set(), files);
-  if (value instanceof ZodSchema) return value.plain ? { kind: "data", value: plain(value) } : { kind: "zod", schema: value.schema };
+  const trees: ZodTrees = { names: new Map(), defs: {} };
+  const { value } = readConstant(source, name, path, new Set(), files?.trees ? { ...files, zodTrees: trees } : files);
+  if (value instanceof ZodSchema) return value.plain ? { kind: "data", value: plain(value) } : { kind: "zod", schema: withDefs(value.schema, trees.defs) };
   if (value && typeof value === "object" && (value as Record<symbol, unknown>)[AI_TOOL]) {
     const { description, input_schema: schema } = value as Record<string, unknown>;
     if (languageOf(path) !== "python" || !schema) return { kind: "tool" };
@@ -206,6 +207,29 @@ export function extractSchema(source: string, name: string, path: string, files?
     return { kind: "pydantic", schema: { ...(description ? { description } : {}), ...(schema as Record<string, unknown>) } };
   }
   return { kind: "data", value: plain(value) };
+}
+
+const DEFS = "#/$defs/";
+
+/** An answer's schema with the ones that hold themselves in "$defs". The answer itself is "#", as zod writes it. */
+function withDefs(schema: Record<string, unknown>, defs: ZodTrees["defs"]): Record<string, unknown> {
+  const { $ref, ...beside } = schema;
+  const own = typeof $ref === "string" ? $ref.slice(DEFS.length) : undefined;
+  const root = own === undefined ? schema : { ...defs[own], ...beside };
+  const rest = Object.fromEntries(Object.entries(defs).filter(([name]) => name !== own));
+  return pointToRoot(Object.keys(rest).length ? { ...root, $defs: rest } : root, own) as Record<string, unknown>;
+}
+
+function pointToRoot(value: unknown, own: string | undefined): unknown {
+  if (own === undefined || !value || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((v) => pointToRoot(v, own));
+  const out: Record<string | symbol, unknown> = {};
+  // with Reflect.ownKeys, which also gives regressly's own notes on defaults
+  for (const key of Reflect.ownKeys(value)) {
+    const v = (value as Record<string | symbol, unknown>)[key];
+    out[key] = key === "$ref" && v === DEFS + own ? "#" : pointToRoot(v, own);
+  }
+  return out;
 }
 
 /** Zod schemas become their JSON Schema once the whole value is read. */
@@ -356,7 +380,7 @@ function fromOtherFile(source: string, name: string, language: Language, files: 
       const text = files.read(path);
       if (text === undefined) continue;
       try {
-        return readConstant(text, from!.name, path, new Set(), { path, read: files.read, chain });
+        return readConstant(text, from!.name, path, new Set(), { path, read: files.read, chain, zodTrees: files.zodTrees });
       } catch (error) {
         // an index file that passes the name on with export *, but not this one: try the next place
         if (error instanceof CodeError && error.message === `${path} has no top-level constant called ${from!.name}`) continue;
@@ -367,7 +391,32 @@ function fromOtherFile(source: string, name: string, language: Language, files: 
   return undefined;
 }
 
+/** Reads a constant. A zod schema that was met again inside itself moves to "$defs", and its place says where. */
 function readConstant(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
+  const found = readOwn(source, name, path, seen, files);
+  const def = files?.zodTrees?.names.get(`${path} ${name}`);
+  if (def === undefined || !(found.value instanceof ZodSchema)) return found;
+  files!.zodTrees!.defs[def] = found.value.schema;
+  return { ...found, value: new ZodSchema({ $ref: DEFS + def }, found.value.optional, false, found.value.defaulted) };
+}
+
+/** Is this constant set to a zod schema: const Tree: z.ZodType<Tree> = z.lazy(...)? */
+const holdsZod = (source: string, name: string) => new RegExp(`^(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${name.replace(/\$/g, "\\$")}\\b(?:[^=]|=>)*=\\s*z\\s*\\.`, "m").test(source);
+
+/** What stands for a zod schema inside itself, or undefined when `name` isn't one being read. */
+function treeRef(source: string, name: string, path: string, files?: AppFiles): ZodSchema | undefined {
+  if (!files?.zodTrees || !holdsZod(source, name)) return undefined;
+  const { names } = files.zodTrees;
+  const key = `${path} ${name}`;
+  if (!names.has(key)) {
+    let def = name;
+    for (let n = 2; [...names.values()].includes(def); n++) def = `${name}_${n}`;
+    names.set(key, def);
+  }
+  return new ZodSchema({ $ref: DEFS + names.get(key) });
+}
+
+function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   const start = valueStart(source, name, language);
@@ -555,7 +604,10 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       const found = constant(word, at);
       if (found?.value instanceof ZodSchema) {
         i += word.length;
-        return zodContinue(found.value, zodChain(), (what) => fail(at, what));
+        // Comment.extend({...}) needs the fields of a schema that holds itself, not its place in "$defs"
+        const def = files?.zodTrees?.defs[String(found.value.schema.$ref ?? "").slice(DEFS.length)];
+        const start = def && /^\s*\.\s*(?:extend|partial|strict|passthrough)\b/.test(source.slice(i)) ? new ZodSchema(def, found.value.optional, false, found.value.defaulted) : found.value;
+        return zodContinue(start, zodChain(), (what) => fail(at, what));
       }
     }
     if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
@@ -629,6 +681,11 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
+    if (language === "js" && seen.has(word)) {
+      const tree = treeRef(source, word, path, files);
+      if (tree) return { value: tree };
+      if (holdsZod(source, word)) fail(at, `"${word}" contains itself, which regressly reads in an answer's schema but not in a tool`);
+    }
     if (language === "python" && !seen.has(word) && valueStart(source, word, language) === undefined && pythonDefinition(source, word)) {
       return { value: readConstant(source, word, path, seen, files).value };
     }
@@ -1030,6 +1087,18 @@ function readConstant(source: string, name: string, path: string, seen: Set<stri
       if (skipped) {
         if (source[i] === ":") i++;
         skipCode();
+      } else if (language === "js" && key === "get" && /^[A-Za-z_$][\w$]*\s*\(\s*\)/.test(source.slice(i, i + 200))) {
+        // zod 4 writes a schema that holds itself with a getter: get replies() { return z.array(Comment); }
+        const field = /^[\w$]+/.exec(source.slice(i))![0];
+        const body = /^[\w$]+\s*\(\s*\)\s*(?::[^{};]*)?\{\s*return\b/.exec(source.slice(i));
+        if (!body) fail(at, "a getter that does more than return a value");
+        i += body![0].length;
+        out[field] = value();
+        skip();
+        if (source[i] === ";") i++;
+        skip();
+        if (source[i] !== "}") fail(at, "a getter that does more than return a value");
+        i++;
       } else if (language === "js" && /[,}]/.test(source[i])) {
         // shorthand { getWeather }: the constant of that name
         const found = constant(key as string, at);
