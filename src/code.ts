@@ -57,20 +57,72 @@ const IDENT = /^[A-Za-z_$][\w$]*$/;
  * The var a code placeholder becomes, named after its code: {date.today()} -> date_today,
  * ${user.name} -> user_name, {", ".join(tools)} -> join_tools. Strings inside the code are left out.
  */
-export function exprVar(code: string): string {
-  const name = code
-    .replace(/(["'`])(?:\\.|(?!\1).)*\1/g, " ")
+export function exprVar(code: string, withStrings = false): string {
+  // ${tweets\n  .map((t) => ...)} -> tweets: the first line says what it is, and the rest makes a name nobody can type
+  const first = code.split("\n")[0];
+  const short = /[A-Za-z]/.test(first) ? first : code;
+  const name = (withStrings ? short : short.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, " "))
     .replace(/[^A-Za-z0-9_]+/g, "_")
     .replace(/^[_0-9]+|_+$/g, "")
-    .replace(/_+/g, "_");
+    .replace(/_+/g, "_")
+    .slice(0, 60)
+    .replace(/_$/, "");
   return name || "value";
+}
+
+/** Python's display settings at the end of a placeholder: !r, :.2f. The same value shown another way is one var. */
+const withoutFormat = (inside: string) => inside.replace(/(![rsa])?(:[^\]\)}'"]*)?$/, "").trim();
+
+/** Do two placeholders, as written, hold the same code? */
+function sameCode(a: string | undefined, b: string | undefined): boolean {
+  const code = (shown: string) => (shown.startsWith("$") ? shown : withoutFormat(shown.slice(1, -1)));
+  return a === b || (a !== undefined && b !== undefined && code(a) === code(b));
+}
+
+/** A name for a code placeholder that isn't `taken`: {task['title']} is task, or else task_title, or else task_title_2. */
+function freeName(code: string, taken: (name: string) => boolean): string {
+  const long = exprVar(code, true);
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? exprVar(code) : n === 2 ? long : `${long}_${n - 1}`;
+    if (!taken(name)) return name;
+  }
+}
+
+type Template = Pick<Literal, "template" | "vars" | "filled">;
+
+/** Give a code placeholder of `t` another name. */
+function rename(t: Template, from: string, to: string): void {
+  t.template = t.template.split(`{{${from}}}`).join(`{{${to}}}`);
+  t.vars[t.vars.indexOf(from)] = to;
+  t.filled[to] = t.filled[from];
+  delete t.filled[from];
+}
+
+/**
+ * Before two templates become one: a name that stands for different things in them, {user['name']} in one and {user} in
+ * the other, would give both the same value. The one that stands for code gets another name.
+ */
+function keepApart(a: Template, b: Template): void {
+  const taken = (name: string) => a.vars.includes(name) || b.vars.includes(name);
+  for (const name of [...b.vars]) {
+    if (!a.vars.includes(name) || sameCode(a.filled[name], b.filled[name])) continue;
+    const t = name in b.filled ? b : a;
+    rename(t, name, freeName(t.filled[name], taken));
+  }
 }
 
 /** Record a code placeholder as a var and return its {{name}}. `shown` is the placeholder as written in the code. */
 function fillWithVar(code: string, shown: string, vars: string[], filled: Record<string, string>): string {
-  const name = exprVar(code);
+  const name = freeName(code, (n) => vars.includes(n) && !sameCode(filled[n], shown));
   if (!vars.includes(name)) vars.push(name);
   filled[name] ??= shown;
+  return `{{${name}}}`;
+}
+
+/** The {{name}} for a placeholder that is a plain name. Code that was given that name before it gets another one. */
+function plainVar(name: string, so: Template): string {
+  if (name in so.filled) rename(so, name, freeName(so.filled[name], (n) => so.vars.includes(n)));
+  if (!so.vars.includes(name)) so.vars.push(name);
   return `{{${name}}}`;
 }
 
@@ -122,14 +174,15 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
       // {name}, {name:.2f}, {name!r}, {name=}
       const name = inside.split(/[!:=]/)[0].trim();
       if (IDENT.test(name)) {
-        if (!vars.includes(name)) vars.push(name);
-        out += `{{${name}}}`;
+        const so = { template: out, vars, filled };
+        const placeholder = plainVar(name, so);
+        out = so.template + placeholder;
         i = close;
         continue;
       }
       if (fString) {
         // {date.today()} and other code: the test sets the value, so the run doesn't depend on today's date
-        out += fillWithVar(inside.replace(/(![rsa])?(:[^\]\)}'"]*)?$/, "").trim(), `{${inside}}`, vars, filled);
+        out += fillWithVar(withoutFormat(inside), `{${inside}}`, vars, filled);
         i = close;
         continue;
       }
@@ -165,8 +218,9 @@ function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" |
       const inside = body.slice(i + 2, j - 1).trim();
       out += unescape(body.slice(last, i), false);
       if (IDENT.test(inside)) {
-        if (!vars.includes(inside)) vars.push(inside);
-        out += `{{${inside}}}`;
+        const so = { template: out, vars, filled };
+        const placeholder = plainVar(inside, so);
+        out = so.template + placeholder;
       } else {
         out += fillWithVar(inside, "${" + inside + "}", vars, filled);
       }
@@ -301,10 +355,8 @@ function anchorOf(source: string, name: string, language: Language): { index: nu
 
 /** Join a literal with the ones right after it: adjacent (Python) or with + (JS and Python). */
 function joinLiterals(source: string, tokens: Token[], at: number, where: string, language: Language, inParens: boolean): { literal: Literal; next: number } {
-  const first = tokens[at] as Literal;
-  let template = first.template;
-  const vars = [...first.vars];
-  const filled = { ...first.filled };
+  const copy = (l: Literal): Literal => ({ ...l, vars: [...l.vars], filled: { ...l.filled } });
+  const literal = copy(tokens[at] as Literal);
   let i = at + 1;
   for (;;) {
     const t = tokens[i];
@@ -320,12 +372,14 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
       i++;
     }
     if (next?.kind !== "string") break;
-    template += next.template;
-    for (const v of next.vars) if (!vars.includes(v)) vars.push(v);
-    for (const [k, v] of Object.entries(next.filled)) filled[k] ??= v;
+    const more = copy(next);
+    keepApart(literal, more);
+    literal.template += more.template;
+    for (const v of more.vars) if (!literal.vars.includes(v)) literal.vars.push(v);
+    literal.filled = { ...more.filled, ...literal.filled };
     i++;
   }
-  return { literal: { ...first, template, vars, filled }, next: i };
+  return { literal, next: i };
 }
 
 function tokenText(t: Token | undefined): string {
@@ -556,6 +610,7 @@ function inline(prompt: CodePrompt, source: string, path: string, before: string
     // keyword argument in a call, and isn't what this prompt's placeholder holds
     const at = anchorOf(source, v, languageOf(path)!)!.index;
     if (part.isFunction || /\s/.test(source[source.lastIndexOf("\n", at - 1) + 1] ?? "")) continue;
+    keepApart(prompt, part.prompt);
     prompt.template = prompt.template.split(`{{${v}}}`).join(part.prompt.template);
     const added = part.prompt.vars.filter((x) => !prompt.vars.includes(x));
     prompt.vars.splice(prompt.vars.indexOf(v), 1, ...added);

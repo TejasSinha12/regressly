@@ -276,4 +276,31 @@ cases:
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("gives code placeholders that differ only in a string names of their own", () => {
+    const code = `def ask(task):
+    return f"{task['title']} {task['query']} {task['title']} {task}"
+
+def joined(user):
+    return (f"{user['name']} "
+            f"{user['age']} {user} ")
+
+RULES = f"Be {style['tone']}."
+def whole(style):
+    return f"{RULES} {style['length']}"
+`;
+    const get = (name: string) => extractPrompt(code, name, "p.py");
+    expect(get("ask")).toMatchObject({ template: "{{task_title}} {{task_query}} {{task_title}} {{task}}", filled: { task_title: "{task['title']}", task_query: "{task['query']}" } });
+    expect([...get("ask").vars].sort()).toEqual(["task", "task_query", "task_title"]);
+    expect(get("joined").template).toBe("{{user_name}} {{user_age}} {{user}} ");
+    expect(get("whole").template).toBe("Be {{style_tone}}. {{style}}");
+    expect(get("whole").filled).toEqual({ style: "{style['length']}", style_tone: "{style['tone']}" });
+    expect(extractPrompt("const P = `${a['x']} ${a['y']} ${a}`;", "P", "p.ts").template).toBe("{{a_x}} {{a_y}} {{a}}");
+  });
+
+  it("names code that runs over several lines after its first line", () => {
+    const code = "const P = `Tweets:\n${state.tweets\n  .map((t) => {\n    return `<t>${t.text}</t>`;\n  })\n  .join('\\n')}`;";
+    expect(extractPrompt(code, "P", "p.ts").vars).toEqual(["state_tweets"]);
+    expect(exprVar("a".repeat(30) + "." + "b".repeat(60)).length).toBe(60);
+  });
 });
