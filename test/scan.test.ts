@@ -374,6 +374,23 @@ describe("scan and the app's own tests", () => {
   });
 });
 
+describe("scan and names of tools in quotes", () => {
+  it("doesn't take a class for a tool because a list has its name as a string", () => {
+    const source = `from pydantic import BaseModel, Field
+class RunCode(BaseModel):
+    name: str = "RunCode"
+    context: Context = Field(default_factory=lambda: make())
+class Search(BaseModel):
+    query: str
+class Leader:
+    tools: list[str] = ["Plan", "RunCode"]
+    others = llm.bind_tools([Search, 'RunCode'])
+`;
+    expect([...toolUses(source)].filter((n) => !["list", "str"].includes(n))).toEqual(["Search"]);
+    expect(scanSource(source, "roles.py").map((f) => f.name)).toEqual(["Search"]);
+  });
+});
+
 describe("scan and folders of tests", () => {
   it("skips stand-ins there, but not the prompts of an evaluation, nor a helper outside", async () => {
     const dir = await mkdtemp(join(tmpdir(), "regressly-scan-folders-"));

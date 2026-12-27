@@ -92,8 +92,9 @@ function makesTool(source: string, name: string): boolean {
  */
 export function toolUses(source: string): Set<string> {
   const names = new Set<string>();
-  const uses = /(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\s*(?::[^=\n]*)?=)\s*\(?\s*\[?([^\])]*)/gi;
-  for (const m of source.matchAll(uses)) for (const word of m[1].matchAll(/[A-Za-z_]\w*/g)) names.add(word[0]);
+  const uses = /(?:bind_tools|pydantic_function_tool|convert_to_openai_(?:tool|function)|tools\s*(?::[^=\n]*)?=(?=\s*\(?\s*\[))\s*\(?\s*\[?([^\])]*)/gi;
+  // tools = ["Plan", "RunCode"] names them for the app's own list: a class of that name isn't a model given as a tool
+  for (const m of source.matchAll(uses)) for (const word of m[1].replace(/"[^"\n]*"|'[^'\n]*'/g, "").matchAll(/[A-Za-z_]\w*/g)) names.add(word[0]);
   for (const m of source.matchAll(/pydantic_function_tool\s*\(\s*([A-Za-z_]\w*)/g)) names.add(`strict:${m[1]}`);
   return names;
 }
