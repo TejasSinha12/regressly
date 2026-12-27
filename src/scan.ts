@@ -47,6 +47,9 @@ export interface FoundPrompt {
 /** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
 const TOOLS_NAME = /tools$|functions$/i;
 
+/** A React component, such as a toolbar called Tools: a capital first letter in a .tsx or .jsx file. */
+const isComponent = (name: string, path: string) => /\.[jt]sx$/.test(path) && /^[A-Z][a-z]/.test(name);
+
 /** The tool names in a value, when it is a tool, a list of tools, or a request body with a "tools" list. */
 function toolNames(value: unknown, name: string): string[] | undefined {
   const list = toolList(value, name);
@@ -135,7 +138,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
-      if ((TOOLS_NAME.test(name) || makesTool(source, name) || python) && /built with code at line (\d+)/.test(error.message)) {
+      if (((TOOLS_NAME.test(name) && !isComponent(name, path)) || makesTool(source, name) || python) && /built with code at line (\d+)/.test(error.message)) {
         const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:(?:const|let|var|class)\\s+)?`;
         const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
@@ -175,6 +178,8 @@ function candidates(source: string, path: string): string[] {
 
 /** Is this text a prompt, rather than a log line, a URL or an error message? */
 export function looksLikePrompt(text: string, name: string, vars: string[]): boolean {
+  // a page, a drawing or a style sheet, whose tags and rules can hold the same words. <document> and the like are prompts
+  if (/^\s*<(?:!doctype|html|head|svg|style|script|\?xml)\b/i.test(text)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   if (words < 8) return false;
   const hints = (text.match(PROMPT_WORDS) ?? []).length + (PROMPT_NAME.test(name) ? 2 : 0) + (vars.length ? 1 : 0);
@@ -204,7 +209,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
-      if (PROMPT_NAME.test(name) && /built with code/.test(error.message)) {
+      if (PROMPT_NAME.test(name) && !/I[dD]s?$/.test(name) && /built with code/.test(error.message)) {
         const line = source.slice(0, source.search(new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`))).split("\n").length;
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }

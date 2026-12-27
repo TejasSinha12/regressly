@@ -318,4 +318,15 @@ describe("scan finds the schemas an app asks its answers in", () => {
     // a model no call asks for (a database row, say) is not listed
     expect(scanSource(source, "app/models.py")).toEqual([]);
   });
+
+  it("leaves out pages, drawings, React components and ids that only look like prompts or tools", () => {
+    const rules = "you must answer the user with the following instructions and context in JSON ".repeat(4);
+    const names = (source: string, path: string) => scanSource(source, path).map((p) => p.name);
+    for (const start of ["<svg width='1'>", "\n<style>\n", "<!DOCTYPE html>", "<html>", '<?xml version="1.0"?>']) expect(names(`SYSTEM_PROMPT = """${start} ${rules}"""\n`, "a.py"), start).toEqual([]);
+    expect(names(`SYSTEM_PROMPT = """<document>{doc}</document> ${rules}"""\n`, "a.py")).toEqual(["SYSTEM_PROMPT"]);
+    const tools = "export const Tools = ({ open }) => {\n  return <div>{open}</div>;\n};\nexport const tools = makeTools();\n";
+    expect(names(tools, "bar.tsx")).toEqual(["tools"]);
+    const table = 'export const messageId = uuid("messageId").notNull();\nexport const message = text("message").notNull();\n';
+    expect(names(table, "schema.ts")).toEqual(["message"]);
+  });
 });
