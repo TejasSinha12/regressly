@@ -107,6 +107,51 @@ describe("cli (built)", () => {
     expect(bad.stderr).toContain('has no var called "b"');
   });
 
+  it("--list --verbose shows the full text each case sends, with nothing cut", async () => {
+    await mkdir(join(dir, "sent"), { recursive: true });
+    const long = "word ".repeat(1000).trim();
+    await writeFile(
+      join(dir, "sent/chat.yaml"),
+      `model: echo
+system: "You work for {{shop}}."
+prompt: "{{q}}"
+tools: [{ name: get_order }]
+vars: { shop: Acme }
+history: [{ user: "Hi, {{shop}}" }, { assistant: Hello! }]
+expect: [{ max-words: 60 }]
+cases:
+  - name: late order
+    vars: { q: "Where is it?\\n${long}" }
+    tool-results: [{ call: get_order, args: { note: "${long}" }, result: late }]
+    expect: [{ icontains: sorry }]
+`,
+    );
+    const { stdout, code } = await cli("test", "sent", "--list", "--verbose");
+    expect(code).toBe(0);
+    expect(stdout).toBe(`sent/chat.yaml  chat  echo
+  tools: get_order
+  late order  2 checks
+    system
+      You work for Acme.
+    user
+      Hi, Acme
+    assistant
+      Hello!
+    user
+      Where is it?
+      ${long}
+    assistant called get_order({"note":"${long}"}), which returned
+      late
+    checks
+      max-words 60
+      icontains "sorry"
+
+1 case in 1 file. Nothing was run.
+`);
+    const [file] = JSON.parse((await cli("test", "sent", "--list", "--verbose", "--json")).stdout);
+    expect(file.cases[0]).toMatchObject({ name: "late order", checks: 2, expect: ["max-words 60", 'icontains "sorry"'], request: { system: "You work for Acme.", prompt: `Where is it?\n${long}` } });
+  });
+
   it("lists the tools a file offers, and fails a tool-call check when the model calls no tool", async () => {
     await mkdir(join(dir, "tooled"), { recursive: true });
     await writeFile(join(dir, "tools.json"), JSON.stringify([{ type: "function", function: { name: "get_order", parameters: { type: "object", properties: { order_id: { type: "string" } } } } }]));

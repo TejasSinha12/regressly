@@ -675,6 +675,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --filter <text>           run only the cases (or test files) whose name contains the text (repeat it for several)
     --failed                  run only the cases that failed in the last run
     --list                    show the files and cases that would run, without calling a model
+                              (with --verbose, the full text each case sends)
     --repeat <n>              run every case n times; a case passes only if every run passes
     --no-cache                call the model even for unchanged cases
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
@@ -786,6 +787,25 @@ regressly/sentiment.yaml  sentiment  echo
 ```
 
 It works with `--filter` and `--model`, and `--json` prints the same for scripts and agents.
+
+Add `--verbose` to read what a case really sends: the system prompt from your code, the chat so far and the question,
+with every placeholder filled in and nothing cut.
+
+```
+$ regressly test --list --verbose --filter "opening"
+regressly/example.yaml  example  echo
+  opening hours  3 checks
+    system
+      You are the support assistant for Acme. Answer in under 60 words.
+    user
+      Customer question: When are you open?
+    checks
+      max-words 60
+      not-contains "As an AI"
+      regex /open|hours/i
+
+1 case matching "opening" in 1 file. Nothing was run.
+```
 
 **Flaky answers.** A case that passes once can still fail one time in three. `--repeat 5 --no-cache` runs each case
 five times and lists the ones that passed some runs and failed others.

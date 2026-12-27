@@ -6,7 +6,7 @@ import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
-import { CheckError } from "./checks.js";
+import { CheckError, describe, formatToolCall } from "./checks.js";
 import { amountOf, ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
@@ -16,9 +16,9 @@ import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
-import { run, type RunOptions, type RunResult } from "./run.js";
+import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
-import { filterSuites, loadSuites, pickCases, SuiteError, type Suite } from "./suite.js";
+import { filterSuites, loadSuites, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,7 +42,8 @@ Usage
                                  more than once to run what matches any of them
       --failed                   run only the cases that failed in the last run (from .regressly/last.json)
       --list                     list the files and cases that would run, without calling any model
-                                 (also checks every file loads and every case has its vars)
+                                 (also checks every file loads and every case has its vars); with --verbose,
+                                 show the full text each case sends, its placeholders filled in
       --out <file>               also save the results as JSON (always saved to .regressly/last.json)
       --no-cache                 call the model even for unchanged cases (answers are reused by default)
       --env <file>               read API keys from this file, e.g. .env (keys already set win)
@@ -280,11 +281,14 @@ async function test(args: string[]) {
         name: s.name,
         model: model(s),
         ...(s.tools.length ? { tools: s.tools.map((t) => t.name) } : {}),
-        cases: s.cases.map((c) => ({ name: c.name, checks: s.expect.length + c.expect.length })),
+        cases: s.cases.map((c) => {
+          const checks = [...s.expect, ...c.expect];
+          return { name: c.name, checks: checks.length, ...(values.verbose ? { expect: checks.map(describe), request: requestOf(s, c) } : {}) };
+        }),
       }));
       return console.log(JSON.stringify(list, null, 2));
     }
-    return console.log(formatList(shown, model, filter));
+    return console.log(formatList(shown, model, filter, values.verbose));
   }
   // a saved run is a baseline for later runs, so it should hold every case
   if ((filter || failed) && values.out) throw new UsageError(`--out saves a baseline, which should hold every case. Run without --${filter ? "filter" : "failed"} to save one.`);
@@ -408,8 +412,22 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
   if (cases.some((c) => !c.pass)) process.exitCode = 1;
 }
 
+/** One case as `--list --verbose` shows it: every message as the model would get it, uncut, then the checks. */
+function sentLines(suite: Suite, c: Case): string[] {
+  const request = requestOf(suite, c);
+  const lines: string[] = [];
+  const add = (who: string, text: string) => lines.push(`    ${dim(who)}`, ...text.trimEnd().split("\n").map((line) => (line ? `      ${line}` : "")));
+  if (request.system) add("system", request.system);
+  for (const turn of request.history ?? []) add(turn.role, turn.content);
+  add("user", request.prompt);
+  for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
+  if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);
+  add("checks", [...suite.expect, ...c.expect].map(describe).join("\n"));
+  return [...lines, ""];
+}
+
 /** What `test --list` prints: each file with its model and tools, then its cases and how many checks each has. */
-function formatList(suites: Suite[], model: (s: Suite) => string, filter?: string): string {
+function formatList(suites: Suite[], model: (s: Suite) => string, filter?: string, verbose?: boolean): string {
   const lines: string[] = [];
   for (const s of suites) {
     lines.push(`${bold(s.file)}  ${s.name}  ${dim(model(s))}`);
@@ -419,8 +437,10 @@ function formatList(suites: Suite[], model: (s: Suite) => string, filter?: strin
     for (const c of s.cases) {
       const n = s.expect.length + c.expect.length;
       lines.push(`  ${c.name.padEnd(width)}${dim(`${n} check${n === 1 ? "" : "s"}`)}`);
+      if (verbose) lines.push(...sentLines(s, c));
     }
   }
+  if (lines.at(-1) === "") lines.pop();
   const cases = suites.reduce((n, s) => n + s.cases.length, 0);
   const matched = filter ? ` matching "${filter}"` : "";
   lines.push("", `${cases} case${cases === 1 ? "" : "s"}${matched} in ${suites.length} file${suites.length === 1 ? "" : "s"}. Nothing was run.`);

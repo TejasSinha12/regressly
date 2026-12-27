@@ -4,7 +4,7 @@ import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
-import { render, type Suite } from "./suite.js";
+import { render, type Case, type Suite } from "./suite.js";
 
 export interface CaseResult {
   name: string;
@@ -209,12 +209,11 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
   }
 }
 
-async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
-  const { suite, provider, index } = job;
-  const c = suite.cases[index];
+/** What one case sends to the model, with its vars filled in. */
+export function requestOf(suite: Suite, c: Case): Request {
   const where = `${suite.file}, case "${c.name}"`;
   const history = c.history ?? suite.history ?? [];
-  const request: Request = {
+  return {
     system: suite.system === undefined ? undefined : render(suite.system, c.vars, where),
     ...(history.length ? { history: history.map((turn) => ({ role: turn.role, content: render(turn.content, c.vars, where) })) } : {}),
     prompt: render(suite.prompt, c.vars, where),
@@ -225,6 +224,12 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     ...(suite.outputSchema ? { outputSchema: suite.outputSchema } : {}),
     ...(c.toolResults?.length ? { toolResults: c.toolResults } : {}),
   };
+}
+
+async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
+  const { suite, provider, index } = job;
+  const c = suite.cases[index];
+  const request = requestOf(suite, c);
   const checks = [...suite.expect, ...c.expect];
   try {
     const answer = await complete(provider, request, job.round, options);
