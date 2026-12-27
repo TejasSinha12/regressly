@@ -142,6 +142,8 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
         const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:(?:const|let|var|class)\\s+)?`;
         const line = source.slice(0, source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
+        // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
+        if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });
       }
     }
@@ -151,7 +153,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
   return found.filter((f) => !(f.strict && found.some((g) => g !== f && !g.strict && !!g.tools?.includes(f.name))));
 }
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
+const SKIP_DIRS = new Set(["node_modules", "__tests__", "__mocks__", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
 /** The app's own tests: the text in them is made for the test, not for the model. A test file given by name is scanned. */
 const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|spec|stories)\.[cm]?[jt]sx?$/;
 const MAX_FILE = 512 * 1024;
@@ -211,7 +213,8 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   const found: FoundPrompt[] = [];
   const imports = importsOf({ path, read: readOther });
   for (const name of candidates(source, path).flatMap((n) => placesOf(source, n, path))) {
-    if (tools.some((t) => t.name === name)) continue;
+    // pick_tools = PromptTemplate(...) is a prompt about tools, not a list of them
+    if (tools.some((t) => t.name === name && !t.unreadable)) continue;
     try {
       const p = extractPrompt(source, name, path, 1, imports);
       if (descriptions.has(p.template.trim())) continue;

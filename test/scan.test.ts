@@ -362,6 +362,8 @@ describe("scan and the app's own tests", () => {
       const text = 'PROMPT = "You are an assistant. Answer the question in JSON, step by step."\n';
       for (const name of ["app.py", "test_app.py", "app_test.py", "conftest.py", "contest.py"]) await writeFile(join(dir, name), text);
       for (const name of ["a.ts", "a.test.ts", "a.spec.tsx", "latest.js"]) await writeFile(join(dir, name), "export const " + text);
+      await mkdir(join(dir, "__tests__"));
+      await writeFile(join(dir, "__tests__", "b.ts"), "export const " + text);
       const files = async (path: string) => (await scan([path])).map((f) => f.file.split("/").at(-1));
       expect(await files(dir)).toEqual(["a.ts", "app.py", "contest.py", "latest.js"]);
       expect(await files(join(dir, "test_app.py"))).toEqual(["test_app.py"]);
@@ -381,5 +383,13 @@ describe("scan keeps its list short and to the point", () => {
   it("shows a placeholder's code on one line, shortened", () => {
     const found = scanSource("const SYSTEM = `You are an assistant. Answer the question in JSON, step by step.\n${docs\n  .filter((d) => d.ok && d.text.length > 100)\n  .map((d) => `<doc>${d.text}</doc>`)\n  .join('\\n')}`;\n", "a.ts");
     expect(formatScan(found)).toContain("(vars: docs = ${docs .filter((d) => d.ok && d.text.length > 100) .map((d) => `<d ...)");
+  });
+
+  it("doesn't take a prompt about tools, or a function that saves them, for a tool list", () => {
+    const prompt = 'pick_tools = PromptTemplate.from_template("""You are an assistant. Answer the question in JSON, step by step.""")\n';
+    expect(scanSource(prompt, "a.py").map((f) => [f.name, f.tools])).toEqual([["pick_tools", undefined]]);
+    const save = "export const createTools = async (rows: Row[]) => {\n  return db.insert(rows);\n};\nexport const listTools = (rows: Row[]) => {\n  return rows;\n};\n";
+    expect(scanSource(save, "a.ts")).toEqual([]);
+    expect(scanSource(`${save}const one = tool({ inputSchema: x });\n`, "a.ts").map((f) => f.name)).toContain("listTools");
   });
 });
