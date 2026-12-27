@@ -73,8 +73,9 @@ export type Effort = (typeof EFFORTS)[number];
 
 export class SuiteError extends Error {}
 
-const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "output-schema", "expect", "cases"];
-const CASE_KEYS = ["name", "vars", "history", "tool-results", "expect"];
+// a new setting also goes in schemas/test-file.json, which editors read
+export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "output-schema", "expect", "cases"];
+export const CASE_KEYS = ["name", "vars", "history", "tool-results", "expect"];
 
 /**
  * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever

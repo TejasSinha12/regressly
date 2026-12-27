@@ -41,7 +41,8 @@ export type Prices = Record<string, { input: number; output: number }>;
 export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
-const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "budget", "env", "prices"];
+// a new setting also goes in schemas/settings.json, which editors read
+export const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "budget", "env", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;

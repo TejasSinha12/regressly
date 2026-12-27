@@ -70,7 +70,8 @@ export class CheckError extends Error {}
 const isText = (v: unknown): v is string | number | boolean => (typeof v === "string" && v !== "") || typeof v === "number" || typeof v === "boolean";
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
-const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
+// a new check also goes in schemas/test-file.json, which editors read
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);

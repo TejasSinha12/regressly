@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "regressly settings (.regressly.yaml)",
+  "description": "Defaults for every run in this project. Flags on the command line win. https://github.com/TejasSinha12/regressly",
+  "type": [
+    "object",
+    "null"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "description": "The model for test files that name none, as provider:model, e.g. anthropic:claude-haiku-5-5.",
+      "type": "string",
+      "minLength": 1
+    },
+    "judge-model": {
+      "description": "The model that grades judge checks in files that name none.",
+      "type": "string",
+      "minLength": 1
+    },
+    "concurrency": {
+      "description": "Model calls at once (default 4).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64
+    },
+    "tests": {
+      "description": "Where the test files are (default: regressly).",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "max-cost-increase": {
+      "description": "With --compare, fail when the same tests cost more than this many percent above the baseline.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\d+(\\.\\d+)?\\s*%?\\s*$"
+        }
+      ]
+    },
+    "max-slower": {
+      "description": "With --compare, fail when the median answer time rose more than this many percent.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\d+(\\.\\d+)?\\s*%?\\s*$"
+        }
+      ]
+    },
+    "budget": {
+      "description": "Stop calling models once a run has spent this many US dollars.",
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "env": {
+      "description": "Read API keys from this file when it exists, e.g. .env. Keys already set win.",
+      "type": "string",
+      "minLength": 1
+    },
+    "prices": {
+      "description": "US dollars per million tokens, by provider:model, for models regressly has no price for.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "input",
+          "output"
+        ],
+        "properties": {
+          "input": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "output": {
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

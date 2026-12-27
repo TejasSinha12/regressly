@@ -95,7 +95,10 @@ Examples
   regressly test --filter refund --compare main   rerun only the refund cases while fixing them
 `;
 
-const EXAMPLE = `# A regressly test file. Each case fills the {{placeholders}} in the prompt, calls the model,
+/** The first line of a YAML file that gives an editor its settings to complete and check, as the YAML plugins read it. */
+const editorLine = (schema: string) => `# yaml-language-server: $schema=https://raw.githubusercontent.com/TejasSinha12/regressly/main/schemas/${schema}.json\n`;
+
+const EXAMPLE = `${editorLine("test-file")}# A regressly test file. Each case fills the {{placeholders}} in the prompt, calls the model,
 # and checks the answer. Change "model" to a real one, e.g. anthropic:claude-opus-5-5,
 # openai:<model> or ollama:<model>. "echo" just returns the prompt, so this file runs for free.
 model: echo
@@ -122,7 +125,7 @@ cases:
       - regex: /open|hours/i
 `;
 
-const CONFIG = `# regressly project settings. Every line is optional; flags on the command line win.
+const CONFIG = `${editorLine("settings")}# regressly project settings. Every line is optional; flags on the command line win.
 # Uncomment what you need.
 
 # model for test files that don't name one

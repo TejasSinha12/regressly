@@ -1,0 +1,724 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "regressly test file",
+  "description": "A prompt and the cases it must keep passing. https://github.com/TejasSinha12/regressly",
+  "type": "object",
+  "required": [
+    "prompt",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {
+      "description": "Your own notes or YAML anchors. regressly leaves it alone."
+    }
+  },
+  "properties": {
+    "name": {
+      "description": "The name in reports (default: the file's name).",
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "model": {
+      "description": "The model, as provider:model, e.g. anthropic:claude-haiku-5-5, openai:<model>, ollama:<model>, or echo (free: returns the prompt).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "echo",
+        "anthropic:claude-opus-5-5",
+        "anthropic:claude-sonnet-5-5",
+        "anthropic:claude-haiku-5-5"
+      ]
+    },
+    "judge-model": {
+      "description": "The model that grades judge checks, as provider:model.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "anthropic:claude-sonnet-5-5",
+        "anthropic:claude-haiku-5-5"
+      ]
+    },
+    "system": {
+      "description": "The system prompt: text, { file: prompts/system.md }, or { file: app/prompts.py, name: SYSTEM } to read it from the app's code.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/textFile"
+        }
+      ]
+    },
+    "prompt": {
+      "description": "The user message, with {{placeholders}} for what varies: text, { file: prompts/ask.md }, or { file: app/prompts.py, name: ask } to read it from the app's code.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/textFile"
+        }
+      ]
+    },
+    "temperature": {
+      "description": "For OpenAI-compatible models (default 0). Not sent to Claude, which doesn't accept it.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "max-tokens": {
+      "description": "The longest answer allowed, in tokens, reasoning included (default 16000).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "effort": {
+      "description": "Claude's effort level (default: the model's own).",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "vars": {
+      "description": "Values for {{placeholders}} that every case gets. A case's own vars win.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "history": {
+      "description": "Earlier turns of the chat, sent before the prompt.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/turn"
+      }
+    },
+    "tools": {
+      "description": "The tools the model may call: written out, { file: tools.json }, or { file: app/tools.py, name: TOOLS } to read them from the app's code.",
+      "type": [
+        "array",
+        "object",
+        "null"
+      ]
+    },
+    "output-schema": {
+      "description": "The JSON Schema the app asks its answer in: written out, { file: schema.json }, or { file: app/models.py, name: Ticket } for a Pydantic model or zod schema in the code.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "expect": {
+      "description": "Checks every case must pass.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/check"
+      }
+    },
+    "cases": {
+      "description": "The cases: a list, or { file: questions.csv } to read them from a CSV, TSV, JSONL or JSON file.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/file"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/case"
+              },
+              {
+                "$ref": "#/definitions/file"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "texts": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        {
+          "$ref": "#/definitions/filled"
+        }
+      ]
+    },
+    "filled": {
+      "description": "A placeholder filled from the case's vars, e.g. \"{{expected}}\".",
+      "type": "string",
+      "pattern": "\\{\\{.+\\}\\}"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "enum": [
+            "en",
+            "es",
+            "fr",
+            "de",
+            "pt",
+            "it",
+            "nl",
+            "hi",
+            "ru",
+            "ar",
+            "he",
+            "el",
+            "th",
+            "zh",
+            "ja",
+            "ko",
+            "pl",
+            "tr",
+            "id",
+            "vi",
+            "sv",
+            "bn",
+            "ta",
+            "te",
+            "gu",
+            "pa",
+            "kn",
+            "ml",
+            "uk",
+            "ur",
+            "fa"
+          ]
+        },
+        {
+          "$ref": "#/definitions/filled"
+        }
+      ]
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "A path, from this file's folder.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "textFile": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "A path, from this file's folder.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "description": "The function or variable that holds the prompt, when the file is Python or JS/TS code.",
+          "type": "string",
+          "minLength": 1
+        },
+        "return": {
+          "description": "Which of the function's returned prompts to read, from 1.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "turn": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "description": "What the user said.",
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "assistant": {
+          "description": "What the model answered.",
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "toolResult": {
+      "type": "object",
+      "required": [
+        "call",
+        "result"
+      ],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "call": {
+          "description": "The tool the model called.",
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "description": "The arguments it gave.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "result": {
+          "description": "What the tool returned: text, { file: path }, or any value, sent as JSON."
+        }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "name": {
+          "description": "The case's name in reports. Must be unique in the file.",
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "vars": {
+          "description": "Values for the {{placeholders}}. { file: article.txt } reads a value from a file.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "history": {
+          "description": "This case's own earlier turns, instead of the file's.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/turn"
+          }
+        },
+        "tool-results": {
+          "description": "Tools the model already called after the prompt, with their results, to test what it does next. A list inside the list holds calls made at once.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/toolResult"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/toolResult"
+                }
+              }
+            ]
+          }
+        },
+        "expect": {
+          "description": "Checks this case must pass, on top of the file's.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/check"
+          }
+        }
+      }
+    },
+    "check": {
+      "description": "One check, as name: value.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "description": "The answer includes this text.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "icontains": {
+          "description": "The answer includes this text, in any case.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "not-contains": {
+          "description": "The answer includes none of these texts.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "not-icontains": {
+          "description": "The answer includes none of these texts, in any case.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "contains-all": {
+          "description": "The answer includes every one of these texts.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "contains-any": {
+          "description": "The answer includes at least one of these texts.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "equals": {
+          "description": "The answer is exactly this text (spaces around it ignored).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "one-of": {
+          "description": "The answer is exactly one of these labels. Ignores case, quotes and a final period.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "starts-with": {
+          "description": "The answer begins with this text, or one of them.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "regex": {
+          "description": "The answer matches this pattern, e.g. /order (number|id)/i.",
+          "type": "string"
+        },
+        "not-regex": {
+          "description": "The answer doesn't match this pattern anywhere.",
+          "type": "string"
+        },
+        "max-words": {
+          "description": "At most this many words.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "min-words": {
+          "description": "At least this many words.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "max-chars": {
+          "description": "At most this many characters.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "min-chars": {
+          "description": "At least this many characters.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "json": {
+          "description": "The answer is valid JSON: true, or a list of keys it must have.",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "json-schema": {
+          "description": "The answer is JSON that fits this JSON Schema: written out, { file: schema.json }, or { file: app/models.py, name: Ticket } for a Pydantic model or zod schema in the code.",
+          "type": "object"
+        },
+        "json-field": {
+          "description": "One field of a JSON answer, by its path. With only a path: the field exists.",
+          "type": "object",
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "description": "Where the field is: ticket.priority, items[0].sku, items[*].price for every item, items[-1] for the last.",
+              "type": "string"
+            },
+            "equals": {
+              "description": "Exactly this value."
+            },
+            "one-of": {
+              "description": "One of these values.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "minItems": 1
+                },
+                {
+                  "$ref": "#/definitions/filled"
+                }
+              ]
+            },
+            "contains": {
+              "description": "Has this text in it.",
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "icontains": {
+              "description": "Has this text in it, in any case.",
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "regex": {
+              "description": "Matches this pattern, e.g. /^par/i.",
+              "type": "string"
+            },
+            "min": {
+              "description": "At least this number.",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "max": {
+              "description": "At most this number.",
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          }
+        },
+        "similar-to": {
+          "description": "Shares enough words with this known good answer. Compares words, not meaning.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "threshold": {
+                  "description": "How much must match, from 0 to 1 (default 0.6).",
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "language": {
+          "description": "The answer is written in this language, or one of these.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/language"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/language"
+              }
+            }
+          ]
+        },
+        "max-ms": {
+          "description": "The answer came within this many milliseconds.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "max-cost": {
+          "description": "The answer cost at most this many US dollars, e.g. 0.002.",
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "tool-call": {
+          "description": "The model called this tool. Give a map to check the arguments too.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The tool's name.",
+                  "type": "string"
+                },
+                "args": {
+                  "description": "Arguments the call must have. A value is matched exactly, or loosely with { regex: ... }, { icontains: ... }, { one-of: [...] }, { min: 1, max: 5 } or { exists: true }.",
+                  "type": "object"
+                },
+                "times": {
+                  "description": "Exactly this many calls.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        },
+        "no-tool-call": {
+          "description": "The model called no tool (true), or none of these.",
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "judge": {
+          "description": "A rule in plain words, graded by a model (judge-model). Costs a model call.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

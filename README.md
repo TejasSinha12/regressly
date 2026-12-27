@@ -139,6 +139,28 @@ Where `json-field` or `tool-call` compares a value, a var that reads as one of t
 A misspelled setting or check (`expects:`, `max_tokens:`) is an error that names the right one, so a check never goes
 missing without a word. An empty answer fails its case, unless a check asks for one with `equals: ""`. Names starting with `x-` are yours to use, for example to hold a YAML anchor.
 
+### Autocomplete in your editor
+
+regressly comes with a schema for its test files, so an editor can complete the names of settings and checks, explain
+each one on hover, and underline a misspelled one while you type. In VS Code, install the
+[YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) and add this to
+`.vscode/settings.json`:
+
+```json
+{
+  "yaml.schemas": {
+    "https://raw.githubusercontent.com/TejasSinha12/regressly/main/schemas/test-file.json": "regressly/**/*.yaml",
+    "https://raw.githubusercontent.com/TejasSinha12/regressly/main/schemas/settings.json": ".regressly.yaml"
+  }
+}
+```
+
+Other editors that use the YAML language server read it from the first line of a file, which `regressly init` writes:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/TejasSinha12/regressly/main/schemas/test-file.json
+```
+
 ### Prompts and inputs in files
 
 If your app keeps its prompts in files, test those files instead of a copy. Long inputs can live in files too:
