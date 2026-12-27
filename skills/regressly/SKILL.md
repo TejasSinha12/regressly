@@ -37,7 +37,9 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
 - **Code inside a placeholder** (`{date.today()}`, `${user.name}`) becomes a var named after the code
   (`date_today`, `user_name`); scan shows each as `date_today = {date.today()}`. Give it a fixed, realistic value
   (in the file-level `vars:` if every case shares it), so the test doesn't change with the date. A placeholder that
-  names another constant prompt in the same file is filled in with that prompt (scan says `built from: ...`).
+  names another constant prompt, in the same file or imported from another file of the app, is filled in with that
+  prompt (scan says `built from: ...`). Two placeholders that differ only in a string get names of their own:
+  `{task['title']}` and `{task['query']}` become `task` and `task_query`.
   If a case misses vars, the error lists all of them at once: add them, don't remove the prompt.
 - **If code builds the prompt in other ways** (joins lists, adds pieces with `if`, uses `%`), regressly says so;
   then copy the prompt **exactly** as the app sends it, turning the parts that vary into `{{placeholders}}`, and
@@ -133,7 +135,7 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   `zodResponseFormat(Ticket, ...)`, `generateObject({ schema })`), name the model: `output-schema: { file:
   ../app/models.py, name: Ticket }`. It is sent as the OpenAI and Anthropic SDKs send it. A schema file
   (`{ file: ../schemas/ticket.json }`), a schema written in the test file and a pasted `response_format` work too.
-  A TypedDict works like a model. A dataclass works inside either of them, but as the whole answer it is refused with
+  A TypedDict works like a model, and a model may hold itself (a comment with replies). A dataclass works inside either of them, but as the whole answer it is refused with
   the wrapper to add (SDKs ask for one in different ways). For models that hold themselves, write out the JSON Schema.
 - `json-field: { path: ticket.category, equals: billing }` for what this case's input should produce in one field
   (also `one-of: [...]`, `contains: text` (or an item of a list), `icontains: text`, `regex: "/^\\d{4}-/"`, `min` and
@@ -226,12 +228,13 @@ Good cases:
   suite once more before saying the change is safe. `--failed` reruns only the cases that failed in the last run, which
   suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case.
 - `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), and
-  checks every file loads and every case has its vars, without calling a model. Run it after writing or editing
+  checks every file loads and every case has its vars, without calling a model. Add `--verbose` to read the full text
+  each case sends, placeholders filled in: check it against what the app sends. Run it after writing or editing
   tests, before the first paid run, and use the case count when telling the user what the run will cost.
 - To compare models or cost: `npx regressly test --model <provider:model> --compare .regressly/baseline.json`
 - To help the user choose a model, give `--model` several times: a table shows cases passed, quality, cost and speed for
   each, then the cases that tell them apart. Every model answers every case, so count the paid calls as cases x models
-  when you say what it will cost. Files with `judge` checks need a `judge-model`, so one judge grades them all.
+  when you say what it will cost. Add `--html models.html` for the user to read the answers next to each other. Files with `judge` checks need a `judge-model`, so one judge grades them all.
 - When cost matters (the user asked to keep it down, or a prompt grew), add `--max-cost-increase 20` (or
   `max-cost-increase: 20` in `.regressly.yaml`): the comparison then also fails if the same tests cost more than
   20% above the baseline, even when every answer is still right. It needs prices, so it works for Claude, `ollama:`

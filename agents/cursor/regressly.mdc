@@ -24,7 +24,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    Example inputs already in a CSV, JSONL or JSON file: `cases: { file: ../data/questions.csv }` (a case per row, a var
    per column); a shared check can use them, e.g. `- icontains: "{{expected}}"`, or
    `- contains-all: "{{must_mention}}"` for a var that holds a list.
-   Check them with `npx regressly test --list` (loads every file, no model calls) before a paid run.
+   Check them with `npx regressly test --list` (loads every file, no model calls; `--verbose` prints the full text each case sends) before a paid run.
 2. Commit the test files. Without git, save a baseline: `npx regressly test --out .regressly/baseline.json`.
 3. After each change: `npx regressly test --compare main` (or `--compare .regressly/baseline.json`). Exit code 1
    means something that passed now fails: fix or undo the change instead of editing or deleting the test (cases that are gone
@@ -35,7 +35,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    writes one page with every case and its full answer for the user to read.
    `--budget 0.50` stops calling models once a run has spent that many dollars (paid answers are saved).
 4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache`.
-   To choose a model, give `--model` several times (paid calls: cases x models): a table compares them, with the cases that differ.
+   To choose a model, give `--model` several times (paid calls: cases x models): a table compares them, with the cases that differ (`--html models.html` shows the answers next to each other).
 5. Shared defaults and prices for models without a built-in price go in `.regressly.yaml` (never guess a price). API keys in
    the app's `.env`: run with `--env .env` instead of opening that file, and never put keys in test files. On
    GitHub, `uses: TejasSinha12/regressly@main` runs the tests on each pull request and comments the results.

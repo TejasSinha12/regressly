@@ -12,8 +12,10 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   OpenAI-compatible server, and reports quality, cost and speed.
 - `--compare main` (or a saved run) fails only when something got worse. New cases, removed cases and calls that never
   reached the model are listed apart.
-- `--model` given several times shows the models side by side, with the cases that tell them apart.
-- `--repeat`, `--filter`, `--failed`, `--list`, `--budget`, `--max-cost-increase` and `--max-slower`.
+- `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their
+  full answers to each case are next to each other.
+- `--list --verbose` prints the full text each case sends, without calling a model.
+- `--repeat`, `--filter`, `--failed`, `--budget`, `--max-cost-increase` and `--max-slower`.
 - Answers are cached. `regressly cache` shows the space they take and `regressly cache clear` deletes them.
 - Terminal, Markdown, HTML, JUnit and JSON reports, and a GitHub Action that comments on pull requests.
 
@@ -22,7 +24,9 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - Exact checks, JSON checks (`json-schema`, `json-field`, with `items[*].price` for every item), tool call checks,
   language and similarity checks, speed and cost limits, and `judge` rules graded by a model.
 - Prompts, tools and answer schemas are read from the app's own Python, JavaScript or TypeScript code: Pydantic, zod,
-  dataclasses, TypedDicts, LangChain, the Vercel AI SDK and the OpenAI Agents SDK. No app code is run.
+  dataclasses, TypedDicts, LangChain, the Vercel AI SDK and the OpenAI Agents SDK. Prompts built from constants of other
+  files are read whole, and an answer schema may hold itself. No app code is run.
+- Schemas for editors, which complete and check test files and `.regressly.yaml` as you type.
 - Cases from CSV, TSV, JSONL and JSON files, chats in progress, and replies after a tool call.
 
 **For coding agents**

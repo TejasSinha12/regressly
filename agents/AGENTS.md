@@ -55,7 +55,8 @@ regressly never runs the tools; it checks which ones the model asked to call.
 - While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
   same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
-  calling a model. Run it after editing tests and before a paid run.
+  calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it
+  after editing tests and before a paid run.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`...). `contains-all: [...]` for required
   sections or labels, `contains-any: [...]` for several acceptable phrasings, `not-regex:` for forbidden shapes
   (e.g. `/^\s*[-*] /m` for "no bullet points"). For prompts that answer with one label (classifiers, routers), use
@@ -79,7 +80,8 @@ regressly never runs the tools; it checks which ones the model asked to call.
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
 - If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
   cases are cached and cost nothing to rerun. `npx regressly cache clear --unused 30` deletes old saved answers.
-- To choose a model, give `--model` several times: a table compares them, with the cases that tell them apart. Paid calls
+- To choose a model, give `--model` several times: a table compares them, with the cases that tell them apart (`--html models.html`: the full
+  answers next to each other). Paid calls
   are cases x models. Files with `judge` checks need a `judge-model` for this.
 - If the repo already has example inputs in a CSV, JSONL or JSON file, use it: `cases: { file: ../data/questions.csv }`
   makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
