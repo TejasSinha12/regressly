@@ -364,6 +364,7 @@ describe("scan and the app's own tests", () => {
       for (const name of ["a.ts", "a.test.ts", "a.spec.tsx", "latest.js"]) await writeFile(join(dir, name), "export const " + text);
       await mkdir(join(dir, "__tests__"));
       await writeFile(join(dir, "__tests__", "b.ts"), "export const " + text);
+      await writeFile(join(dir, "eslint.config.js"), "export const " + text);
       const files = async (path: string) => (await scan([path])).map((f) => f.file.split("/").at(-1));
       expect(await files(dir)).toEqual(["a.ts", "app.py", "contest.py", "latest.js"]);
       expect(await files(join(dir, "test_app.py"))).toEqual(["test_app.py"]);
@@ -391,5 +392,17 @@ describe("scan keeps its list short and to the point", () => {
     const save = "export const createTools = async (rows: Row[]) => {\n  return db.insert(rows);\n};\nexport const listTools = (rows: Row[]) => {\n  return rows;\n};\n";
     expect(scanSource(save, "a.ts")).toEqual([]);
     expect(scanSource(`${save}const one = tool({ inputSchema: x });\n`, "a.ts").map((f) => f.name)).toContain("listTools");
+  });
+
+  it("doesn't list a yes/no or a handler as a prompt that can't be read", () => {
+    const code = `const isBracketedMessage = "[" + title.startsWith("[") + "]";
+const handlePrompt = "a " + send(x);
+const systemPrompt = "You are " + role() + pick(x) + (on ? "a" : more());
+const issuePrompt = "Fix " + (await load());
+`;
+    const names = scanSource(code, "a.ts").map((f) => f.name);
+    expect(names).not.toContain("isBracketedMessage");
+    expect(names).not.toContain("handlePrompt");
+    expect(names).toContain("issuePrompt");
   });
 });

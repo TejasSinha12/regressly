@@ -162,8 +162,8 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
 }
 
 const SKIP_DIRS = new Set(["node_modules", "__tests__", "__mocks__", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
-/** The app's own tests: the text in them is made for the test, not for the model. A test file given by name is scanned. */
-const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|spec|stories)\.[cm]?[jt]sx?$/;
+/** The app's own tests and tool settings (eslint.config.js): their text isn't for the model. A file given by name is scanned. */
+const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|spec|stories|config)\.[cm]?[jt]sx?$/;
 const MAX_FILE = 512 * 1024;
 
 /** Words that show up in prompts far more than in other strings. */
@@ -233,7 +233,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       const own = name.split(".").at(-1)!;
       // document.getElementById("prompt").value, page.locator("#message").first(): the string names a part of a page
       if (languageOf(path) === "js" && /^[\w#.[\]=-]+$/.test(error.text ?? "")) continue;
-      if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && /built with code/.test(error.message)) {
+      if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && !/^_?(?:is|has|should|can|use|show|on|handle|set|with)(?:_|[A-Z])/.test(own) && /built with code/.test(error.message)) {
         const line = definitionLine(source, name, path);
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }
