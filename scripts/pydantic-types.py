@@ -17,6 +17,7 @@ import json
 import pathlib
 import typing
 
+import annotated_types
 import pydantic
 
 READY_MADE = """JsonValue Json PositiveInt NegativeInt NonNegativeInt NonPositiveInt PositiveFloat NegativeFloat
@@ -68,7 +69,32 @@ float = Field(multiple_of=0.5, lt=3)
 list[int] = Field(default_factory=lambda: [1, 2])
 dict[str, str] = Field(default_factory=lambda: {"a": "),", 'b': f"{len('x')}"}, description="d")
 int = Field(default_factory=lambda: next(iter([1])), ge=1)
+Annotated[str, StringConstraints(min_length=1, max_length=5, pattern="^a")]
+Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True)] = "a"
+constr(min_length=1, max_length=5, strip_whitespace=True)
+conint(ge=1, le=5)
+confloat(gt=0)
+conlist(str, min_length=1, max_length=3)
+Annotated[int, annotated_types.Gt(0)]
+Annotated[int, Ge(0), Le(5)]
+Annotated[list[int], Len(1, 3)]
+Annotated[str, MaxLen(4)]
+Annotated[int, BeforeValidator(int)]
+Annotated[int, AfterValidator(abs)] = 3
+Annotated[str, PlainSerializer(str)]
+Annotated[str, WithJsonSchema({"type": "string", "enum": ["a"]})]
+str = Field(json_schema_extra={"examples": ["a"], "x-order": 2}, description="d")
+str = Field(deprecated=True)
+dict[Literal["a", "b"], int]
+dict[str, Any]
+dict = {}
+defaultdict[str, int]
+Union[None, int]
+None | int = None
+Any = Field(description="d")
+Literal["a", 1, None]
 """.strip().split("\n")
+PYDANTIC = "StringConstraints constr conint confloat conlist BeforeValidator AfterValidator PlainSerializer WithJsonSchema".split()
 
 
 def plain(schema, defs):
@@ -86,7 +112,10 @@ for name, kind in types.items():
 fields = {}
 for code in FIELDS:
     space = {"BaseModel": pydantic.BaseModel, "Field": pydantic.Field, "PositiveInt": pydantic.PositiveInt, "Decimal": decimal.Decimal, "Path": pathlib.Path}
-    space.update({name: getattr(typing, name) for name in ("Annotated", "Optional", "Union")})
+    space.update({name: getattr(typing, name) for name in ("Annotated", "Any", "Literal", "Optional", "Union")})
+    space.update({name: getattr(pydantic, name) for name in PYDANTIC})
+    space.update({"annotated_types": annotated_types, "defaultdict": collections.defaultdict})
+    space.update({name: getattr(annotated_types, name) for name in ("Ge", "Le", "Len", "MaxLen")})
     exec(f"class Model(BaseModel):\n    value: {code}\n", space)
     schema = space["Model"].model_json_schema()
     fields[code] = {"schema": plain(schema["properties"]["value"], schema.get("$defs", {})), "required": "value" in schema.get("required", [])}

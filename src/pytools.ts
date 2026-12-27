@@ -173,6 +173,36 @@ const READY_MADE: Record<string, Record<string, unknown>> = {
   deque: {items: {}, type: "array"},
 };
 
+/** Pydantic's functions for a type with limits, and the type each one is about. */
+const CONSTRAINED: Record<string, Schema> = {
+  constr: { type: "string" },
+  conint: { type: "integer" },
+  confloat: { type: "number" },
+  conlist: { type: "array", items: {} },
+};
+
+/** What is only about checking or cleaning the answer in the app, and never in the schema. */
+function withoutChecks(kwargs: Record<string, Expr>): Record<string, Expr> {
+  const checks = ["strict", "strip_whitespace", "to_lower", "to_upper", "ascii_only", "allow_inf_nan"];
+  return Object.fromEntries(Object.entries(kwargs).filter(([key]) => !checks.includes(key)));
+}
+
+/** The limits in an Annotated[...] note, as Field() names them: StringConstraints(max_length=5), and Ge(0) or Len(1, 3) of annotated_types. */
+function limitsOf(meta: Expr & { k: "call" }): Record<string, Expr> | undefined {
+  const name = short(meta.fn) ?? "";
+  const [first, second] = meta.args;
+  const { min_length, max_length } = meta.kwargs;
+  const given = (o: Record<string, Expr | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, Expr>;
+  if (name === "StringConstraints" && !first) return withoutChecks(meta.kwargs);
+  if (name === "Len") return given({ min_length: first ?? min_length, max_length: second ?? max_length });
+  if (name === "MinLen") return given({ min_length: first ?? min_length });
+  if (name === "MaxLen") return given({ max_length: first ?? max_length });
+  if (name === "Interval" && !first) return meta.kwargs;
+  if (/^(?:Gt|Ge|Lt|Le)$/.test(name)) return given({ [name.toLowerCase()]: first ?? meta.kwargs[name.toLowerCase()] });
+  if (name === "MultipleOf") return given({ multiple_of: first ?? meta.kwargs.multiple_of });
+  return undefined;
+}
+
 /** Reads one Python expression: names, strings, numbers, subscripts, calls, `|`, lists and tuples. */
 class Reader {
   depth = 0;
@@ -1129,6 +1159,13 @@ class Types {
         const a = this.plain(v, "an alias");
         if (typeof a !== "string") this.fail(v.at, "an alias that isn't text");
         alias = a as string;
+      } else if (key === "deprecated") {
+        if (v.k === "const" && v.value === false) continue;
+        out.deprecated = true;
+      } else if (key === "json_schema_extra") {
+        // a function there changes the schema in ways only the app knows
+        if (v.k !== "dict") this.fail(v.at, "json_schema_extra that isn't written out");
+        Object.assign(out, this.plain(v, "json_schema_extra"));
       } else if (several && key === "pattern") continue;
       else if (/^(?:ge|le|gt|lt|multiple_of|min_length|max_length|pattern)$/.test(key)) target[several && !/length/.test(key) ? key : keys[key]] = this.plain(v, `Field(${key}=...)`);
       else if (key in keys) out[keys[key]] = this.plain(v, `Field(${key}=...)`);
@@ -1151,9 +1188,9 @@ class Types {
         int: { type: "integer" },
         float: { type: "number" },
         bool: { type: "boolean" },
-        dict: { type: "object" },
-        Dict: { type: "object" },
-        Mapping: { type: "object" },
+        dict: { type: "object", additionalProperties: true },
+        Dict: { type: "object", additionalProperties: true },
+        Mapping: { type: "object", additionalProperties: true },
         list: { type: "array", items: {} },
         List: { type: "array", items: {} },
         Sequence: { type: "array", items: {} },
@@ -1218,6 +1255,7 @@ class Types {
         case "Set":
         case "frozenset":
         case "FrozenSet":
+        case "AbstractSet":
           return {
             type: "array",
             items: this.schema(args[0]),
@@ -1235,7 +1273,14 @@ class Types {
         case "dict":
         case "Dict":
         case "Mapping":
-          return { type: "object", additionalProperties: this.schema(args[1]) };
+        case "MutableMapping":
+        case "defaultdict":
+        case "DefaultDict":
+        case "OrderedDict": {
+          // dict[Literal["a", "b"], int] says which keys there can be
+          const keys = args[0]?.k === "sub" && short(args[0].base) === "Literal" ? this.schema(args[0]) : undefined;
+          return { type: "object", ...(keys ? { propertyNames: "const" in keys ? { const: keys.const } : { enum: keys.enum } } : {}), additionalProperties: args[1]?.k === "name" && short(args[1]) === "Any" ? true : this.schema(args[1]) };
+        }
         case "Literal": {
           const values = e.args.map((x) => this.plain(x, "a Literal value"));
           const type = values.every((v) => typeof v === "string")
@@ -1253,6 +1298,10 @@ class Types {
             // the tool decorators read Annotated[str, "The city"] as a description; pydantic itself, in a class, does not
             if (meta.k === "str") schema = this.inClass ? schema : { ...schema, description: meta.value };
             else if (meta.k === "call" && short(meta.fn) === "Field") schema = this.fieldCall(meta, schema).schema;
+            else if (meta.k === "call" && limitsOf(meta)) schema = this.fieldCall({ ...meta, args: [], kwargs: limitsOf(meta)! }, schema).schema;
+            else if (meta.k === "call" && short(meta.fn) === "WithJsonSchema" && meta.args[0]?.k === "dict") schema = this.plain(meta.args[0], "WithJsonSchema(...)") as Schema;
+            // these change or check the answer in the app: the model is told nothing of them
+            else if (meta.k === "call" && /^(?:(?:Before|After|Wrap)Validator|(?:Plain|Wrap)Serializer)$/.test(short(meta.fn) ?? "")) continue;
             else if (!(meta.k === "name" || meta.k === "call") || !INJECTED.has(short(meta.k === "call" ? meta.fn : meta) ?? ""))
               this.fail(meta.at, "Annotated[...] details regressly doesn't know");
           }
@@ -1262,6 +1311,12 @@ class Types {
         }
       }
       return this.fail(e.at, `"${name}[...]" is a type regressly can't read`);
+    }
+    // conint(ge=1), constr(max_length=5), conlist(str, min_length=1): pydantic's older way to write a type with limits
+    if (e.k === "call" && CONSTRAINED[short(e.fn) ?? ""] && !(e.args.length > (short(e.fn) === "conlist" ? 1 : 0))) {
+      const { item_type, ...kwargs } = e.kwargs;
+      const of = e.args[0] ?? item_type;
+      return this.fieldCall({ ...e, args: [], kwargs: withoutChecks(kwargs) }, { ...CONSTRAINED[short(e.fn)!], ...(of ? { items: this.schema(of) } : {}) }).schema;
     }
     return this.fail(e.at, "a type regressly can't read");
   }
@@ -1548,7 +1603,9 @@ function fromMcp(source: string): boolean {
 /** anyOf, with a nested anyOf flattened, as pydantic writes Optional[...] and unions. */
 function union(schemas: Schema[]): Schema {
   const flat = schemas.flatMap((s) => (Array.isArray(s.anyOf) && Object.keys(s).length === 1 ? (s.anyOf as Schema[]) : [s]));
-  return flat.length === 1 ? flat[0] : { anyOf: flat };
+  // Union[None, int] and None | int: pydantic writes null last
+  const types = [...flat.filter((s) => s.type !== "null"), ...flat.filter((s) => s.type === "null").slice(0, 1)];
+  return types.length === 1 ? types[0] : { anyOf: types };
 }
 
 /**

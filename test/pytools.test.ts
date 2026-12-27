@@ -281,8 +281,8 @@ def find(q: str) -> str:
     expect(() => read("Seen")).toThrow(/a default that is code/);
     expect(() => read("helper")).toThrow(/a function without @tool or @function_tool/);
     expect(() => read("Units")).toThrow(/neither a Pydantic model/);
-    expect(() => extractData("class A(BaseModel):\n    x: str = Field(json_schema_extra={})\n", "A", "a.py")).toThrow(
-      /Field\(json_schema_extra=...\), which regressly doesn't know/,
+    expect(() => extractData("class A(BaseModel):\n    x: str = Field(json_schema_extra=add_examples)\n", "A", "a.py")).toThrow(
+      /json_schema_extra that isn't written out/,
     );
   });
 
