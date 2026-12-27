@@ -375,6 +375,17 @@ describe("scan and the app's own tests", () => {
 });
 
 describe("scan keeps its list short and to the point", () => {
+  it("leaves out more kinds of code kept in a string, found in seven real apps", () => {
+    const more = " the user must answer the question in the context of the following task and instructions, in JSON, step by step, with the text of the document";
+    const code = [
+      'import { defineFn } from "@browserbasehq/sdk-functions";\n', 'import Parser from "web-tree-sitter";', "import json, os, sys\n", "const selector = {{selector}};", "export const a =",
+      'declare global {\n  import Parser', "async () => {", "query($owner: String!) {", "MATCH (n:`{{label}}`)", "CAST((CASE WHEN", "command -v python3 >/dev/null ||", '{ if mkdir -p {{dir}} && test -w {{dir}}; then',
+      'if ( cd {{dir}} && test -e .git ); then', '<article class="summary">',
+    ];
+    for (const start of code) expect(looksLikePrompt(start + more, "template", []), start).toBe(false);
+    const prose = ["Import the data from the file, then", "Let the user finish, then answer", "Declare your answer first,", "Query the database (once), then", "Match (exactly) the tone,", "If the user asks,", "If (and only if) you know,", "Case when the user is angry:", "<task>", "<p>Rules</p>"];
+    for (const start of prose) expect(looksLikePrompt(start + more, "template", []), start).toBe(true);
+  });
   it("leaves out programs and database queries kept in a string", () => {
     const more = " the user must answer the question in the context of the following task and instructions, in JSON, step by step, with the text of the document";
     // error messages of Continue and LightRAG, and the usage of Stagehand's scripts

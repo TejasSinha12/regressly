@@ -204,6 +204,8 @@ export function looksLikePrompt(text: string, name: string, vars: string[]): boo
   if (/^\s*<(?:!doctype|html|head|svg|style|script|\?xml)\b/i.test(text)) return false;
   // a program or a database query kept in a string
   if (/^\s*(?:(?:import|from)\s+[\w.]+(?:\s+(?:import|as)\s|\s*\n|\s*;)|\(\(?[\w\s,]*\)?\s*=>|\(?(?:async\s+)?function\b[^.\n]*\(|(?:SELECT|WITH|INSERT INTO|UPDATE|DELETE FROM|CREATE (?:OR REPLACE )?(?:TABLE|VIEW|INDEX|FUNCTION))\s[\s\S]*\b(?:FROM|AS|VALUES|SET|ON|WHERE)\b)/.test(text)) return false;
+  // more programs: imports with braces or several names, declarations, Cypher and GraphQL, shell tests, and parts of a page
+  if (/^\s*(?:import\s+(?:type\s+)?[\w*{][^\n]*?\bfrom\s*["']|import\s+\w[\w.]*(?:\s*,\s*\w[\w.]*)+\s*(?:\n|;)|(?:export\s+)?(?:const|let|var)\s+[\w${[][^\n]*?=|declare\s+(?:global|module|const|function)\b|async\s*\([^)\n]*\)\s*=>|(?:query|mutation|subscription)\b\s*\w*\s*[({]|MATCH\s*\(|CAST\(|CASE\s+WHEN\b|command -v\s|\{?\s*if\s+(?:\[|\(|!|mkdir|test\b|command\b)|<(?:div|section|article|table|span|ul|p|button|a)\s+(?:class|style|id|href)=)/.test(text)) return false;
   // what a person sees when something goes wrong or a command is typed wrong; a prompt by name may well start with these
   if (!/prompt|instruction|system|template/i.test(name) && /^\s*(?:(?:Failed|Unable) to\b|Could ?n[o']t\b|Can(?:no|')t\b|(?:Error|Warning|Usage)(?::|\s+\w+ing\b))/i.test(text)) return false;
   // a shell or browser script, whose lines have words like "exit" and "json"
