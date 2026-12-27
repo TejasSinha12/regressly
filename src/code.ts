@@ -658,10 +658,10 @@ interface Member {
   key: string;
 }
 
-/** The name and the field, when a placeholder's code is only that: ${PROMPTS.rules}, {Prompts.RULES}, {Prompt.RULES.value}. */
+/** The name and the field, when a placeholder's code is only that: ${PROMPTS.rules}, {Prompts.RULES}, {Prompt.RULES.value}, {PROMPTS['rules']}. */
 function memberOf(shown: string): Member | undefined {
-  const m = /^\$?\{\s*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)(?:\.value)?\s*\}$/.exec(shown);
-  return m ? { root: m[1], key: m[2] } : undefined;
+  const m = /^\$?\{\s*([A-Za-z_$][\w$]*)(?:\.([A-Za-z_$][\w$]*)(?:\.value)?|\[\s*(["'])([\w$ -]+)\3\s*\])\s*\}$/.exec(shown);
+  return m ? { root: m[1], key: m[2] ?? m[4] } : undefined;
 }
 
 /** The text of a field of a top-level object (JS/TS) or class (Python), or of a constant in a file imported whole. */

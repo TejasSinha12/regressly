@@ -425,4 +425,14 @@ export class Bot {
     const ts = (name: string) => extractPrompt(js, name, "p.ts").template;
     expect(["EN.ask", "DE.ask", "Bot.ask", "EN.tone", "DE.tone", "Bot.tone"].map(ts)).toEqual(["Answer {{q}}", "Antworte {{q}}", "Bot {{q}}", "Kind.", "Nett.", "Class tone."]);
   });
+
+  it("fills in a text picked with its key: PROMPTS['rules'], also from another file", () => {
+    const files = {
+      "agent.py": "from texts import PROMPTS\nTONES = {\"kind\": \"Be kind.\", \"deep\": {\"rules\": \"no\"}}\n\ndef ask(q, user):\n    return f\"{q} {PROMPTS['the rules']} {TONES['kind']} {TONES['rules']} {user['name']}\"\n\ndef own(TONES):\n    return f\"{TONES['kind']}\"\n",
+      "texts.py": 'PROMPTS: dict[str, str] = {\n    "the rules": "Return JSON.",\n}\n',
+    };
+    expect(from(files, "ask")).toMatchObject({ template: "{{q}} Return JSON. Be kind. {{TONES_rules}} {{user}}", inlined: ["PROMPTS.the rules", "TONES.kind"] });
+    expect(from(files, "own").template).toBe("{{TONES}}");
+    expect(from({ "a.ts": 'const T = { "a-b": "Dash." };\nexport const P = `${T["a-b"]} ${T[key]}`;\n' }, "P").template).toBe("Dash. {{T_key}}");
+  });
 });
