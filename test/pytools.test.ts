@@ -701,3 +701,51 @@ cases:
     expect(suite.tools?.map((t) => t.name)).toEqual(["search", "order"]);
   });
 });
+
+describe("an app's own tool classes with what Claude's API takes", () => {
+  const code = `from tools.base import BaseTool
+
+SCHEMA = {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}
+
+class Folders(BaseTool):
+    name = "folders"
+    description = '''
+    Creates folders.
+    '''
+    input_schema = {
+        "type": "object",
+        "properties": {"paths": {"type": "array", "items": {"type": "string"}, "description": "List of " "paths"}},
+        "required": ["paths"],
+    }
+
+    def execute(self, **kwargs) -> str:
+        name = "local"
+        return name
+
+class Search:
+    name: str = "search"
+    description = "Searches."
+    input_schema = SCHEMA
+
+class Built:
+    description = f"Uses {MODEL}"
+    name = "built"
+    input_schema = {"type": "object"}
+
+class Nameless:
+    description = "x"
+    input_schema = {"type": "object"}
+`;
+  it("reads name, description and input_schema as they are", () => {
+    expect(JSON.parse(JSON.stringify(extractData(code, "Folders", "t.py").value))).toEqual({
+      name: "folders",
+      description: "\n    Creates folders.\n    ",
+      input_schema: { type: "object", properties: { paths: { type: "array", items: { type: "string" }, description: "List of paths" } }, required: ["paths"] },
+    });
+    expect(extractData(code, "Search", "t.py")).toMatchObject({ value: { name: "search", input_schema: { required: ["q"] } }, line: 20 });
+  });
+  it("refuses one that is built with code or has no name", () => {
+    expect(() => extractData(code, "Built", "t.py")).toThrow(/Built in t.py is built with code at line 26/);
+    expect(() => extractData(code, "Nameless", "t.py")).toThrow("has an input_schema but no name written out in the class");
+  });
+});

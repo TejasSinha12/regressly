@@ -1,4 +1,4 @@
-import { CodeError, WHOLE_FILE, languageOf, placesOfWord, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
+import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
@@ -417,10 +417,31 @@ function treeRef(source: string, name: string, path: string, files?: AppFiles): 
   return new ZodSchema({ $ref: DEFS + names.get(key) });
 }
 
-function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
+/**
+ * An app's own tool class that holds what Claude's API takes: name, description and input_schema, written out in the
+ * class. Undefined for any other class.
+ */
+function claudeToolClass(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData | undefined {
+  const at = fieldStart(source, name, "input_schema", "python");
+  if (at === undefined || !new RegExp(`^class[ \\t]+${name}\\b`, "m").test(source)) return undefined;
+  const field = (key: string) => {
+    const from = fieldStart(source, name, key, "python");
+    if (from === undefined) throw new CodeError(`${name} in ${path} has an input_schema but no ${key} written out in the class, so regressly can't read it as a tool`);
+    return readOwn(source, name, path, seen, files, from).value;
+  };
+  const value = { name: field("name"), description: field("description"), input_schema: field("input_schema"), [AI_TOOL]: true };
+  return { value, line: lineOf(source, source.search(new RegExp(`^class[ \\t]+${name}\\b`, "m"))) };
+}
+
+/** `from` reads the value that starts there instead of the constant's own. */
+function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
-  const start = valueStart(source, name, language);
+  const start = from ?? valueStart(source, name, language);
+  if (start === undefined && language === "python") {
+    const own = claudeToolClass(source, name, path, seen, files);
+    if (own) return own;
+  }
   if (start === undefined && language === "python") {
     // a function marked @tool, or a Pydantic model: read by src/pytools.ts
     const tool = pythonTool(source, name, path, (word) => (word === name ? undefined : valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : imported(word, true)), files);

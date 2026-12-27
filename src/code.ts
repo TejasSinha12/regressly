@@ -854,7 +854,7 @@ function insideAt(source: string, start: string, from: number, tokens: Token[]):
 }
 
 /** Where the value of `key` starts in the top-level `const root = { key: ... }`, `root = {"key": ...}` or `class root:`. */
-function fieldStart(source: string, root: string, key: string, language: Language): number | undefined {
+export function fieldStart(source: string, root: string, key: string, language: Language): number | undefined {
   const inside = insideOf(source, root, language);
   if (!inside) return undefined;
   const { tokens } = inside;
