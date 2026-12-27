@@ -339,25 +339,43 @@ export const WHOLE_FILE = "*";
 /** The places in the app's other files that a file imports `name` from, best guess first. See importsOf in literal.ts. */
 export type Imports = (source: string, name: string) => { source: string; name: string; path: string; imports: Imports }[];
 
+/** The places `name` stands in the text as a word of its own. */
+export function placesOfWord(source: string, name: string): number[] {
+  const out: number[] = [];
+  for (let at = source.indexOf(name); at >= 0; at = source.indexOf(name, at + name.length)) {
+    if (!/[\w$]/.test(source[at - 1] ?? "") && !/[\w$]/.test(source[at + name.length] ?? "")) out.push(at);
+  }
+  return out;
+}
+
+/** What stands before the name and after it, where it is defined; true for a function. The first one found wins. */
+const DEFINITIONS: Record<Language, [before: string, after: string, isFunction: boolean][]> = {
+  python: [
+    ["^[ \\t]*(?:async[ \\t]+)?def[ \\t]+", "[ \\t]*\\(", true],
+    ["^[ \\t]*(?:self\\.)?", "[ \\t]*(?::[^=\\n]+)?=(?!=)", false],
+  ],
+  js: [
+    ["(?:^|[\\s;])(?:async[ \\t]+)?function\\*?[ \\t]+", "[ \\t]*[(<]", true],
+    ["(?:^|[\\s;(])(?:export[ \\t]+)?(?:const|let|var)[ \\t]+", "\\b[^=\\n]*=(?!=)", false],
+    ["^[ \\t]*(?:(?:public|private|protected|static|readonly|async)[ \\t]+)*", "[ \\t]*\\([^)]*\\)[^{\\n]*\\{", true],
+    ["^[ \\t]*(?:(?:public|private|protected|static|readonly)[ \\t]+)*[\"']?", "[\"']?[ \\t]*[:=](?!=)", false],
+  ],
+};
+const DEFINED = Object.fromEntries(
+  Object.entries(DEFINITIONS).map(([language, all]) => [language, all.map(([before, after, isFunction]) => ({ before: new RegExp(`(?<=${before})`, "my"), after: new RegExp(after, "my"), isFunction }))]),
+) as Record<Language, { before: RegExp; after: RegExp; isFunction: boolean }[]>;
+
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
 function anchorOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
-  const n = name.replace(/[$]/g, "\\$");
-  const patterns: [RegExp, boolean][] =
-    language === "python"
-      ? [
-          [new RegExp(`^[ \\t]*(?:async[ \\t]+)?def[ \\t]+${n}[ \\t]*\\(`, "m"), true],
-          [new RegExp(`^[ \\t]*(?:self\\.)?${n}[ \\t]*(?::[^=\\n]+)?=(?!=)`, "m"), false],
-        ]
-      : [
-          [new RegExp(`(?:^|[\\s;])(?:async[ \\t]+)?function\\*?[ \\t]+${n}[ \\t]*[(<]`, "m"), true],
-          [new RegExp(`(?:^|[\\s;(])(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${n}\\b[^=\\n]*=(?!=)`, "m"), false],
-          [new RegExp(`^[ \\t]*(?:(?:public|private|protected|static|readonly|async)[ \\t]+)*${n}[ \\t]*\\([^)]*\\)[^{\\n]*\\{`, "m"), true],
-          [new RegExp(`^[ \\t]*(?:(?:public|private|protected|static|readonly)[ \\t]+)*["']?${n}["']?[ \\t]*[:=](?!=)`, "m"), false],
-        ];
-  for (const [pattern, isFunction] of patterns) {
-    const m = pattern.exec(source);
-    // a function's tokens start at its name, so its parameters and body can be told apart
-    if (m) return { index: isFunction ? m.index + m[0].lastIndexOf(name) + name.length : m.index + m[0].length, isFunction };
+  const places = placesOfWord(source, name);
+  for (const { before, after, isFunction } of DEFINED[language]) {
+    for (const at of places) {
+      before.lastIndex = at;
+      after.lastIndex = at + name.length;
+      const m = after.exec(source);
+      // a function's tokens start after its name, so its parameters and body can be told apart
+      if (m && before.test(source)) return { index: isFunction ? at + name.length : at + name.length + m[0].length, isFunction };
+    }
   }
   return undefined;
 }
@@ -846,11 +864,12 @@ function definitionOf(source: string, name: string, language: Language): { index
   if (field !== undefined) return { index: field, isFunction: false };
   const inside = insideOf(source, root, language);
   if (!inside) return undefined;
-  // everything outside the class becomes blank, so places in the file stay the same
-  const blank = (text: string) => text.replace(/[^\n]/g, " ");
-  const method = anchorOf(blank(source.slice(0, inside.from)) + source.slice(inside.from, inside.end), key, language);
-  return method?.isFunction ? method : undefined;
+  const method = anchorOf(source.slice(inside.from, inside.end), key, language);
+  return method?.isFunction ? { ...method, index: inside.from + method.index } : undefined;
 }
+
+const BEFORE_NAME = /(?<=^[ \t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\*?)[ \t]+)*["']?)/my;
+const AFTER_NAME = /["']?[ \t]*(?:[:(]|=(?!=))/my;
 
 /**
  * The places of a file that define a prompt called `name`, when there are several: ["Base.ask", "Short.ask"], or
@@ -858,9 +877,12 @@ function definitionOf(source: string, name: string, language: Language): { index
  */
 export function placesOf(source: string, name: string, path: string): string[] {
   const language = languageOf(path)!;
-  const n = name.replace(/\$/g, "\\$");
-  const defined = source.match(new RegExp(`^[ \\t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\\*?)[ \\t]+)*(?:["']${n}["']|${n}(?![\\w$]))[ \\t]*(?:[:(]|=(?!=))`, "gm"));
-  if ((defined?.length ?? 0) < 2) return [name];
+  const defined = placesOfWord(source, name).filter((at) => {
+    BEFORE_NAME.lastIndex = at;
+    AFTER_NAME.lastIndex = at + name.length;
+    return AFTER_NAME.test(source) && BEFORE_NAME.test(source);
+  });
+  if (defined.length < 2) return [name];
   const holders = language === "python" ? /^(?:class[ \t]+(\w+)|(\w+)[ \t]*(?::[^=\n]+)?=[ \t]*\{)/gm : /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?(?:class[ \t]+([\w$]+)|(?:const|let|var)[ \t]+([\w$]+)\b[^=\n]*=\s*(?:Object\.freeze\(\s*)?\{)/gm;
   const roots = [...new Set([...source.matchAll(holders)].map((m) => m[1] ?? m[2]))].filter((root) => definitionOf(source, `${root}.${name}`, language));
   const anchor = anchorOf(source, name, language);
