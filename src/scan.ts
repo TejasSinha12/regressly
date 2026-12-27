@@ -182,11 +182,19 @@ function candidates(source: string, path: string): string[] {
 export function looksLikePrompt(text: string, name: string, vars: string[]): boolean {
   // a page, a drawing or a style sheet, whose tags and rules can hold the same words. <document> and the like are prompts
   if (/^\s*<(?:!doctype|html|head|svg|style|script|\?xml)\b/i.test(text)) return false;
+  // a program or a database query kept in a string
+  if (/^\s*(?:(?:import|from)\s+[\w.]+(?:\s+(?:import|as)\s|\s*\n|\s*;)|\(\(?[\w\s,]*\)?\s*=>|\(?(?:async\s+)?function\b[^.\n]*\(|(?:SELECT|WITH|INSERT INTO|UPDATE|DELETE FROM|CREATE (?:OR REPLACE )?(?:TABLE|VIEW|INDEX|FUNCTION))\s[\s\S]*\b(?:FROM|AS|VALUES|SET|ON|WHERE)\b)/.test(text)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   if (words < 8) return false;
   const hints = (text.match(PROMPT_WORDS) ?? []).length + (PROMPT_NAME.test(name) ? 2 : 0) + (vars.length ? 1 : 0);
   // long text with a hint, or shorter text with several
   return (words >= 25 && hints >= 1) || hints >= 3;
+}
+
+/** A placeholder's code on one line, for a list: long code only says what it starts with. */
+function shortCode(code: string): string {
+  const flat = code.replace(/\s+/g, " ");
+  return flat.length > 70 ? flat.slice(0, 66).trimEnd() + " ..." : flat;
 }
 
 function preview(text: string): string {
@@ -274,7 +282,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   if (readable.length) {
     lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
     for (const p of readable) {
-      const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${p.filled[v]}` : v));
+      const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${shortCode(p.filled[v])}` : v));
       const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : []),
         ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : [])];
       lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
