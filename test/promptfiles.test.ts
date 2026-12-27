@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isPromptFile, readPromptFile } from "../src/promptfiles.js";
+import { fromFormat, isPromptFile, readPromptFile } from "../src/promptfiles.js";
 import { formatScan, scan } from "../src/scan.js";
+import { parseSuite } from "../src/suite.js";
 
 describe("prompts in files of their own", () => {
   it("are known by their folder or name", () => {
@@ -17,6 +18,21 @@ describe("prompts in files of their own", () => {
     expect(readPromptFile('Sort {topic} for {name}, as {"a": 1}, ${HOME} or \\{x}.')).toEqual({ vars: [], single: ["topic", "name"] });
     expect(readPromptFile("{% if polite %}Be kind.{% endif %}").unreadable).toBe("a template with {% if polite %}, which only the app fills in");
     expect(readPromptFile("{{#each notes}}- {{this}}{{/each}}").unreadable).toBe("a template with {{#each notes}}, which only the app fills in");
+  });
+
+  it("have {names} as vars with format: true, as Python's .format() or .replace() fills them", () => {
+    expect(fromFormat("Sort {topic} for {name!r}, {total:.2f}. {topic}")).toBe("Sort {{topic}} for {{name}}, {{total}}. {{topic}}");
+    expect(fromFormat('As {{"a": 1}}, about {topic}')).toBe('As {"a": 1}, about {{topic}}');
+    // .format() would fail on this one, so the app replaces {topic} itself and the JSON stays
+    expect(fromFormat('As {"a": {}}, about {topic}. {{x}}')).toBe('As {"a": {}}, about {{topic}}. {{x}}');
+  });
+
+  it("are read that way in a test file", () => {
+    const suite = (ref: string) => parseSuite(`model: anthropic:claude-haiku-5-5\nprompt: ${ref}\ncases: [{ vars: { topic: tides }, expect: [{ contains: tide }] }]\n`, "regressly/a.yaml", { read: () => "Write about {topic}." } as never);
+    expect(suite("{ file: ../p.txt, format: true }").prompt).toBe("Write about {{topic}}.");
+    expect(suite("{ file: ../p.txt, format: false }").prompt).toBe("Write about {topic}.");
+    expect(() => suite("{ file: ../p.txt, format: yes please }")).toThrow('"format" is true for a prompt file');
+    expect(() => suite("{ file: ../p.py, name: P, format: true }")).toThrow("It doesn't go with \"name\"");
   });
 
   it("are listed by scan with the line for a test", async () => {
@@ -37,9 +53,9 @@ describe("prompts in files of their own", () => {
         '    "You are a support agent. Answer the question about {product} in JSON, step by step."',
         "    prompt: { file: ../prompts/answer.md }",
         "",
-        "  prompts/sort.txt  ({product} stays as written)",
+        "  prompts/sort.txt  (with format: true: product)",
         '    "You are a support agent. Answer the question about {product} in JSON, step by step."',
-        "    prompt: { file: ../prompts/sort.txt }",
+        "    prompt: { file: ../prompts/sort.txt, format: true }",
         "",
         "1 more prompt file needs the app's template language, so a test needs the finished text:",
         "",

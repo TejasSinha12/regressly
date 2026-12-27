@@ -38,7 +38,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 - `regressly init --agent claude|codex|cursor` installs instructions for writing and running the tests.
 - `regressly scan` finds the prompts, tools and answer schemas in the code, with the line that tests each one, and prompts
-  kept in files of their own (`prompts/triage.md`, `query.prompt`).
+  kept in files of their own (`prompts/triage.md`, `query.prompt`). `format: true` reads a file's `{topic}` as a var.
 
 **Good to know**
 

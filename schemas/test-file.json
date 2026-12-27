@@ -258,6 +258,10 @@
           "description": "Which of the function's returned prompts to read, from 1.",
           "type": "integer",
           "minimum": 1
+        },
+        "format": {
+          "description": "true when the app fills the file's {placeholders} with Python's .format() or .replace(): they become vars.",
+          "type": "boolean"
         }
       }
     },

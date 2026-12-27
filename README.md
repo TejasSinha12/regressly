@@ -180,7 +180,9 @@ cases:
 ```
 
 Edit `prompts/summarize.md` and the next run tests the new text; `--compare main` reads the prompt file as it is on
-`main`, so you see what the edit changed. `{{placeholders}}` in a prompt file work like inline ones. Paths must stay
+`main`, so you see what the edit changed. `{{placeholders}}` in a prompt file work like inline ones. If the app fills
+`{topic}` with Python's `.format()` or `.replace()`, write `{ file: ../prompts/answer.md, format: true }` and `topic` is a
+var. Paths must stay
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).
 
@@ -295,7 +297,7 @@ Found 20 prompts regressly can read from the code:
 ```
 
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
-their `{{placeholders}}`. For a template with `{% if %}` or loops it says that a test needs the finished text.
+their `{{placeholders}}` or `{placeholders}`. For a template with `{% if %}` or loops it says that a test needs the finished text.
 
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:

@@ -46,7 +46,7 @@ export interface FoundPrompt {
   answer?: true;
   /** Set when the file itself is the prompt, prompts/system.md: a test names no constant in it. */
   whole?: true;
-  /** For such a file: the {topic} placeholders the app fills with .format(), which a test's vars don't fill. */
+  /** For such a file: the {topic} placeholders the app fills with .format(): vars with format: true. */
   single?: string[];
 }
 
@@ -377,8 +377,8 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   if (files.length) {
     lines.push(`Found ${files.length} prompt${files.length === 1 ? " in a file of its" : "s in files of their"} own:`, "");
     for (const p of files) {
-      const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`{${p.single.join("}, {")}} ${p.single.length === 1 ? "stays" : "stay"} as written`] : [])];
-      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: { file: ${up}/${p.file} }`, "");
+      const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : [])];
+      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: { file: ${up}/${p.file}${p.single ? ", format: true" : ""} }`, "");
     }
   }
   const templates = whole.filter((p) => p.unreadable);

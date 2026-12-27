@@ -8,6 +8,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
+import { fromFormat } from "./promptfiles.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
@@ -564,13 +565,16 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
   if (typeof value === "string") return value;
   if (typeof value === "object" && !Array.isArray(value)) {
     const keys = Object.keys(value);
-    const { file: ref, name, return: nth } = value as Record<string, unknown>;
-    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return");
+    const { file: ref, name, return: nth, format } = value as Record<string, unknown>;
+    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format");
+    if (keys.includes("format") && (typeof format !== "boolean" || keys.includes("name"))) {
+      throw new SuiteError(`${file}: "${field}": "format" is true for a prompt file whose {placeholders} the app fills with Python's .format() or .replace(). It doesn't go with "name": a prompt in code is read that way already`);
+    }
     if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
       throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
     }
     const named = !extra.length && keys.includes("name") && typeof name === "string" && !!name;
-    if ((keys.length === 1 || named) && typeof ref === "string" && ref) {
+    if (((!extra.length && !keys.includes("name")) || named) && typeof ref === "string" && ref) {
       const path = resolveFileRef(ref, file);
       let text: string;
       try {
@@ -578,7 +582,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       } catch {
         throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
       }
-      if (!named) return text;
+      if (!named) return format ? fromFormat(text) : text;
       // a prompt kept in the app's code: read the string that function or variable holds
       try {
         const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1, importsOf(appFiles(path, read)));
