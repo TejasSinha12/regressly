@@ -131,6 +131,8 @@ class Reader {
     private src: string,
     public i: number,
     private fail: Fail,
+    /** The text of a constant, for an f-string that fills it in. */
+    private filled?: (word: string) => string | undefined,
   ) {}
 
   /** Spaces and comments; newlines only inside brackets, where Python ignores them. */
@@ -178,7 +180,20 @@ class Reader {
     }
     if (j >= this.src.length) this.fail(from, "a string that never ends");
     const body = this.src.slice(this.i + quote.length, j);
-    if (prefix.includes("f") && /\{(?!\{)/.test(body.replace(/\{\{|\}\}/g, ""))) this.fail(from, "an f-string that fills in code");
+    if (prefix.includes("f")) {
+      const raw = prefix.includes("r");
+      let out = "";
+      let last = 0;
+      for (const m of body.matchAll(/\{\{|\}\}|\{([^{}]*)\}?/g)) {
+        const word = /^\s*([A-Za-z_]\w*)\s*$/.exec(m[1] ?? "")?.[1];
+        const text = m[1] === undefined && m[0].length === 2 ? m[0][0] : word && m[0].endsWith("}") ? this.filled?.(word) : undefined;
+        if (text === undefined) this.fail(from, "an f-string that fills in code");
+        out += unescape(body.slice(last, m.index), raw) + text;
+        last = m.index + m[0].length;
+      }
+      this.i = j + quote.length;
+      return out + unescape(body.slice(last), raw);
+    }
     this.i = j + quote.length;
     const text = unescape(body, prefix.includes("r"));
     return prefix.includes("f") ? text.replace(/\{\{/g, "{").replace(/\}\}/g, "}") : text;
@@ -460,7 +475,13 @@ export function pythonTool(source: string, name: string, path: string, constant?
       `${name} in ${path} is built with code at line ${lineOf(source, at)} (${what}: \`${snippet}\`), so regressly can't read it. Point at a tool written out in full, or copy it into the test file`,
     );
   };
-  const reader = (at: number) => new Reader(source, at, fail);
+  const filled = (word: string) => {
+    const value = constant?.(word)?.value;
+    if (typeof value === "string") return value;
+    // Python writes 1.0 as "1.0": only whole numbers written as such are sure
+    return typeof value === "number" && new RegExp(`^${word}[ \\t]*(?::[^=\\n]+)?=[ \\t]*-?[\\d_]+[ \\t]*(?:#.*)?$`, "m").test(source) ? String(value) : undefined;
+  };
+  const reader = (at: number) => new Reader(source, at, fail, filled);
   const types = new Types(source, reader, fail, constant, files);
   if (found.kind === "class") {
     if (types.isToolClass(name)) return types.toolClass(name, found.index);

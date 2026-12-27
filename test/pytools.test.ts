@@ -860,3 +860,36 @@ def search_all(q): return q
     expect(() => read("twice")).toThrow("t.py makes 2 tools called twice inside its functions");
   });
 });
+
+describe("f-strings in Python tools", () => {
+  const code = `from langchain_core.tools import tool
+from pydantic import BaseModel, Field
+
+MAX = 20
+UNIT = "rows"
+RATE = 0.5
+
+class Page(BaseModel):
+    """A page."""
+    size: int = Field(description=f"At most {MAX} {UNIT}, as {{n}}")
+
+@tool(description=f"Reads up to {MAX} {UNIT}.")
+def read(page: Page, n: Annotated[int, Field(description=f"Max {MAX}")] = 1): ...
+
+@tool(description=f"Half: {RATE}")
+def half(a: int): ...
+
+def make(zone):
+    @tool(description=f"In {zone}.")
+    def local(a: int): ...
+`;
+  const read = (name: string) => JSON.parse(JSON.stringify(extractData(code, name, "t.py").value));
+  it("are filled in with the file's constants", () => {
+    expect(read("read")).toMatchObject({ description: "Reads up to 20 rows.", input_schema: { properties: { n: { description: "Max 20" } } } });
+    expect(JSON.stringify(read("read"))).toContain("At most 20 rows, as {n}");
+  });
+  it("are refused when they fill in anything else", () => {
+    expect(() => read("half")).toThrow(/line 15 \(an f-string that fills in code/);
+    expect(() => read("local")).toThrow(/line 19 \(an f-string that fills in code/);
+  });
+});

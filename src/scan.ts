@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, returnedTool, languageOf } from "./code.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
-import { pythonDefinition } from "./pytools.js";
+import { pythonDefinition, pythonLine } from "./pytools.js";
 import { toolList } from "./suite.js";
 
 /** Another file of the app, for a Pydantic model a tool file imports; undefined when it can't be read. */
@@ -148,7 +148,7 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       if (((TOOLS_NAME.test(name) && !isComponent(name, path)) || makesTool(source, name) || python || inside.has(name)) && /built with code at line (\d+)|so regressly can't tell which one/.test(error.message)) {
         const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:(?:const|let|var|class|function)\\s+)?`;
         const call = inside.has(name) ? [...mcpTools(source), ...innerTools(source)].find((t) => t.name === name) : undefined;
-        const line = source.slice(0, call?.at ?? source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
+        const line = python ? pythonLine(source, name) : source.slice(0, call?.at ?? source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? (/can't tell which one/.test(error.message) ? "several tools under this name" : "built with code");
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
         if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
