@@ -533,12 +533,54 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     }
     if (j >= source.length) fail(from, "a string that never ends");
     const body = source.slice(i + quote.length, j);
-    if (prefix.includes("f") && /\{(?!\{)/.test(body.replace(/\{\{|\}\}/g, ""))) fail(from, "an f-string that fills in code");
-    if (quote === "`" && /(^|[^\\])\$\{/.test(body)) fail(from, "a template that fills in code");
+    const raw = prefix.includes("r");
+    if (prefix.includes("f")) {
+      const text = filledIn(body, /\{\{|\}\}|\{([^{}]*)\}?/g, from, "an f-string that fills in code", raw);
+      i = j + quote.length;
+      return text;
+    }
+    if (quote === "`" && /(^|[^\\])\$\{/.test(body)) {
+      const text = filledIn(body, /\\[\s\S]|\$\{([^{}]*)\}?/g, from, "a template that fills in code", raw);
+      i = j + quote.length;
+      return text;
+    }
     i = j + quote.length;
-    let text = unescape(body, prefix.includes("r"));
-    if (prefix.includes("f")) text = text.replace(/\{\{/g, "{").replace(/\}\}/g, "}");
-    return text;
+    return unescape(body, raw);
+  }
+
+  /** A template whose placeholders are all constants written out, `Max ${LIMIT} rows`, with them filled in. */
+  function filledIn(body: string, holes: RegExp, from: number, what: string, raw: boolean): string {
+    let text = "";
+    let last = 0;
+    for (const m of body.matchAll(holes)) {
+      if (m[1] === undefined && !/^\$?\{$/.test(m[0])) {
+        // an escape is part of the text; {{ and }} are one brace
+        if (m[0].startsWith("\\")) continue;
+        text += unescape(body.slice(last, m.index), raw) + m[0][0];
+      } else {
+        const word = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(m[1] ?? "")?.[1];
+        const filled = word && m[0].endsWith("}") ? constantText(word, from) : undefined;
+        if (filled === undefined) fail(from, what);
+        text += unescape(body.slice(last, m.index), raw) + filled;
+      }
+      last = m.index + m[0].length;
+    }
+    return text + unescape(body.slice(last), raw);
+  }
+
+  /** A constant's value as a template writes it: text, or a number. Undefined for anything else. */
+  function constantText(word: string, at: number): string | undefined {
+    let found: unknown;
+    try {
+      found = constant(word, at)?.value;
+    } catch (error) {
+      if (error instanceof CodeError) return undefined;
+      throw error;
+    }
+    if (typeof found === "string") return found;
+    if (typeof found !== "number") return undefined;
+    // Python writes 1.0 as "1.0" and 1e3 as "1000.0": only whole numbers written as such are sure
+    return language === "js" || new RegExp(`^${word}[ \\t]*(?::[^=\\n]+)?=[ \\t]*-?[\\d_]+[ \\t]*(?:#.*)?$`, "m").test(source) ? String(found) : undefined;
   }
 
   /** Strings next to each other ("a" "b", or "a" + "b" in JS) are one string. */
@@ -552,13 +594,31 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         i++;
         skip();
       }
-      const more = stringAt();
+      const more = stringAt() ?? joinedConstant(before);
       if (more === undefined) {
         i = before;
         return text;
       }
       text += more;
     }
+  }
+
+  /** The constant after a +: "At most " + LIMIT + " rows". Undefined when there is none, or it isn't text. */
+  function joinedConstant(before: number): string | undefined {
+    if (language === "python") {
+      skip();
+      if (source[i] !== "+") return undefined;
+      i++;
+      skip();
+      const text = stringAt();
+      if (text !== undefined) return text;
+    } else if (!/^\s*\+/.test(source.slice(before))) return undefined;
+    const word = /^[A-Za-z_$][\w$]*(?!\s*[.([\w$])/.exec(source.slice(i, i + 100))?.[0];
+    const text = word ? constantText(word, i) : undefined;
+    // "a" + 1 is text in JS and an error in Python
+    if (text === undefined || (language === "python" && /^-?\d+$/.test(text) && typeof constant(word!, i)?.value === "number")) return undefined;
+    i += word!.length;
+    return text;
   }
 
   /** TypeScript's `as const`, `as Type` and `satisfies Type` after a value change nothing about the data. */

@@ -258,3 +258,27 @@ it("says why a value goes on where it should end", () => {
   expect(read('"a".trim()')).toThrow(/a value changed by a call/);
   expect(read('1 2')).toThrow(/expected , or }/);
 });
+
+describe("constants in the middle of a text", () => {
+  it("are filled in: templates and + in JS", () => {
+    const code = "const RULE = 'Absolute.';\nconst MAX = 50;\nexport const T = [`Path \\`p\\`. ${RULE} Max ${ MAX }\\n\\${x}`, 'At most ' + MAX + ' rows. ' + RULE, `n ${count()}`];\n";
+    const at = (n: number) => code.replace(/, `n \$\{count\(\)\}`/, n ? "" : "$&");
+    expect(extractData(at(1), "T", "t.ts").value).toEqual(["Path `p`. Absolute. Max 50\n${x}", "At most 50 rows. Absolute."]);
+    expect(() => extractData(at(0), "T", "t.ts")).toThrow(/a template that fills in code/);
+  });
+  it("are filled in: f-strings and + in Python", () => {
+    const code = `RULE = "Absolute."
+MAX = 50  # rows
+RATE = 1.0
+OK = [f"Path {{p}}. {RULE} Max {MAX}\\n", "Rule: " + RULE, "a " + RULE + " b"]
+FLOAT = f"{RATE}"
+SPEC = f"{MAX:>5}"
+CALL = f"{len(RULE)}"
+SUM = ["a" + MAX]
+`;
+    const read = (name: string) => () => extractData(code, name, "t.py").value;
+    expect(read("OK")()).toEqual(["Path {p}. Absolute. Max 50\n", "Rule: Absolute.", "a Absolute. b"]);
+    for (const name of ["FLOAT", "SPEC", "CALL"]) expect(read(name), name).toThrow(/an f-string that fills in code/);
+    expect(read("SUM")).toThrow(/text joined to a value made by code/);
+  });
+});
