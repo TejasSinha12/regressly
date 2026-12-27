@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
-import { CodeError, definitionLine, extractPrompt, placesOf, returnedTool, languageOf } from "./code.js";
+import { CodeError, definitionLine, extractPrompt, placesOf, placesOfWord, returnedTool, languageOf } from "./code.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { pythonDefinition, pythonLine } from "./pytools.js";
 import { toolList } from "./suite.js";
@@ -63,12 +63,15 @@ function toolNames(value: unknown, name: string): string[] | undefined {
   return names.length && names.every((n) => n) ? (names as string[]) : undefined;
 }
 
+const TOOL_MAKERS = ["tool", "betaZodTool", "betaTool", "Tool", "StructuredTool", "DynamicTool", "DynamicStructuredTool"];
+
 /**
  * `const getWeather = tool({...})`, `const search = new DynamicStructuredTool({...})` (or DynamicTool), a function
  * returning one: `const createDocument = ({ session }) => tool({...})`, or a LangChain tool class:
  * `class SearchTool extends StructuredTool { ... }`.
  */
 function makesTool(source: string, name: string): boolean {
+  if (!TOOL_MAKERS.some((word) => placesOfWord(source, word).length)) return false;
   if (new RegExp(`^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+${name.replace(/\$/g, "\\$")}\\s+extends\\s+(?:StructuredTool|Tool|DynamicStructuredTool|DynamicTool)\\b`, "m").test(source)) return true;
   try {
     if (returnedTool(source, name, "") !== undefined) return true;

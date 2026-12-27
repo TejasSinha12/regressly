@@ -175,13 +175,15 @@ function lineOf(source: string, index: number): number {
 
 /** Where the constant's value starts: `NAME = ...` in Python, `const NAME = ...` in JS/TS, at the start of a line. */
 export function valueStart(source: string, name: string, language: Language): number | undefined {
-  const escaped = name.replace(/\$/g, "\\$");
-  const pattern =
-    language === "python"
-      ? new RegExp(`^${escaped}[ \\t]*(?::[^=\\n]+)?=(?!=)[ \\t]*`, "m")
-      : new RegExp(`^(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${escaped}\\b[^=\\n]*=(?!=)[ \\t]*`, "m");
-  const m = pattern.exec(source);
-  return m ? m.index + m[0].length : undefined;
+  // only the places the name stands at are looked at: a scan asks this for every name of a file
+  const before = language === "python" ? /^$/ : /^(?:export[ \t]+)?(?:const|let|var)[ \t]+$/;
+  const after = language === "python" ? /[ \t]*(?::[^=\n]+)?=(?!=)[ \t]*/y : /[^=\n]*=(?!=)[ \t]*/y;
+  for (const at of placesOfWord(source, name)) {
+    if (!before.test(source.slice(source.lastIndexOf("\n", at - 1) + 1, at))) continue;
+    after.lastIndex = at + name.length;
+    if (after.test(source)) return after.lastIndex;
+  }
+  return undefined;
 }
 
 /**
