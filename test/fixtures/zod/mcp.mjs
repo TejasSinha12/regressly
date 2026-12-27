@@ -11,7 +11,7 @@ export function makeServer(db) {
     {
       title: "Weather forecast",
       description: "Gets the forecast " + "for a city.",
-      inputSchema: { city: z.string(), days: z.number().int().min(1).max(14).default(3), units: z.enum(["c", "f"]).optional() },
+      inputSchema: { ...place, days: z.number().int().min(1).max(14).default(3), units: z.enum(["c", "f"]).optional() },
       annotations: { readOnlyHint: true },
     },
     async ({ city }) => ({ content: [{ type: "text", text: db.forecast(city) }] }),
@@ -21,7 +21,7 @@ export function makeServer(db) {
     "book_trip",
     {
       description: "Books a trip.",
-      inputSchema: z.strictObject({ stops: z.array(z.object({ city: z.string(), nights: z.number().default(1) })).min(1), notes: z.looseObject({ author: z.string() }).nullable() }),
+      inputSchema: z.strictObject({ stops: z.array(z.object({ ...place, nights: z.number().default(1) })).min(1), notes: z.looseObject({ author: z.string() }).nullable() }),
     },
     async () => ({ content: [] }),
   );

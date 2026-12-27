@@ -24,7 +24,7 @@ to a human.""", "input_schema": {"type": "object", "properties": {}, "x": None, 
 SINGLE: dict = {"name": "a", "tags": ("x", "y"), "note": f"no {{code}} here"}
 BUILT = [make_tool("x")]
 FILLED = {"name": f"tool_{prefix}"}
-SPREAD = [*TOOLS]
+SPREAD = [*make_tools()]
 
 def build():
     TOOLS = []
@@ -212,5 +212,40 @@ export const broken = { s: something };
 
   it("leaves a package import refused by name", () => {
     expect(() => at("broken")).toThrow(/"something" is imported from another file/);
+  });
+});
+
+describe("constants spread into others", () => {
+  it("follows them in JS lists and objects, the later key winning", () => {
+    const code = `import { shared } from "./shared";
+const base = [{ name: "a" }];
+const field = { type: "string", description: "Old" };
+export const list = [...base, { name: "b" }, ...shared];
+export const props = { ...field, description: "New", };
+export const built = [...makeTools(), 1];
+export const some = [...(on ? base : [])];
+export const wrong = [...field];
+`;
+    const files: Record<string, string> = { "shared.ts": 'export const shared = [{ name: "c" }];' };
+    const read = (name: string) => extractData(code, name, "t.ts", { path: "t.ts", read: (p) => files[p] }).value;
+    expect(read("list")).toEqual([{ name: "a" }, { name: "b" }, { name: "c" }]);
+    expect(read("props")).toEqual({ type: "string", description: "New" });
+    expect(() => read("built")).toThrow(/items spread in from elsewhere/);
+    expect(() => read("some")).toThrow(/items spread in from elsewhere/);
+    expect(() => read("wrong")).toThrow(/"field" is spread into a list but isn't one/);
+  });
+  it("follows them in Python lists, tuples and dicts", () => {
+    const code = `BASE = ["a", "b"]
+FIELD = {"type": "string"}
+NAMES = [*BASE, "c"]  # all
+PAIR = (*BASE, "d")
+PROPS = {**FIELD, "enum": [*NAMES]}
+CALLED = [*names(), "a"]
+`;
+    const read = (name: string) => extractData(code, name, "t.py").value;
+    expect(read("NAMES")).toEqual(["a", "b", "c"]);
+    expect(read("PAIR")).toEqual(["a", "b", "d"]);
+    expect(read("PROPS")).toEqual({ type: "string", enum: ["a", "b", "c"] });
+    expect(() => read("CALLED")).toThrow(/items spread in from elsewhere/);
   });
 });

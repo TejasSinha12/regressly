@@ -1169,6 +1169,27 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     }
   }
 
+  /**
+   * The constant spread in at i, `...SHARED` in JS or `*SHARED` / `**SHARED` in Python: a list in a list, a map in a
+   * map. Undefined when nothing is spread here; anything but a constant's name is refused.
+   */
+  function spread(into: "list" | "map"): unknown {
+    const mark = language === "js" ? "..." : into === "list" ? "*" : "**";
+    if (!source.startsWith(mark, i)) return undefined;
+    const at = i;
+    i += mark.length;
+    skip();
+    const word = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 100))?.[0];
+    const rest = source.slice(i + (word?.length ?? 0));
+    if (!word || !/^\s*(?:[,\]})]|\/\/|\/\*|#)/.test(rest)) fail(at, "items spread in from elsewhere");
+    const found = constant(word!, at);
+    if (!found) fail(at, `"${word}" is spread in, but isn't a constant of this file`);
+    const isList = Array.isArray(found!.value);
+    if (isList !== (into === "list") || !found!.value || typeof found!.value !== "object" || found!.value instanceof ZodSchema) fail(at, `"${word}" is spread into a ${into} but isn't one`);
+    i += word!.length;
+    return found!.value;
+  }
+
   function list(close: string): unknown[] {
     i++;
     const out: unknown[] = [];
@@ -1178,7 +1199,9 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         i++;
         return out;
       }
-      out.push(value());
+      const more = spread("list");
+      if (more) out.push(...(more as unknown[]));
+      else out.push(value());
       skip();
       if (source[i] === ",") i++;
       else if (source[i] !== close) fail(i, "expected , or " + close);
@@ -1196,6 +1219,14 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         return out;
       }
       const at = i;
+      const more = spread("map");
+      if (more) {
+        for (const [k, v] of Object.entries(more)) if (!keep || keep.has(k)) out[k] = v;
+        skip();
+        if (source[i] === ",") i++;
+        else if (source[i] !== "}") fail(i, "expected , or }");
+        continue;
+      }
       let key = joinedString();
       if (key === undefined && language === "js") {
         const word = /^[A-Za-z_$][\w$]*|^\d+/.exec(source.slice(i, i + 100))?.[0];
