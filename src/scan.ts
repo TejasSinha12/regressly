@@ -211,8 +211,9 @@ export function looksLikePrompt(text: string, name: string, vars: string[]): boo
   if (/^\s*(?:import\s+(?:type\s+)?[\w*{][^\n]*?\bfrom\s*["']|import\s+\w[\w.]*(?:\s*,\s*\w[\w.]*)+\s*(?:\n|;)|(?:export\s+)?(?:const|let|var)\s+[\w${[][^\n]*?=|declare\s+(?:global|module|const|function)\b|async\s*\([^)\n]*\)\s*=>|(?:query|mutation|subscription)\b\s*\w*\s*[({]|MATCH\s*\(|CAST\(|CASE\s+WHEN\b|command -v\s|\{?\s*if\s+(?:\[|\(|!|mkdir|test\b|command\b)|<(?:div|section|article|table|span|ul|p|button|a)\s+(?:class|style|id|href)=)/.test(text)) return false;
   // what a person sees when something goes wrong or a command is typed wrong; a prompt by name may well start with these
   if (!/prompt|instruction|system|template/i.test(name) && /^\s*(?:(?:Failed|Unable) to\b|Could ?n[o']t\b|Can(?:no|')t\b|(?:Error|Warning|Usage)(?::|\s+\w+ing\b))/i.test(text)) return false;
-  // a shell or browser script, whose lines have words like "exit" and "json"
-  if (/^_?(?:command|cmd|script)$/i.test(name)) return false;
+  // a shell or browser script, whose lines have words like "exit" and "json". A write_script() can be a prompt for a film
+  const script = /(?:^|_)(?:command|cmd|script|sql|html|regex|url)$/i.test(name) || /[a-z](?:Command|Cmd|Script|Sql|SQL|Html|HTML|Regex|Url|URL)$/.test(name);
+  if (script && !/prompt|instruction|system/i.test(name) && !/\byou(?: are|'re) an? /i.test(text)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   // "You are a helpful agent." is short, and still the prompt when it is given as one
   if (words >= 4 && /^\s*You(?: are|'re) an? /.test(text) && (PROMPT_NAME.test(name) || /^(?:content|developer)$/.test(name))) return true;

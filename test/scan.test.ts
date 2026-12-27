@@ -402,6 +402,12 @@ describe("scan keeps its list short and to the point", () => {
     const prose = ["Import the data from the file, then", "Let the user finish, then answer", "Declare your answer first,", "Query the database (once), then", "Match (exactly) the tone,", "If the user asks,", "If (and only if) you know,", "Case when the user is angry:", "<task>", "<p>Rules</p>"];
     for (const start of prose) expect(looksLikePrompt(start + more, "template", []), start).toBe(true);
   });
+  it("leaves out commands and scripts by their name, but not a prompt that writes one", () => {
+    const text = "curl --fail --location --silent {{url}} -o archive.zip && unzip archive.zip; must exit 0 or respond with an error, then extract json from the following context";
+    for (const name of ["install_command", "PATH_SCRIPT", "rcloneInstallCommand", "buildClientScript", "cmd", "where_sql", "tooltipHtml"]) expect(looksLikePrompt(text, name, ["url"]), name).toBe(false);
+    for (const name of ["setup", "command_prompt", "commandInstructions", "transcript"]) expect(looksLikePrompt(text, name, ["url"]), name).toBe(true);
+    expect(looksLikePrompt("You are a writer for short films. Answer with a script about {{topic}} in the following context, step by step.", "write_script", ["topic"])).toBe(true);
+  });
   it("leaves out programs and database queries kept in a string", () => {
     const more = " the user must answer the question in the context of the following task and instructions, in JSON, step by step, with the text of the document";
     // error messages of Continue and LightRAG, and the usage of Stagehand's scripts
