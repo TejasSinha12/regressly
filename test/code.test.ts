@@ -465,4 +465,12 @@ describe("prompts joined to a value", () => {
     // a new statement in Python
     expect(read('def P():\n    x = 1\n    return "Hi."\nif x:\n    pass\n').template).toBe("Hi.");
   });
+
+  it("doesn't take the key of a looked up value for the prompt", () => {
+    expect(() => read('P = state.get("messages")\n')).toThrow('P is looked up when the app runs, with get("messages"). Set it in the test instead');
+    expect(() => read('P = os.getenv("SYSTEM_PROMPT", "You are kind.")\n')).toThrow(/looked up when the app runs, with getenv\("SYSTEM_PROMPT"\)/);
+    expect(() => read('def P():\n    return open("prompt.md").read()\n')).toThrow('P is read from the file "prompt.md" when the app runs. Point the test at that file: { file: ... }');
+    expect(() => read('const P = readFileSync("prompt.md", "utf8");', "p.ts")).toThrow(/is read from the file "prompt.md"/);
+    expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
+  });
 });

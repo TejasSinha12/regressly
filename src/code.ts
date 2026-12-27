@@ -520,6 +520,9 @@ const TRIMS: Record<string, (text: string) => string> = {
   trimEnd: (t) => t.trimEnd(),
 };
 
+/** Calls that take the name or address of a text, not the text. */
+const LOOKUPS = new Set("get getenv pop setdefault getItem getElementById querySelector querySelectorAll locator open read_text readFile readFileSync require import_module fetch".split(" "));
+
 /** Python's textwrap.dedent: remove the indent every non-blank line shares. */
 export function dedent(text: string): string {
   const lines = text.split("\n");
@@ -681,6 +684,13 @@ function readAt(source: string, name: string, path: string, language: Language, 
   if (t?.kind !== "string") {
     const what = isFunction ? "returns" : "is set to";
     throw new CodeError(`${where} ${what} ${tokenText(t)}, not a string. regressly can read a prompt written as one string; copy this one into the test file.`);
+  }
+  // state.get("messages"), os.getenv("PROMPT"): the string says where the value is kept, it isn't the prompt
+  const lookup = wrappers.at(-1);
+  if (lookup && LOOKUPS.has(lookup) && (tokens[i - 1] as Other).text === "(") {
+    const text = source.slice(t.start, t.end);
+    if (/^(?:open|read)/.test(lookup)) throw new CodeError(`${where} is read from the file ${text} when the app runs. Point the test at that file: { file: ... }`);
+    throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
   const { literal, next } = joinLiterals(source, tokens, i, where, language, parens > 0);
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
