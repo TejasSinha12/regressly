@@ -603,3 +603,26 @@ export const none = z.object({ a: ok.shape.c });
     expect(read("none")).toThrow("ok.shape has no field c");
   });
 });
+
+describe("settings kept apart from the tool", () => {
+  const code = `import { McpServer, fromJsonSchema } from "@modelcontextprotocol/server";
+const schema = { type: "object", properties: { region: { type: "string" } }, required: ["region"] };
+const base = { title: "Region", description: "Sets the region.", inputSchema: fromJsonSchema<{ region: string }>(schema), icons: icons() };
+export const TOOL_NAMES_TOOLS = new Set(["set-region"]);
+export const registerTools = (server: McpServer) => {
+  registerRegionTool(server);
+};
+export function registerRegionTool(server: McpServer, open: boolean) {
+  const annotations = { openWorldHint: open };
+  server.registerTool("set-region", { ...base, annotations }, async () => ({ content: [] }));
+  server.registerTool("other-region", { ...base, description: "Other." }, async () => ({ content: [] }));
+}
+`;
+  it("is read through ...base, and fromJsonSchema() is taken as written", () => {
+    expect(extractData(code, "set-region", "a.ts").value).toMatchObject({ name: "set-region", description: "Sets the region.", input_schema: { properties: { region: { type: "string" } }, required: ["region"] } });
+    expect(extractData(code, "other-region", "a.ts").value).toMatchObject({ description: "Other." });
+  });
+  it("scan lists those tools, not the names of tools or the function that registers them", () => {
+    expect(scanSource(code, "a.ts").map((f) => f.name)).toEqual(["set-region", "other-region"]);
+  });
+});

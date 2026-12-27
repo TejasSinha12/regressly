@@ -155,6 +155,8 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
         const call = inside.has(name) ? [...mcpTools(source), ...innerTools(source)].find((t) => t.name === name) : undefined;
         const line = python ? pythonLine(source, name) : source.slice(0, call?.at ?? source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
         const why = /\(([^:]+):/.exec(error.message)?.[1] ?? (/can't tell which one/.test(error.message) ? "several tools under this name" : "built with code");
+        // new Set(["search"]) or frozenset({...}): names of tools, not tools; registerTools(server) gives them to a server
+        if (/^"(?:new|frozenset|set)" is/.test(why) || (!python && /^(?:register|load|add|init|setup)[A-Z]/.test(name) && !makesTool(source, name))) continue;
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
         if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });

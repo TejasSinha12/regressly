@@ -700,15 +700,17 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       if (made) return langchainClass(made[1] as "DynamicTool" | "DynamicStructuredTool", made[0].length);
       const own = /^new\s+([A-Za-z_$][\w$]*)/.exec(source.slice(i, i + 200));
       if (own && jsClass(source, own[1])) return classInstance(own[1], own[0].length);
-      if (word === "jsonSchema" && after === "(") {
-        i += word.length;
+      // jsonSchema<Input>({...}): what stands in < > is only for TypeScript
+      const typed = /^\s*(?:<[^()]*>\s*)?\(/.exec(source.slice(i + word.length))?.[0].length;
+      if ((word === "jsonSchema" || word === "fromJsonSchema") && typed) {
+        i += word.length + typed - 1;
         skip();
         i++;
         const schema = value();
         skip();
         if (source[i] !== ")") fail(i, "expected )");
         i++;
-        if (!schema || typeof schema !== "object" || Array.isArray(schema)) fail(at, "jsonSchema() needs a JSON Schema written out in the file");
+        if (!schema || typeof schema !== "object" || Array.isArray(schema)) fail(at, `${word}() needs a JSON Schema written out in the file`);
         return new ZodSchema(schema as Record<string, unknown>, false, true);
       }
     }
@@ -1290,7 +1292,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
    * The constant spread in at i, `...SHARED` in JS or `*SHARED` / `**SHARED` in Python: a list in a list, a map in a
    * map. Undefined when nothing is spread here; anything but a constant's name is refused.
    */
-  function spread(into: "list" | "map"): unknown {
+  function spread(into: "list" | "map", keep?: Set<string>): unknown {
     const mark = language === "js" ? "..." : into === "list" ? "*" : "**";
     if (!source.startsWith(mark, i)) return undefined;
     const at = i;
@@ -1300,6 +1302,15 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     const rest = source.slice(i + (word?.length ?? 0));
     if (into === "map" && word && /^\s*\.\s*shape\s*[,}]/.test(rest)) return value();
     if (!word || !/^\s*(?:[,\]})]|\/\/|\/\*|#)/.test(rest)) fail(at, "items spread in from elsewhere");
+    // tool({ ...config, execute }): of the constant too, only the keys that are kept are read
+    const from = keep && language === "js" ? valueStart(source, word!, "js") : undefined;
+    if (from !== undefined && source[from] === "{") {
+      const after = i + word!.length;
+      i = from;
+      const kept = map(keep);
+      i = after;
+      return kept;
+    }
     const found = constant(word!, at);
     if (!found) fail(at, `"${word}" is spread in, but isn't a constant of this file`);
     const isList = Array.isArray(found!.value);
@@ -1337,7 +1348,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         return out;
       }
       const at = i;
-      const more = spread("map");
+      const more = spread("map", keep);
       if (more) {
         for (const [k, v] of Object.entries(more)) if (!keep || keep.has(k)) out[k] = v;
         skip();
