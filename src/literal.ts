@@ -1,4 +1,4 @@
-import { CodeError, WHOLE_FILE, languageOf, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
+import { CodeError, WHOLE_FILE, languageOf, placesOfWord, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
@@ -94,6 +94,7 @@ function closing(tokens: Token[], open: number): number {
 }
 
 export function jsClass(source: string, name: string): JsClass | undefined {
+  if (!placesOfWord(source, name).some((at) => /\bclass[ \t]+$/.test(source.slice(Math.max(0, at - 12), at)))) return undefined;
   const escaped = name.replace(/\$/g, "\\$");
   const m = new RegExp(`^[ \\t]*(?:export[ \\t]+)?(?:default[ \\t]+)?(?:abstract[ \\t]+)?class[ \\t]+${escaped}[ \\t]+extends[ \\t]+([A-Za-z_$][\\w$]*)`, "m").exec(source);
   if (!m) return undefined;

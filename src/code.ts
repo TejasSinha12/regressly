@@ -339,13 +339,21 @@ export const WHOLE_FILE = "*";
 /** The places in the app's other files that a file imports `name` from, best guess first. See importsOf in literal.ts. */
 export type Imports = (source: string, name: string) => { source: string; name: string; path: string; imports: Imports }[];
 
+const words = { source: "", places: new Map<string, number[]>() };
+
 /** The places `name` stands in the text as a word of its own. */
 export function placesOfWord(source: string, name: string): number[] {
-  const out: number[] = [];
-  for (let at = source.indexOf(name); at >= 0; at = source.indexOf(name, at + name.length)) {
-    if (!/[\w$]/.test(source[at - 1] ?? "") && !/[\w$]/.test(source[at + name.length] ?? "")) out.push(at);
+  // a scan asks this for every name in a file, so the words of the last file are kept
+  if (words.source !== source) {
+    const places = new Map<string, number[]>();
+    for (const m of source.matchAll(/[\w$]+/g)) {
+      const at = places.get(m[0]);
+      if (at) at.push(m.index);
+      else places.set(m[0], [m.index]);
+    }
+    Object.assign(words, { source, places });
   }
-  return out;
+  return words.places.get(name) ?? [];
 }
 
 /** What stands before the name and after it, where it is defined; true for a function. The first one found wins. */
@@ -366,8 +374,8 @@ const DEFINED = Object.fromEntries(
 ) as Record<Language, { before: RegExp; after: RegExp; isFunction: boolean }[]>;
 
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
-function anchorOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
-  const places = placesOfWord(source, name);
+function anchorOf(source: string, name: string, language: Language, from = 0, end = source.length): { index: number; isFunction: boolean } | undefined {
+  const places = placesOfWord(source, name).filter((at) => at >= from && at < end);
   for (const { before, after, isFunction } of DEFINED[language]) {
     for (const at of places) {
       before.lastIndex = at;
@@ -802,7 +810,16 @@ function memberPrompt(source: string, member: Member, path: string, seen: Set<st
 }
 
 /** Where the inside of a top-level class, or object of a constant, called `root` starts and ends. */
-function insideOf(source: string, root: string, language: Language): { from: number; end: number; tokens: Token[]; isClass: boolean } | undefined {
+const insides = { source: "", found: new Map<string, ReturnType<typeof findInside>>() };
+function insideOf(source: string, root: string, language: Language): ReturnType<typeof findInside> {
+  // a scan asks for the same few classes and objects again and again
+  if (insides.source !== source) Object.assign(insides, { source, found: new Map() });
+  const key = `${language} ${root}`;
+  if (!insides.found.has(key)) insides.found.set(key, findInside(source, root, language));
+  return insides.found.get(key);
+}
+
+function findInside(source: string, root: string, language: Language): { from: number; end: number; tokens: Token[]; isClass: boolean } | undefined {
   const n = root.replace(/\$/g, "\\$");
   const start =
     language === "python"
@@ -864,8 +881,8 @@ function definitionOf(source: string, name: string, language: Language): { index
   if (field !== undefined) return { index: field, isFunction: false };
   const inside = insideOf(source, root, language);
   if (!inside) return undefined;
-  const method = anchorOf(source.slice(inside.from, inside.end), key, language);
-  return method?.isFunction ? { ...method, index: inside.from + method.index } : undefined;
+  const method = anchorOf(source, key, language, inside.from, inside.end);
+  return method?.isFunction ? method : undefined;
 }
 
 const BEFORE_NAME = /(?<=^[ \t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\*?)[ \t]+)*["']?)/my;
