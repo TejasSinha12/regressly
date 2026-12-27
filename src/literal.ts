@@ -1,6 +1,6 @@
 import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, returnedTool, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
-import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
+import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonLine, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, outputSchema, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
@@ -443,11 +443,23 @@ export function mcpTools(source: string): { name: string; at: number }[] {
   return calls.map((m) => ({ name: m[3], at: m.index + m[0].indexOf("(") }));
 }
 
+const INNER_TOOL = /^[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?=(?:tool|betaZodTool|betaTool|new[ \t]+Dynamic(?:Structured)?Tool)[ \t]*\()/gm;
+
+/** Tools made inside a function, `function tools(db) { const search = tool({...}); ... }`: by variable, where the call starts. */
+export function innerTools(source: string): { name: string; at: number }[] {
+  return [...source.matchAll(INNER_TOOL)].map((m) => ({ name: m[1], at: m.index + m[0].length }));
+}
+
 /** `from` reads the value that starts there instead of the constant's own. */
 function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
-  const start = from ?? (language === "js" ? returnedTool(source, name, path) : undefined) ?? valueStart(source, name, language);
+  let start = from ?? (language === "js" ? returnedTool(source, name, path) : undefined) ?? valueStart(source, name, language);
+  if (start === undefined && language === "js") {
+    const inner = innerTools(source).filter((t) => t.name === name);
+    if (inner.length > 1) throw new CodeError(`${path} makes ${inner.length} tools called ${name} inside its functions, so regressly can't tell which one to read. Copy the one you need into the test file`);
+    start = inner[0]?.at;
+  }
   if (start === undefined && language === "python") {
     const own = claudeToolClass(source, name, path, seen, files);
     if (own) return own;
@@ -457,7 +469,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     const tool = pythonTool(source, name, path, (word) => (word === name ? undefined : valueStart(source, word, language) !== undefined ? { value: plain(readConstant(source, word, path, seen, files).value) } : imported(word, true)), files);
     if (tool) {
       (tool as Record<symbol, unknown>)[AI_TOOL] = true;
-      return { value: tool, line: lineOf(source, source.search(new RegExp(`^(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m"))) };
+      return { value: tool, line: pythonLine(source, name) };
     }
   }
   // an app's own LangChain JS tool class: class WeatherTool extends StructuredTool { ... }

@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, returnedTool, languageOf } from "./code.js";
-import { extractData, importsOf, jsClass, valueStart, mcpTools } from "./literal.js";
+import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
 
@@ -126,12 +126,13 @@ function scanAnswers(source: string, path: string, names: Iterable<string>): Fou
 /** Tool lists written out in full in a file's top-level constants, and tool lists built with code. */
 function scanTools(source: string, path: string, names: string[], descriptions: Set<string>, uses: Set<string>): FoundPrompt[] {
   const found: FoundPrompt[] = [];
-  const mcp = languageOf(path) === "js" ? new Set(mcpTools(source).map((t) => t.name)) : new Set<string>();
-  for (const name of new Set([...names, ...mcp])) {
+  // tools given to an MCP server, or made inside a function
+  const inside = languageOf(path) === "js" ? new Set([...mcpTools(source), ...innerTools(source)].map((t) => t.name)) : new Set<string>();
+  for (const name of new Set([...names, ...inside])) {
     const python = languageOf(path) === "python" ? pythonDefinition(source, name) : undefined;
     if (python === "function" || (python === "class" && !uses.has(name))) continue;
     // a name the file only imports is listed where it is defined
-    if (!python && valueStart(source, name, languageOf(path)!) === undefined && !jsClass(source, name) && !makesTool(source, name) && !mcp.has(name)) continue;
+    if (!python && valueStart(source, name, languageOf(path)!) === undefined && !jsClass(source, name) && !makesTool(source, name) && !inside.has(name)) continue;
     try {
       const { value, line } = extractData(source, name, path, { path, read: readOther });
       const tools = toolNames(value, name);
@@ -144,11 +145,11 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
-      if (((TOOLS_NAME.test(name) && !isComponent(name, path)) || makesTool(source, name) || python || mcp.has(name)) && /built with code at line (\d+)/.test(error.message)) {
+      if (((TOOLS_NAME.test(name) && !isComponent(name, path)) || makesTool(source, name) || python || inside.has(name)) && /built with code at line (\d+)|so regressly can't tell which one/.test(error.message)) {
         const start = python ? `(?:async\\s+)?(?:def|class)\\s+` : `[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:(?:const|let|var|class|function)\\s+)?`;
-        const call = mcp.has(name) ? mcpTools(source).find((t) => t.name === name) : undefined;
+        const call = inside.has(name) ? [...mcpTools(source), ...innerTools(source)].find((t) => t.name === name) : undefined;
         const line = source.slice(0, call?.at ?? source.search(new RegExp(`^${start}${name.replace(/\$/g, "\\$")}\\b`, "m"))).split("\n").length;
-        const why = /\(([^:]+):/.exec(error.message)?.[1] ?? "built with code";
+        const why = /\(([^:]+):/.exec(error.message)?.[1] ?? (/can't tell which one/.test(error.message) ? "several tools under this name" : "built with code");
         // createTools(rows) that saves tools in a database: a function that makes no tool isn't a list of them
         if (!python && !makesTool(source, name) && /a function with a body|"async" is a name/.test(why) && !/\b(?:tool|betaZodTool|betaTool|DynamicStructuredTool|DynamicTool)\s*\(/.test(source)) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools: [], unreadable: `built with code (${why})` });

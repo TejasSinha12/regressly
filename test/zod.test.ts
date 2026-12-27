@@ -548,3 +548,27 @@ export function makeSearch(db: Db) {
     expect(read('betaTool({ name: "a", inputSchema: z.object({}) })')).toThrow("a betaTool() whose inputSchema isn't a JSON Schema written out");
   });
 });
+
+describe("tools made inside a function", () => {
+  const code = `import { tool } from "ai";
+export function shopTools(db: Db, note: string) {
+  const search = tool({ description: "Searches.", inputSchema: z.object({ q: z.string() }), execute: ({ q }) => db.find(q) });
+  const add = tool({ description: note, inputSchema: z.object({}) });
+  return { search, add };
+}
+export function a() {
+  const twice = tool({ description: "1", inputSchema: z.object({}) });
+}
+export function b() {
+  const twice = tool({ description: "2", inputSchema: z.object({}) });
+}
+`;
+  it("are read by the variable they are kept in", () => {
+    expect(extractData(code, "search", "a.ts")).toMatchObject({ value: { description: "Searches.", input_schema: { required: ["q"] } }, line: 3 });
+    expect(() => extractData(code, "add", "a.ts")).toThrow(/line 4 \("note" is a name, not a value/);
+    expect(() => extractData(code, "twice", "a.ts")).toThrow("makes 2 tools called twice inside its functions");
+  });
+  it("are listed by scan", () => {
+    expect(scanSource(code, "a.ts").filter((f) => f.tools).map((f) => [f.name, f.line, f.unreadable])).toEqual([["search", 3, undefined], ["add", 4, 'built with code ("note" is a name, not a value)'], ["twice", 8, "built with code (several tools under this name)"]]);
+  });
+});

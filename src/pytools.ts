@@ -361,8 +361,57 @@ function decorators(source: string, index: number, reader: (at: number) => Reade
   return out;
 }
 
+const lifted = { source: "", tools: new Map<string, { from: number; to: number; indent: string }[]>() };
+
+/** The @tool functions a file makes inside its functions or classes, by name, with the lines each one takes. */
+function innerTools(source: string): typeof lifted.tools {
+  if (lifted.source === source) return lifted.tools;
+  const tools: typeof lifted.tools = new Map();
+  const starts = /^([ \t]+)@(?:[A-Za-z_]\w*\.)*(?:tool|function_tool)\b/gm;
+  for (const m of source.matchAll(starts)) {
+    const def = new RegExp(`^${m[1]}(?:async[ \\t]+)?def[ \\t]+([A-Za-z_]\\w*)`, "gm");
+    def.lastIndex = m.index;
+    const found = def.exec(source);
+    // only its other decorators and their settings stand between the two
+    if (!found || new RegExp(`^${m[1]}(?![@ \\t)#\\n])`, "m").test(source.slice(m.index, found.index))) continue;
+    // it goes on while the lines are indented deeper; the ) of a long parameter list stands at its own indent
+    const rest = source.slice(found.index + found[0].length);
+    const end = new RegExp(`\\n(?!${m[1]}[ \\t)]|[ \\t]*\\r?(?:\\n|$))`).exec(rest);
+    const to = found.index + found[0].length + (end ? end.index : rest.length);
+    tools.set(found[1], [...(tools.get(found[1]) ?? []), { from: m.index, to, indent: m[1] }]);
+  }
+  Object.assign(lifted, { source, tools });
+  return tools;
+}
+
+/**
+ * The file with a tool made inside a function moved out to the left margin, on the same lines, so it reads as a
+ * top-level one. As it was when `name` is defined at the top level, or isn't a tool.
+ */
+function liftTool(source: string, name: string, path = "the file"): string {
+  if (!/^[ \t]+@/m.test(source) || definition(source, name)) return source;
+  const found = innerTools(source).get(name);
+  if (!found) return source;
+  if (found.length > 1) throw new CodeError(`${path} makes ${found.length} tools called ${name} inside its functions, so regressly can't tell which one to read. Copy the one you need into the test file`);
+  const { from, to, indent } = found[0];
+  const own = source.slice(from, to).split("\n").map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line));
+  return source.slice(0, from) + own.join("\n") + source.slice(to);
+}
+
+/** The line a tool, class or function called `name` is defined on. */
+export function pythonLine(source: string, name: string): number {
+  const at = definition(source, name)?.index ?? innerTools(source).get(name)?.[0].from ?? 0;
+  const def = new RegExp(`^[ \\t]*(?:async[ \\t]+)?(?:def|class)[ \\t]+${name}\\b`, "m").exec(source.slice(at));
+  return lineOf(source, at + (def?.index ?? 0));
+}
+
 /** Is `name` a top-level function marked @tool / @function_tool or a LangChain tool class ("tool"), or another class? Used by scan to decide what to list. */
 export function pythonDefinition(source: string, name: string): "tool" | "class" | "function" | undefined {
+  if (!definition(source, name)) {
+    const inner = innerTools(source).get(name)?.length ?? 0;
+    if (inner !== 1) return inner ? "tool" : undefined;
+    source = liftTool(source, name);
+  }
   const found = definition(source, name);
   if (!found) return undefined;
   if (found.kind === "class") {
@@ -402,6 +451,7 @@ function isToolDecorator(e: Expr): boolean {
  * or undefined when the file has no top-level def or class of that name.
  */
 export function pythonTool(source: string, name: string, path: string, constant?: Constant, files?: AppFiles): Schema | undefined {
+  source = liftTool(source, name, path);
   const found = definition(source, name);
   if (!found) return undefined;
   const fail: Fail = (at, what) => {

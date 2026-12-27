@@ -796,3 +796,67 @@ def given(ctx: Context | None = None) -> str:
     expect(read("find", langchain).input_schema.properties.q).toEqual({});
   });
 });
+
+describe("tools made inside a function in Python", () => {
+  const code = `from langchain_core.tools import tool
+
+def make(db):
+    """Makes the tools."""
+    other = 1
+
+    @tool
+    def search(query: str, limit: int = 5) -> str:
+        """Search the shop.
+
+        Newest first.
+        """
+        return f"{db}"
+
+    @retry(3)
+    @tool("save_note", parse_docstring=True)
+    async def save(
+        text: str,
+    ) -> str:
+        """Saves.
+
+        Args:
+            text: The note
+        """
+
+    @tool(note, description=note)
+    def built(a: int):
+        return a
+    return [search, save]
+
+class Kit:
+    @tool
+    def twice(self, a: int):
+        "One."
+
+    x = 1
+
+class Other:
+    @tool
+    def twice(self, b: int):
+        "Two."
+
+    @tool
+    def count(self, b: int):
+        "Counts."
+
+def search_all(q): return q
+`;
+  const read = (name: string) => JSON.parse(JSON.stringify(extractData(code, name, "t.py")));
+  it("are read by their name, on the line they stand on", () => {
+    expect(read("search")).toEqual({
+      line: 8,
+      value: { name: "search", description: "Search the shop.\n\nNewest first.", input_schema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", default: 5 } }, required: ["query"] } },
+    });
+    expect(read("save")).toMatchObject({ line: 17, value: { name: "save_note", description: "Saves.", input_schema: { properties: { text: { type: "string", description: "The note" } }, required: ["text"] } } });
+    expect(read("count").value.input_schema.properties).toEqual({ b: { type: "integer" } });
+  });
+  it("are refused when they depend on the function, or two have the name", () => {
+    expect(() => read("built")).toThrow(/built with code at line 26/);
+    expect(() => read("twice")).toThrow("t.py makes 2 tools called twice inside its functions");
+  });
+});
