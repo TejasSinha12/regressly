@@ -268,10 +268,10 @@ function endOf(source: string, i: number, quote: string, language: Language): nu
 }
 
 /** Split code into string literals, words and punctuation, skipping comments. Good enough to find prompts, not a full parser. */
-export function tokenize(source: string, language: Language, from = 0): Token[] {
+export function tokenize(source: string, language: Language, from = 0, to = source.length): Token[] {
   const tokens: Token[] = [];
   let i = from;
-  while (i < source.length) {
+  while (i < to) {
     const c = source[i];
     if (/\s/.test(c)) {
       i++;
@@ -533,6 +533,38 @@ export function extractPrompt(source: string, name: string, path: string, which 
   return read(source, name, path, new Set(), which, imports).prompt;
 }
 
+/**
+ * Run `use` on the tokens after `from`. Most definitions are short, and a long file has hundreds of them, so it gets a
+ * part of the file first, and more only when it looked as far as the end of that part.
+ */
+function withTokens<T>(source: string, language: Language, from: number, use: (tokens: Token[]) => T): T {
+  for (let size = 2_000; from + size < source.length; size *= 8) {
+    const part = tokenize(source, language, from, from + size);
+    let last = -1;
+    const watched = new Proxy(part, {
+      get(tokens, key) {
+        if (typeof key === "string") {
+          const n = Number(key);
+          if (n > last) last = n;
+        }
+        return Reflect.get(tokens, key);
+      },
+    });
+    let result: T | undefined;
+    let error: unknown;
+    try {
+      result = use(watched);
+    } catch (e) {
+      error = e;
+    }
+    // the last token may be cut short, so it doesn't count as seen
+    if (last >= part.length - 1) continue;
+    if (error) throw error;
+    return result as T;
+  }
+  return use(tokenize(source, language, from));
+}
+
 /** `which` picks the function's nth return of a string (1 = the first), for a function that returns several prompts. */
 function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
@@ -540,7 +572,11 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
   const where = `${path}, ${name}`;
   const anchor = definitionOf(source, name, language);
   if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
-  const tokens = tokenize(source, language, anchor.index);
+  return withTokens(source, language, anchor.index, (tokens) => readAt(source, name, path, language, where, anchor, tokens, seen, which, imports));
+}
+
+/** read(), for the definition whose tokens these are. */
+function readAt(source: string, name: string, path: string, language: Language, where: string, anchor: { index: number; isFunction: boolean }, tokens: Token[], seen: Set<string>, which: number, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
   let i = 0;
   let isFunction = anchor.isFunction;
   // an arrow function, even one that returns a string directly: its prompt depends on its arguments
@@ -757,11 +793,14 @@ function insideOf(source: string, root: string, language: Language): { from: num
   const m = start.map((pattern) => new RegExp(pattern, "m").exec(source)).find((found) => found);
   if (!m) return undefined;
   const from = m.index + m[0].length;
-  const tokens = tokenize(source, language, from);
-  const isClass = /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class\b/.test(m[0]);
+  return withTokens(source, language, from, (tokens) => insideAt(source, m[0], from, tokens));
+}
+
+function insideAt(source: string, start: string, from: number, tokens: Token[]): { from: number; end: number; tokens: Token[]; isClass: boolean } {
+  const isClass = /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class\b/.test(start);
   let depth = 0;
   for (const [i, t] of tokens.entries()) {
-    if (m[0].endsWith("{")) {
+    if (start.endsWith("{")) {
       if (t.kind === "punct" && "{[(".includes(t.text)) depth++;
       else if (t.kind === "punct" && "}])".includes(t.text) && --depth < 0) return { from, end: t.start, tokens: tokens.slice(0, i), isClass };
     } else if (source[t.start - 1] === "\n") return { from, end: t.start, tokens: tokens.slice(0, i), isClass };
