@@ -1,4 +1,4 @@
-import { CodeError, languageOf, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
+import { CodeError, WHOLE_FILE, languageOf, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
@@ -311,12 +311,26 @@ export function jsModulePaths(module: string, file: string, read?: AppFiles["rea
   return [...new Set(out)].filter(insideProject);
 }
 
+/** The module `name` stands for, when a file imports all of it: import * as prompts, import app.prompts as prompts, from app import prompts. */
+function wholeFile(source: string, name: string, language: Language | undefined): { module: string; name: string }[] {
+  const n = name.replace(/\$/g, "\\$");
+  if (language !== "python") {
+    const m = new RegExp(`^[ \\t]*import\\s*\\*\\s*as\\s+${n}\\s+from\\s*["']([^"']+)["']`, "m").exec(source);
+    return m ? [{ module: m[1], name: WHOLE_FILE }] : [];
+  }
+  const m = new RegExp(`^[ \\t]*import[ \\t]+(?:([\\w.]+)[ \\t]+as[ \\t]+${n}|(${n}))[ \\t]*(?:#.*)?$`, "m").exec(source);
+  if (m) return [{ module: m[1] ?? m[2], name: WHOLE_FILE }];
+  // from app import prompts: a file of the package, unless the package has a constant of that name
+  const from = importOf(source, name);
+  return from ? [{ module: from.module.endsWith(".") ? from.module + from.name : `${from.module}.${from.name}`, name: WHOLE_FILE }] : [];
+}
+
 /** Where the file at `path` imports a name from, for a prompt that is built from a constant of another file. */
 export function importsOf(files: AppFiles): Imports {
   const language = languageOf(files.path);
   const chain = [...(files.chain ?? []), files.path];
   return (source, name) => {
-    const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name);
+    const froms = [...wholeFile(source, name, language), ...(language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name))];
     return froms.flatMap((from) => {
       const paths = language === "python" ? modulePaths(from.module, files.path) : jsModulePaths(from.module, files.path, files.read);
       return paths.flatMap((path) => {

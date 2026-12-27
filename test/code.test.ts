@@ -352,4 +352,31 @@ describe("prompts built from constants of other files", () => {
     const files = { "a.py": "from b import B\nA = f\"{B} {user['name']}\"\n", "b.py": "B = f\"Age {user['age']}\"\n" };
     expect(from(files, "A").template).toBe("Age {{user_age}} {{user}}");
   });
+
+  it("JS/TS: a field of an object of prompts, and a constant of a file imported whole", () => {
+    const files = {
+      "src/agent.ts":
+        'import * as prompts from "./prompts";\nimport { SHARED as Common } from "./prompts";\nconst LOCAL = {\n  nested: { rules: "wrong one" },\n  rules: `Be ${mood}.`,\n  other: RULES,\n  "quoted": "Q",\n} as const;\nexport const P = `${LOCAL.rules} ${prompts.TASK} ${Common.end} ${user.name} ${LOCAL.other} ${LOCAL.quoted}`;\nexport const own = (LOCAL: Rules) => `own ${LOCAL.rules}`;\n',
+      "src/prompts.ts": 'export const TASK = "Group the tweets.";\nexport const SHARED = { end: "Stop there." };\n',
+    };
+    const p = from(files, "P");
+    expect(p.template).toBe("Be {{mood}}. Group the tweets. Stop there. {{user_name}} {{LOCAL_other}} Q");
+    expect(p.inlined).toEqual(["LOCAL.rules", "prompts.TASK", "Common.end", "LOCAL.quoted"]);
+    expect(p.filled).toEqual({ user_name: "${user.name}", LOCAL_other: "${LOCAL.other}" });
+    // a parameter called like the object is the caller's
+    expect(from(files, "own").template).toBe("own {{LOCAL_rules}}");
+  });
+
+  it("Python: a class or Enum of prompts, and a module imported whole", () => {
+    const files = {
+      "app/agent.py":
+        'from app import prompts\nimport app.style as style\nfrom .kinds import Kind\n\nclass Rules(str, Enum):\n    """Rules."""\n    SAFE: str = "Be safe."\n\n    def text(self):\n        SHORT = "not this"\n        return SHORT\n\nSHORT = "nor this"\n\ndef plan(topic):\n    return f"{topic}: {Rules.SAFE.value} {prompts.TASK} {style.TONE} {Kind.A} {Rules.SHORT} {prompts.MISSING}"\n',
+      "app/prompts.py": 'TASK = "Plan it."\n',
+      "app/style.py": 'TONE = "Kindly."\n',
+      "app/kinds.py": 'class Kind:\n    A = ("Kind "\n         "a")\n',
+    };
+    const p = from(files, "plan");
+    expect(p.template).toBe("{{topic}}: Be safe. Plan it. Kindly. Kind a {{Rules_SHORT}} {{prompts_MISSING}}");
+    expect(p.inlined).toEqual(["Rules.SAFE", "prompts.TASK", "style.TONE", "Kind.A"]);
+  });
 });

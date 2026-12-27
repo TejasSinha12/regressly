@@ -330,6 +330,9 @@ export interface CodePrompt {
   returns?: number;
 }
 
+/** The `name` of an import that brings in all of a file: import * as prompts from "./prompts", from app import prompts. */
+export const WHOLE_FILE = "*";
+
 /** The places in the app's other files that a file imports `name` from, best guess first. See importsOf in literal.ts. */
 export type Imports = (source: string, name: string) => { source: string; name: string; path: string; imports: Imports }[];
 
@@ -472,17 +475,18 @@ export function extractPrompt(source: string, name: string, path: string, which 
   const language = languageOf(path);
   // a file that only passes the prompt on: from .prompts import SYSTEM, export { system } from "./prompts"
   for (const from of language && !anchorOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
+    if (from.name === WHOLE_FILE) continue;
     if (anchorOf(from.source, from.name, languageOf(from.path)!) || from.imports(from.source, from.name).length) return extractPrompt(from.source, from.name, from.path, which, from.imports);
   }
   return read(source, name, path, new Set(), which, imports).prompt;
 }
 
 /** `which` picks the function's nth return of a string (1 = the first), for a function that returns several prompts. */
-function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
+function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports, valueAt?: number): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
-  const anchor = anchorOf(source, name, language);
+  const anchor = valueAt === undefined ? anchorOf(source, name, language) : { index: valueAt, isFunction: false };
   if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
   const tokens = tokenize(source, language, anchor.index);
   let i = 0;
@@ -607,15 +611,20 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
  */
 function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>, imports?: Imports): void {
   for (const v of [...prompt.vars]) {
-    if (v in prompt.filled || seen.has(v) || new RegExp(`(?<![\\w$])${v.replace(/\$/g, "\\$")}(?![\\w$])`).test(before)) continue;
-    const part = constantPrompt(source, v, path, seen, imports) ?? imported(source, v, seen, imports);
+    // ${PROMPTS.rules} is code, but code that only names a text: the text can be read
+    const member = v in prompt.filled ? memberOf(prompt.filled[v]) : undefined;
+    const root = member?.root ?? v;
+    const label = member ? `${member.root}.${member.key}` : v;
+    if ((v in prompt.filled && !member) || seen.has(label) || new RegExp(`(?<![\\w$])${root.replace(/\$/g, "\\$")}(?![\\w$])`).test(before)) continue;
+    const part = member ? memberPrompt(source, member, path, seen, imports) : (constantPrompt(source, v, path, seen, imports) ?? imported(source, v, seen, imports));
     if (!part) continue;
+    delete prompt.filled[v];
     keepApart(prompt, part);
     prompt.template = prompt.template.split(`{{${v}}}`).join(part.template);
     const added = part.vars.filter((x) => !prompt.vars.includes(x));
     prompt.vars.splice(prompt.vars.indexOf(v), 1, ...added);
     for (const [k, code] of Object.entries(part.filled)) prompt.filled[k] ??= code;
-    for (const n of [v, ...part.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
+    for (const n of [label, ...part.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
   }
 }
 
@@ -636,9 +645,81 @@ function constantPrompt(source: string, name: string, path: string, seen: Set<st
 /** The text of a constant this file imports, also through a file that only passes it on (an index.ts, an __init__.py). */
 function imported(source: string, name: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
   for (const from of imports?.(source, name) ?? []) {
+    if (from.name === WHOLE_FILE) continue;
     // the names seen so far belong to the other file
     const found = constantPrompt(from.source, from.name, from.path, new Set(), from.imports) ?? imported(from.source, from.name, new Set(), from.imports);
     if (found) return found;
+  }
+  return undefined;
+}
+
+interface Member {
+  root: string;
+  key: string;
+}
+
+/** The name and the field, when a placeholder's code is only that: ${PROMPTS.rules}, {Prompts.RULES}, {Prompt.RULES.value}. */
+function memberOf(shown: string): Member | undefined {
+  const m = /^\$?\{\s*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)(?:\.value)?\s*\}$/.exec(shown);
+  return m ? { root: m[1], key: m[2] } : undefined;
+}
+
+/** The text of a field of a top-level object (JS/TS) or class (Python), or of a constant in a file imported whole. */
+function memberPrompt(source: string, member: Member, path: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
+  const { root, key } = member;
+  const at = fieldStart(source, root, key, languageOf(path)!);
+  if (at !== undefined) {
+    try {
+      const part = read(source, `${root}.${key}`, path, seen, 1, imports, at);
+      return part.isFunction ? undefined : part.prompt;
+    } catch (error) {
+      if (error instanceof CodeError) return undefined;
+      throw error;
+    }
+  }
+  for (const from of imports?.(source, root) ?? []) {
+    const found =
+      from.name === WHOLE_FILE
+        ? (constantPrompt(from.source, key, from.path, new Set(), from.imports) ?? imported(from.source, key, new Set(), from.imports))
+        : memberPrompt(from.source, { root: from.name, key }, from.path, new Set(), from.imports);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Where the value of `key` starts in the top-level `const root = { key: ... }` or `class root:`. */
+function fieldStart(source: string, root: string, key: string, language: Language): number | undefined {
+  const n = root.replace(/\$/g, "\\$");
+  const k = key.replace(/\$/g, "\\$");
+  if (language === "python") {
+    const m = new RegExp(`^class[ \\t]+${n}\\b[^\\n]*:[ \\t]*(?:#[^\\n]*)?$`, "m").exec(source);
+    if (!m) return undefined;
+    const from = m.index + m[0].length;
+    const tokens = tokenize(source, language, from);
+    let indent: string | undefined;
+    for (const [i, t] of tokens.entries()) {
+      const before = source.slice(source.lastIndexOf("\n", t.start - 1) + 1, t.start);
+      if (before.trim()) continue;
+      if (!before) return undefined; // back at the left edge: the class is over
+      indent ??= before;
+      if (before !== indent || (t as Other).text !== key) continue;
+      const set = new RegExp(`^${k}[ \\t]*(?::[^=\\n]+)?=(?!=)`).exec(source.slice(t.start));
+      if (set && tokens[i + 1]) return t.start + set[0].length;
+    }
+    return undefined;
+  }
+  const m = new RegExp(`^(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${n}\\b[^=\\n]*=\\s*(?:Object\\.freeze\\(\\s*)?\\{`, "m").exec(source);
+  if (!m) return undefined;
+  const tokens = tokenize(source, language, m.index + m[0].length);
+  let depth = 0;
+  for (const [i, t] of tokens.entries()) {
+    if (t.kind === "punct" && "{[(".includes(t.text)) depth++;
+    else if (t.kind === "punct" && "}])".includes(t.text) && --depth < 0) return undefined;
+    if (depth || (t.kind === "string" ? t.template : t.text) !== key) continue;
+    const [prev, colon, value] = [tokens[i - 1], tokens[i + 1], tokens[i + 2]] as Other[];
+    if ((prev && prev.text !== ",") || colon?.text !== ":" || !value) continue;
+    // rules: RULES, is another constant, not a text
+    return value.kind === "word" && /^[,}]$/.test((tokens[i + 3] as Other | undefined)?.text ?? "") ? undefined : colon.end;
   }
   return undefined;
 }
