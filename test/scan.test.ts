@@ -391,6 +391,24 @@ class Leader:
   });
 });
 
+describe("scan and constants made of models", () => {
+  it("lists them only when they are given to a model as tools", () => {
+    const source = `from pydantic import BaseModel
+class Local(BaseModel):
+    path: str
+class Remote(BaseModel):
+    url: str
+RepoConfig = Local | Remote
+KINDS = {"a": Local}
+STEPS = [Local, Remote]
+SEARCH_TOOLS = [Local, Remote]
+llm.bind_tools(STEPS)
+RAW = [{"name": "Find", "description": "Finds.", "input_schema": {"type": "object", "properties": {}}}]
+`;
+    expect(scanSource(source, "app.py").map((f) => f.name)).toEqual(["Local", "Remote", "STEPS", "SEARCH_TOOLS", "RAW"]);
+  });
+});
+
 describe("scan and folders of tests", () => {
   it("skips stand-ins there, but not the prompts of an evaluation, nor a helper outside", async () => {
     const dir = await mkdtemp(join(tmpdir(), "regressly-scan-folders-"));

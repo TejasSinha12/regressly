@@ -144,6 +144,9 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
       const { value, line } = extractData(source, name, path, { path, read: readOther });
       const tools = toolNames(value, name);
       if (tools) {
+        // RepoConfig = LocalRepo | GithubRepo, {"fixed": FixedParams}: models of the app under a name that says nothing of tools
+        const models = languageOf(path) === "python" && !python && !/tool|function/i.test(name) && !uses.has(name);
+        if (models && tools.every((t) => /^[A-Z]/.test(t) && !new RegExp(`\\bname["']?\\s*[:=]\\s*["']${t}["']`).test(source))) continue;
         found.push({ file: path, line, name, vars: [], preview: "", tools, ...(python === "class" && uses.has(`strict:${name}`) ? { strict: true } : {}) });
         for (const t of toolList(value, name) as Record<string, unknown>[]) {
           const d = (t.function as Record<string, unknown> | undefined)?.description ?? t.description;
