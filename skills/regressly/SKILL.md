@@ -11,7 +11,7 @@ every prompt or model change against it. Never claim a change is safe without ru
 ## 1. Find the prompts
 - Start with `npx regressly scan` (or `npx regressly scan src app`). It lists the prompts in the Python and JS/TS
   code with their file, line and placeholders, and prints the line that points a test at each one. It also lists
-  prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
+  prompts kept in files (`prompts/triage.md`), prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
   `tools:` line to paste, or the reason it can't read one, such as an enum imported from a package), and the Pydantic
   models and zod schemas the app asks its answers in (with the `output-schema:` line).
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt

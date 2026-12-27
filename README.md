@@ -294,6 +294,9 @@ Found 20 prompts regressly can read from the code:
   ...
 ```
 
+It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
+their `{{placeholders}}`. For a template with `{% if %}` or loops it says that a test needs the finished text.
+
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:
 
@@ -739,7 +742,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>   the same limits and report files as test
-regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, with the line to paste (--json)
+regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code and prompt files, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
     --agent <name>            also install the instructions for claude, codex or cursor
 regressly cache                     show the space saved answers take
