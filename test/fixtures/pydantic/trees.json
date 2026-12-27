@@ -1,0 +1,1726 @@
+{
+  "accepts": {
+    "Box": {
+      "$defs": {
+        "Box": {
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Box"
+    },
+    "Comment": {
+      "$defs": {
+        "Comment": {
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Comment"
+    },
+    "Disk": {
+      "$defs": {
+        "File": {
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "newest": {
+          "$ref": "#/$defs/File"
+        },
+        "root": {
+          "$ref": "#/$defs/Folder"
+        }
+      },
+      "required": [
+        "root",
+        "newest"
+      ],
+      "type": "object"
+    },
+    "Element": {
+      "$defs": {
+        "Element": {
+          "description": "Part of a page.",
+          "properties": {
+            "children": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Element"
+              },
+              "type": "object"
+            },
+            "twin": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Element",
+                  "description": "Looks the same"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "enum": [
+                "div",
+                "button"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "children",
+            "twin"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Element"
+    },
+    "File": {
+      "$defs": {
+        "File": {
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/File"
+    },
+    "Folder": {
+      "$defs": {
+        "File": {
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Folder"
+    },
+    "LockedBox": {
+      "$defs": {
+        "Box": {
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "description": "Its own fields come after those of Box.",
+      "properties": {
+        "inside": {
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "key"
+      ],
+      "type": "object"
+    },
+    "Menu": {
+      "$defs": {
+        "Menu": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Menu"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "items"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Menu"
+    },
+    "Step": {
+      "$defs": {
+        "Step": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Step"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "What comes after"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Step"
+    },
+    "Thread": {
+      "$defs": {
+        "Comment": {
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "best": {
+          "$ref": "#/$defs/Comment",
+          "description": "The most useful comment"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Comment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "title": {
+          "type": "string"
+        },
+        "top": {
+          "$ref": "#/$defs/Comment"
+        }
+      },
+      "required": [
+        "title",
+        "top",
+        "best"
+      ],
+      "type": "object"
+    }
+  },
+  "agents": {
+    "Box": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "inside"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "inside": {
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "inside"
+      ],
+      "type": "object"
+    },
+    "Comment": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A comment and its replies.",
+      "properties": {
+        "replies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Comment"
+          },
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "replies"
+      ],
+      "type": "object"
+    },
+    "Disk": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "newest": {
+          "$ref": "#/$defs/File"
+        },
+        "root": {
+          "$ref": "#/$defs/Folder"
+        }
+      },
+      "required": [
+        "root",
+        "newest"
+      ],
+      "type": "object"
+    },
+    "Element": {
+      "error": "UserError"
+    },
+    "File": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A file in a folder.",
+      "properties": {
+        "folder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Folder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "Folder": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/File"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "files"
+      ],
+      "type": "object"
+    },
+    "LockedBox": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "inside"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Its own fields come after those of Box.",
+      "properties": {
+        "inside": {
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "inside",
+        "key"
+      ],
+      "type": "object"
+    },
+    "Menu": {
+      "$defs": {
+        "Menu": {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Menu"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "items"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Menu"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "items"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "$defs": {
+        "Step": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Step"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What comes after"
+            }
+          },
+          "required": [
+            "name",
+            "next"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Step"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What comes after"
+        }
+      },
+      "required": [
+        "name",
+        "next"
+      ],
+      "type": "object"
+    },
+    "Thread": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "best": {
+          "additionalProperties": false,
+          "description": "The most useful comment",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Comment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "top": {
+          "$ref": "#/$defs/Comment"
+        }
+      },
+      "required": [
+        "title",
+        "top",
+        "best",
+        "pinned"
+      ],
+      "type": "object"
+    }
+  },
+  "anthropic": "2.25.0",
+  "claude": {
+    "Box": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "description": "{maxItems: 3}",
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Box"
+    },
+    "Comment": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "description": "{default: []}",
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "description": "{maxLength: 200}",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Comment"
+    },
+    "Disk": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "{default: None}"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "newest": {
+          "$ref": "#/$defs/File"
+        },
+        "root": {
+          "$ref": "#/$defs/Folder"
+        }
+      },
+      "required": [
+        "root",
+        "newest"
+      ],
+      "type": "object"
+    },
+    "Element": {
+      "$defs": {
+        "Element": {
+          "additionalProperties": false,
+          "description": "Part of a page.",
+          "properties": {
+            "children": {
+              "additionalProperties": false,
+              "properties": {},
+              "type": "object"
+            },
+            "twin": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Element",
+                  "description": "Looks the same"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "enum": [
+                "div",
+                "button"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "children",
+            "twin"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Element"
+    },
+    "File": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "{default: None}"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/File"
+    },
+    "Folder": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "{default: None}"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Folder"
+    },
+    "LockedBox": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "description": "{maxItems: 3}",
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Its own fields come after those of Box.",
+      "properties": {
+        "inside": {
+          "description": "{maxItems: 3}",
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "key"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "$defs": {
+        "Step": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Step"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What comes after\n\n{default: None}"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "$ref": "#/$defs/Step"
+    },
+    "Thread": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "description": "{default: []}",
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "description": "{maxLength: 200}",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "best": {
+          "$ref": "#/$defs/Comment",
+          "description": "The most useful comment"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Comment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{default: None}"
+        },
+        "title": {
+          "type": "string"
+        },
+        "top": {
+          "$ref": "#/$defs/Comment"
+        }
+      },
+      "required": [
+        "title",
+        "top",
+        "best"
+      ],
+      "type": "object"
+    }
+  },
+  "openai": {
+    "Box": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "inside"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "inside": {
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "inside"
+      ],
+      "type": "object"
+    },
+    "Comment": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A comment and its replies.",
+      "properties": {
+        "replies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Comment"
+          },
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "replies"
+      ],
+      "type": "object"
+    },
+    "Disk": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "newest": {
+          "$ref": "#/$defs/File"
+        },
+        "root": {
+          "$ref": "#/$defs/Folder"
+        }
+      },
+      "required": [
+        "root",
+        "newest"
+      ],
+      "type": "object"
+    },
+    "Element": {
+      "error": "RecursionError"
+    },
+    "File": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A file in a folder.",
+      "properties": {
+        "folder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Folder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "Folder": {
+      "$defs": {
+        "File": {
+          "additionalProperties": false,
+          "description": "A file in a folder.",
+          "properties": {
+            "folder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "Folder": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "$ref": "#/$defs/File"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/File"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "files"
+      ],
+      "type": "object"
+    },
+    "LockedBox": {
+      "$defs": {
+        "Box": {
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "items": {
+                "$ref": "#/$defs/Box"
+              },
+              "maxItems": 3,
+              "type": "array"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "inside"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Its own fields come after those of Box.",
+      "properties": {
+        "inside": {
+          "items": {
+            "$ref": "#/$defs/Box"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "inside",
+        "key"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "$defs": {
+        "Step": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "next": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Step"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What comes after"
+            }
+          },
+          "required": [
+            "name",
+            "next"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Step"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What comes after"
+        }
+      },
+      "required": [
+        "name",
+        "next"
+      ],
+      "type": "object"
+    },
+    "Thread": {
+      "$defs": {
+        "Comment": {
+          "additionalProperties": false,
+          "description": "A comment and its replies.",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "best": {
+          "additionalProperties": false,
+          "description": "The most useful comment",
+          "properties": {
+            "replies": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Comment"
+              },
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "replies"
+          ],
+          "type": "object"
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Comment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "top": {
+          "$ref": "#/$defs/Comment"
+        }
+      },
+      "required": [
+        "title",
+        "top",
+        "best",
+        "pinned"
+      ],
+      "type": "object"
+    }
+  },
+  "openai-agents": "0.30.0",
+  "openai_sdk": "3.76.1",
+  "pydantic": "2.14.4"
+}

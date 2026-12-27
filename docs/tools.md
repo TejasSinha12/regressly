@@ -322,7 +322,10 @@ above. Checked against openai-python 3.76, anthropic 2.25, openai-node 7.82 and 
   which the SDK leaves out.
 - The name sent to OpenAI is the model's name in the code. If your app gives `zodResponseFormat` another name, paste the
   whole `response_format` instead when that matters.
-- A model that holds itself (a tree) is refused by name.
+- A model that holds itself, such as a comment with a list of replies, is read too (Pydantic, TypedDict or dataclass) and
+  sent with `$defs` and `$ref` as the SDKs do. Checked against pydantic 2.14, openai-python 3.76, anthropic 2.25 and
+  openai-agents 0.30 (`test/fixtures/pydantic/trees.json`). As a tool's input it is still refused by name, and so is a
+  zod schema that holds itself.
 
 **Dataclasses and TypedDicts.** Both are read as the type of a tool's parameter or of a field in a Pydantic model, and a
 TypedDict also as the answer itself, as the OpenAI Agents SDK takes it (`output_type=Ticket`). `NotRequired`,

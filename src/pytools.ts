@@ -55,6 +55,8 @@ export interface AppFiles {
   read: (path: string) => string | undefined;
   /** Files already on the way here, so two files that import each other don't loop. */
   chain?: string[];
+  /** Read a model that holds itself, with "$ref". Tools are sent in other ways, so there it is refused. */
+  trees?: boolean;
 }
 
 /** The module and the name it has there, when `name` comes from a `from module import ...` line. */
@@ -410,7 +412,7 @@ export function pythonTool(source: string, name: string, path: string, constant?
     return {
       name,
       ...(model.doc ? { description: model.doc } : {}),
-      input_schema: model.schema,
+      input_schema: types.whole(model.schema),
     };
   }
   const decs = decorators(source, found.index, reader);
@@ -429,7 +431,7 @@ export function pythonRecord(source: string, name: string, path: string, files?:
   const kind = types.recordKind(name);
   if (!kind || kind === "model") return undefined;
   const { schema, doc } = types.model(name, 0)!;
-  return { kind, schema: { ...(doc ? { description: doc } : {}), ...schema } };
+  return { kind, schema: types.whole({ ...(doc ? { description: doc } : {}), ...schema }) };
 }
 
 /** Settings of StructuredTool.from_function() / Tool() that change how the tool runs, not what the model sees. */
@@ -574,6 +576,8 @@ function presence(annotation: Expr, there: boolean): [Expr, boolean] {
 
 class Types {
   private seen = new Set<string>();
+  /** The models found inside themselves while they were read, e.g. a comment with replies. */
+  private looped = new Set<string>();
   private imports = new Map<string, { types: Types; name: string; at: number } | undefined>();
   /** Above 0 while the fields of a class are read. */
   private inClass = 0;
@@ -583,7 +587,14 @@ class Types {
     private fail: Fail,
     private constant?: Constant,
     private files?: AppFiles,
+    /** Those models' schemas, for the "$defs" their "$ref"s point to, and the reader each came from. */
+    private defs = new Map<string, { schema: Schema; from: Types }>(),
   ) {}
+
+  /** A finished schema, with the "$defs" it needs. */
+  whole(schema: Schema): Schema {
+    return this.defs.size ? { $defs: Object.fromEntries([...this.defs].map(([name, d]) => [name, d.schema])), ...schema } : schema;
+  }
 
   /**
    * The class `name` in another file of the app, when this file has no class of that name and imports it with
@@ -599,7 +610,7 @@ class Types {
       const text = this.files.read(path);
       if (text === undefined) continue;
       const fail = codeFail(text, from!.name, path);
-      const types = new Types(text, (at) => new Reader(text, at, fail), fail, undefined, { path, read: this.files.read, chain });
+      const types = new Types(text, (at) => new Reader(text, at, fail), fail, undefined, { ...this.files, path, chain }, this.defs);
       const found = definition(text, from!.name);
       // a package's __init__.py often only imports the class from the file that defines it
       if (!found && !importOf(text, from!.name)) continue;
@@ -710,17 +721,23 @@ class Types {
 
   /**
    * The fields of a Pydantic model, dataclass or TypedDict as an object schema, with fields from parents of the same
-   * kind first.
+   * kind first. A model that holds itself is a "$ref" to its place in `defs`, as pydantic writes it, unless `fields` asks
+   * for the object itself.
    */
-  model(name: string, at: number): Model | undefined {
+  model(name: string, at: number, fields = false): Model | undefined {
     const found = this.bases(name);
     if (!found) {
       const other = this.imported(name);
-      return other && other.types.model(other.name, other.at);
+      return other && other.types.model(other.name, other.at, fields);
     }
     const kind = this.recordKind(name);
     if (!kind) return undefined;
-    if (this.seen.has(name)) this.fail(at, `"${name}" contains itself`);
+    if (this.seen.has(name)) {
+      if (!this.files?.trees) this.fail(at, `"${name}" contains itself, which regressly reads in an answer's schema but not in a tool`);
+      if (fields) this.fail(at, `"${name}" contains a class that extends it`);
+      this.looped.add(name);
+      return { schema: { $ref: `#/$defs/${name}` } };
+    }
     this.seen.add(name);
     this.inClass++;
     const properties: Schema = {};
@@ -728,7 +745,7 @@ class Types {
     let extraForbid = false;
     for (const base of found.bases) {
       if (base.k === "name" && short(base) !== "BaseModel" && !base.name.includes(".") && this.recordKind(base.name) === kind) {
-        const parent = this.model(base.name, base.at)!;
+        const parent = this.model(base.name, base.at, true)!;
         Object.assign(properties, parent.schema.properties);
         required.push(...((parent.schema.required as string[] | undefined) ?? []));
         if (parent.schema.additionalProperties === false) extraForbid = true;
@@ -793,15 +810,19 @@ class Types {
     }
     this.seen.delete(name);
     this.inClass--;
-    return {
-      schema: {
-        type: "object",
-        properties,
-        ...(required.length ? { required } : {}),
-        ...(extraForbid ? { additionalProperties: false } : {}),
-      },
-      ...(doc ? { doc } : {}),
+    const schema: Schema = {
+      type: "object",
+      properties,
+      ...(required.length ? { required } : {}),
+      ...(extraForbid ? { additionalProperties: false } : {}),
     };
+    if (this.looped.has(name)) {
+      const other = this.defs.get(name);
+      if (other && other.from !== this) this.fail(at, `two classes called "${name}" that contain themselves`);
+      this.defs.set(name, { schema: { ...(doc ? { description: doc } : {}), ...schema }, from: this });
+      if (!fields) return { schema: { $ref: `#/$defs/${name}` } };
+    }
+    return { schema, ...(doc ? { doc } : {}) };
   }
 
   /** The docstring of a class in this file, if its body starts with one. */
@@ -1337,16 +1358,24 @@ function union(schemas: Schema[]): Schema {
  * SDK uses the same rules): every object, nested ones too, allows no other keys and requires all its properties, and
  * `default: None` is dropped (the field stays nullable).
  */
-export function strictSchema(schema: Schema): Schema {
-  const out: Schema = { ...schema };
+export function strictSchema(schema: Schema, root = schema, inlined: string[] = []): Schema {
   const isMap = (v: unknown): v is Schema => !!v && typeof v === "object" && !Array.isArray(v);
+  // OpenAI refuses a "$ref" with anything next to it, so there what it points to is written in place
+  if (typeof schema.$ref === "string" && Object.keys(schema).length > 1 && !inlined.includes(schema.$ref)) {
+    const { $ref, ...rest } = schema;
+    const target = isMap(root.$defs) ? root.$defs[($ref as string).replace("#/$defs/", "")] : undefined;
+    if (isMap(target)) return strictSchema({ ...target, ...rest }, root, [...inlined, $ref as string]);
+  }
+  const strict = (v: unknown) => (isMap(v) ? strictSchema(v, root, inlined) : v);
+  const out: Schema = { ...schema };
+  if (isMap(out.$defs)) out.$defs = Object.fromEntries(Object.entries(out.$defs).map(([k, v]) => [k, isMap(v) ? strictSchema(v, root) : v]));
   if (out.type === "object" && !("additionalProperties" in out)) out.additionalProperties = false;
   if (isMap(out.properties)) {
     out.required = Object.keys(out.properties);
-    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, isMap(v) ? strictSchema(v) : v]));
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, strict(v)]));
   }
-  if (isMap(out.items)) out.items = strictSchema(out.items);
-  for (const key of ["anyOf", "allOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map((v) => (isMap(v) ? strictSchema(v) : v));
+  if (isMap(out.items)) out.items = strict(out.items);
+  for (const key of ["anyOf", "allOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map(strict);
   if (out.default === null) delete out.default;
   return out;
 }

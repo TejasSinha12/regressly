@@ -28,7 +28,9 @@ export interface AnswerSchema {
 }
 
 /** Read the answer schema called `name` from the app's code. Throws CodeError when it can't. */
-export function answerSchema(source: string, name: string, path: string, files: AppFiles): AnswerSchema {
+export function answerSchema(source: string, name: string, path: string, app: AppFiles): AnswerSchema {
+  // structured outputs take a model that holds itself, such as a comment with replies
+  const files = { ...app, trees: true };
   const python = languageOf(path) === "python";
   const kind = python ? pythonDefinition(source, name) : undefined;
   if (kind === "function") throw new CodeError(`${name} in ${path} is a function, not a Pydantic model or a JSON Schema`);
@@ -61,9 +63,11 @@ const CLAUDE_FORMATS = new Set(["date-time", "time", "date", "duration", "email"
  * way the app asks it, down to the text of the description, which differs a little between the two SDKs.
  */
 export function claudeSchema(schema: Schema, sdk: Sdk): Schema {
-  const { enum: options, const: only, type, anyOf, oneOf, allOf, description, title: _, $schema: __, ...rest } = schema;
+  const { enum: options, const: only, type, anyOf, oneOf, allOf, description, title: _, $schema: __, $defs: defs, $ref: ref, ...rest } = schema;
   const each = (list: unknown) => (list as Schema[]).map((s) => claudeSchema(s, sdk));
   const out: Schema = {};
+  if (isMap(defs)) out.$defs = Object.fromEntries(Object.entries(defs).map(([k, v]) => [k, claudeSchema(v as Schema, sdk)]));
+  if (ref !== undefined) return { ...out, $ref: ref, ...(description !== undefined ? { description } : {}) };
   if (Array.isArray(options)) out.enum = options;
   if (only !== undefined) out.const = only;
   if (Array.isArray(anyOf)) out.anyOf = each(anyOf);
