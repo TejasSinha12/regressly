@@ -249,3 +249,12 @@ CALLED = [*names(), "a"]
     expect(() => read("CALLED")).toThrow(/items spread in from elsewhere/);
   });
 });
+
+it("says why a value goes on where it should end", () => {
+  const read = (value: string, path = "t.ts") => () => extractData(path === "t.ts" ? `const T = [{ d: ${value} }];` : `T = [{"d": ${value}}]`, "T", path);
+  expect(read('"Icons: " + Object.keys(x).join(", ")')).toThrow(/line 1 \(text joined to a value made by code: `\+ Object/);
+  expect(read('"a" ? 1 : 2')).toThrow(/a value chosen when the app runs/);
+  expect(read('"a" if x else "b"', "t.py")).toThrow(/a value chosen when the app runs/);
+  expect(read('"a".trim()')).toThrow(/a value changed by a call/);
+  expect(read('1 2')).toThrow(/expected , or }/);
+});

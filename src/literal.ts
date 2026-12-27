@@ -502,6 +502,13 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       } else return;
     }
   }
+  /** What to say when a value goes on where it should end: most often it is joined to, or chosen by, code. */
+  function expected(close: string): string {
+    if (/^(?:\+|%)/.test(source.slice(i))) return "text joined to a value made by code";
+    if (/^(?:\?(?!\.)|&&|\|\||if\b|or\b|and\b)/.test(source.slice(i))) return "a value chosen when the app runs";
+    if (/^\??\.[A-Za-z_$]/.test(source.slice(i))) return "a value changed by a call";
+    return `expected , or ${close}`;
+  }
   function lineEnd(): number {
     const nl = source.indexOf("\n", i);
     return nl < 0 ? source.length : nl;
@@ -1216,7 +1223,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       else out.push(value());
       skip();
       if (source[i] === ",") i++;
-      else if (source[i] !== close) fail(i, "expected , or " + close);
+      else if (source[i] !== close) fail(i, expected(close));
     }
   }
 
@@ -1236,7 +1243,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         for (const [k, v] of Object.entries(more)) if (!keep || keep.has(k)) out[k] = v;
         skip();
         if (source[i] === ",") i++;
-        else if (source[i] !== "}") fail(i, "expected , or }");
+        else if (source[i] !== "}") fail(i, expected("}"));
         continue;
       }
       let key = joinedString();
@@ -1283,7 +1290,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       }
       skip();
       if (source[i] === ",") i++;
-      else if (source[i] !== "}") fail(i, "expected , or }");
+      else if (source[i] !== "}") fail(i, expected("}"));
     }
   }
 
