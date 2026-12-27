@@ -136,6 +136,7 @@ export function langchainSchema(schema: Record<string, unknown>): Record<string,
   } else if (types.includes("object") && out.additionalProperties && typeof out.additionalProperties === "object") {
     out.additionalProperties = langchainSchema(out.additionalProperties as Record<string, unknown>);
   }
+  if (isMap(out.$defs)) out.$defs = Object.fromEntries(Object.entries(out.$defs).map(([k, v]) => [k, langchainSchema(v as Record<string, unknown>)]));
   if (out.items && typeof out.items === "object" && !Array.isArray(out.items)) out.items = langchainSchema(out.items as Record<string, unknown>);
   for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(langchainSchema);
   return out;
@@ -329,6 +330,8 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
       if (method === "looseObject") schema.schema.additionalProperties = {};
       return schema;
     }
+    case "lazy":
+      return schemaArg(first, "z.lazy()'s function must return a schema; it", fail);
     case "array":
       return new ZodSchema({ type: "array", items: schemaArg(first, "z.array()'s item", fail).schema });
     case "union":
@@ -395,7 +398,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "nullable":
       return nullable(s);
     case "default":
-      return new ZodSchema({ ...schema, default: n }, true, false, true);
+      return new ZodSchema({ default: n, ...schema, ...(schema.default !== undefined ? { default: n } : {}) }, true, false, true);
     case "array":
       return new ZodSchema({ type: "array", items: schema }, false);
     case "or":
