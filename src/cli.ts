@@ -14,7 +14,7 @@ import { providerFor, ProviderError } from "./providers.js";
 import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, green, red } from "./report.js";
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
-import { formatHtml } from "./html.js";
+import { formatHtml, formatModelsHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
 import { formatScan, scan } from "./scan.js";
@@ -296,7 +296,7 @@ async function test(args: string[]) {
   // a saved run is a baseline for later runs, so it should hold every case
   if ((filter || failed) && values.out) throw new UsageError(`--out saves a baseline, which should hold every case. Run without --${filter ? "filter" : "failed"} to save one.`);
   if (models.length > 1) {
-    const single = (["compare", "out", "junit", "html"] as const).find((name) => values[name]);
+    const single = (["compare", "out", "junit"] as const).find((name) => values[name]);
     if (single) throw new UsageError(`--${single} works with one model. To see several side by side, leave it out.`);
   }
   const maxCostIncrease = limitOf("--max-cost-increase", values["max-cost-increase"], config.maxCostIncrease);
@@ -368,7 +368,7 @@ async function test(args: string[]) {
       if (!quiet) process.stderr.write(`\r${dim(`${done}/${calls}`)}`);
     },
   };
-  if (models.length > 1) return testModels(models, suites, options, { json: values.json, markdown: values.markdown, clear: () => quiet || process.stderr.write("\r\x1b[K") });
+  if (models.length > 1) return testModels(models, suites, options, { json: values.json, markdown: values.markdown, html: values.html, clear: () => quiet || process.stderr.write("\r\x1b[K") });
   // unchanged cases come from the cache, so the baseline is usually free after the first time
   if (baseSuites) baseline = await run(baseSuites, options);
   const result: RunResult = { ...(await run(suites, options)), ...(filter ? { filter } : {}), ...(failed ? { failedOnly: true as const } : {}) };
@@ -395,7 +395,7 @@ async function test(args: string[]) {
 }
 
 /** `test --model a --model b`: the same cases on each model, side by side. .regressly/last.json stays as it was. */
-async function testModels(models: string[], suites: Suite[], options: RunOptions, output: { json?: boolean; markdown?: string; clear: () => unknown }) {
+async function testModels(models: string[], suites: Suite[], options: RunOptions, output: { json?: boolean; markdown?: string; html?: string; clear: () => unknown }) {
   // a missing key or price for the last model must not show up after the first ones are paid for
   for (const model of models) {
     options.budget?.needsPrice(model);
@@ -409,6 +409,7 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
   output.clear();
   if (options.budget && !output.json) console.error(dim(`Spent ${formatCost(options.budget.spent)} of the $${options.budget.limit} budget.`));
   if (output.markdown) await writeOutput(output.markdown, formatModelsMarkdown(runs));
+  if (output.html) await writeOutput(output.html, formatModelsHtml(runs));
   const cases = runs.flatMap((r) => r.run.suites.flatMap((s) => s.cases));
   if (cases.length && cases.every((c) => c.error)) throw new ProviderError(`Every model call failed. First error: ${cases[0].error}`);
   console.log(output.json ? JSON.stringify({ models: runs }, null, 2) : formatModels(runs));

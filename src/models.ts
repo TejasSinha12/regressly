@@ -9,10 +9,10 @@ export interface ModelRun {
 }
 
 const casesOf = (run: RunResult) => run.suites.flatMap((s) => s.cases);
-const answered = (run: RunResult) => casesOf(run).filter((c) => !c.error);
+export const answered = (run: RunResult) => casesOf(run).filter((c) => !c.error);
 
 /** Median answer time over all cases that got an answer; undefined when none did, or for the echo model (0 ms). */
-const speed = (run: RunResult) => median(answered(run).map((c) => c.ms)) || undefined;
+export const speed = (run: RunResult) => median(answered(run).map((c) => c.ms)) || undefined;
 
 /** Why a case failed, in one line. */
 function why(c: CaseResult): string {
@@ -23,20 +23,20 @@ function why(c: CaseResult): string {
   return `${runs}${reasons[0] ?? "failed"}${more}`;
 }
 
-interface Row {
+export interface Row {
   suite: string;
   name: string;
   /** One result per model, in the order the models were given. */
   results: CaseResult[];
 }
 
-/** The cases at least one model failed. Every run has the same cases in the same order. */
-function failing(runs: ModelRun[]): { differ: Row[]; allFail: Row[] } {
+/** The cases, by how the models did on them. Every run has the same cases in the same order. */
+export function groupCases(runs: ModelRun[]): { differ: Row[]; allFail: Row[]; allPass: Row[] } {
   const rows = runs[0].run.suites.flatMap((s, i) => s.cases.map((c, j): Row => ({ suite: s.name, name: c.name, results: runs.map((r) => r.run.suites[i].cases[j]) })));
   const failed = rows.filter((r) => r.results.some((c) => !c.pass));
   // a call that failed says nothing about the model, so such a case is never "failed by every model"
   const all = (r: Row) => r.results.every((c) => !c.pass && !c.error);
-  return { differ: failed.filter((r) => !all(r)), allFail: failed.filter(all) };
+  return { differ: failed.filter((r) => !all(r)), allFail: failed.filter(all), allPass: rows.filter((r) => !failed.includes(r)) };
 }
 
 /** The terminal summary: a row per model, then the cases that tell the models apart. */
@@ -50,7 +50,7 @@ export function formatModels(runs: ModelRun[]): string {
     const ms = speed(run);
     lines.push(`  ${model.padEnd(width)}${(ok ? green : red)(cases)}${(none ? "-" : String(run.quality)).padEnd(10)}${(none ? "-" : formatCost(run.cost)).padEnd(12)}${ms ? formatMs(ms) : "-"}`);
   }
-  const { differ, allFail } = failing(runs);
+  const { differ, allFail } = groupCases(runs);
   if (differ.length) lines.push("", bold("Where they differ"));
   for (const row of differ) {
     lines.push(`  ${row.suite}: ${row.name}`);
@@ -79,7 +79,7 @@ export function formatModelsMarkdown(runs: ModelRun[]): string {
     const ms = speed(run);
     lines.push(`| \`${cell(model)}\` | ${run.passed}/${run.total} | ${none ? "-" : run.quality} | ${none ? "-" : formatCost(run.cost)} | ${ms ? formatMs(ms) : "-"} |`);
   }
-  const { differ, allFail } = failing(runs);
+  const { differ, allFail } = groupCases(runs);
   const rows = [...differ, ...allFail];
   if (rows.length) {
     lines.push("", `<details><summary>${rows.length} case${rows.length === 1 ? "" : "s"} not passed by every model</summary>`, "");

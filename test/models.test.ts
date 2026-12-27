@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { formatModelsHtml } from "../src/html.js";
 
 // a stand-in for an OpenAI-compatible server: "good" knows the refund window, "bad" doesn't, "down" always fails
 let server: Server;
@@ -67,6 +68,27 @@ describe("several models side by side", () => {
     expect(md).toContain('  - ❌ `openai:bad` `answer does not contain "30 days"`');
     // one run per model: neither is "the last run" that --failed goes back to
     await expect(access(join(dir, ".regressly/last.json"))).rejects.toThrow();
+  });
+
+  it("--html puts the models' full answers to each case next to each other", async () => {
+    const out = await cli("shop.yaml", ...both, "--html", "models.html");
+    expect(out.code).toBe(1);
+    const html = await readFile(join(dir, "models.html"), "utf8");
+    expect(html).toContain("<title>regressly: 2 models on the same 3 cases</title>");
+    expect(html).toMatch(/<code>openai:good<\/code><\/td><td class="fail">2\/3<\/td><td>67<\/td>/);
+    const order = ["Where they differ", "shop: refund", "Within 30 days.", "Sure!", "Failed by every model", "shop: address", "Passed by every model", "shop: hours"].map((text) => html.indexOf(text));
+    expect(order.every((n) => n > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain("<details open><summary><b>shop: refund</b>");
+    expect(html).toContain("<details><summary><b>shop: hours</b>");
+  });
+
+  it("a page about models runs nothing from an answer or a model's name", () => {
+    const bad = { name: "<b>x</b>", pass: false, checks: [{ check: "c", pass: false, reason: "<i>" }], output: "<script>alert(1)</script>", ms: 1 };
+    const run = { version: 1 as const, ranAt: "2026-12-27T09:00:00.000Z", quality: 0, passed: 0, total: 1, suites: [{ name: "s", file: "s.yaml", model: "m", quality: 0, passed: 0, total: 1, ms: 1, cases: [bad] }] };
+    const html = formatModelsHtml([{ model: "openai:<img>", run }, { model: "echo", run }]);
+    expect(html).not.toMatch(/<script|<img|<i>|<b>x/);
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
   it("prints every run as JSON, and passes when every model does", async () => {

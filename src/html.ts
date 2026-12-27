@@ -1,5 +1,6 @@
 import { formatToolCall } from "./checks.js";
 import type { Comparison } from "./compare.js";
+import { answered, groupCases, speed, type ModelRun, type Row } from "./models.js";
 import { caseChanges, formatCost, formatMs } from "./report.js";
 import type { CaseResult, RunResult } from "./run.js";
 
@@ -32,6 +33,8 @@ summary { cursor: pointer; padding: 8px 12px; display: flex; gap: 10px; flex-wra
 .case ul { margin: 4px 0 8px; padding-left: 20px; }
 pre { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 8px; margin: 4px 0 0;
   white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, Menlo, monospace; max-height: 420px; overflow: auto; }
+.models { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.models > div { min-width: 0; }
 .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 `;
 
@@ -45,7 +48,16 @@ function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added"
     c.flaky && `<span class="tag warn">flaky: passed ${c.passes} of ${c.runs} runs</span>`,
     c.cached && `<span class="tag">saved answer</span>`,
   ].filter(Boolean);
-  const facts = [formatMs(c.ms), c.cost === undefined ? undefined : formatCost(c.cost)].filter(Boolean).join(" · ");
+  // what it said when it still passed, next to what it says now
+  const before = !answers ? "" : answers.before === answers.after ? `<p class="muted">The answer is the same as before: a check, a limit or the judge's verdict changed.</p>` : `<div class="muted">Answer before, when it passed</div><pre>${esc(answers.before || "(empty)")}</pre>`;
+  // failing cases start open, so the page opens on what needs fixing
+  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts(c)}</span></summary><div class="case">${caseBody(c)}${before}</div></details>`;
+}
+
+const facts = (c: CaseResult) => [formatMs(c.ms), c.cost === undefined ? undefined : formatCost(c.cost)].filter(Boolean).join(" · ");
+
+/** A case's error, its checks, and the answer and tool calls in full. */
+function caseBody(c: CaseResult): string {
   const checks = c.checks
     .filter((r) => r.reason !== "not run")
     .map((r) => `<li class="${r.pass ? "pass" : "fail"}">${r.pass ? "✓" : "✗"} ${esc(r.check)}${r.pass ? "" : `: ${esc(r.reason ?? "failed")}`}</li>`)
@@ -53,10 +65,7 @@ function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added"
   const error = c.error ? `<p class="fail">${esc(c.error)}</p>` : "";
   const answer = c.output ? `<div class="muted">Answer</div><pre>${esc(c.output)}</pre>` : "";
   const calls = c.toolCalls?.length ? `<div class="muted">Tool calls</div><pre>${esc(c.toolCalls.map((call) => formatToolCall(call, 2000)).join("\n"))}</pre>` : "";
-  // what it said when it still passed, next to what it says now
-  const before = !answers ? "" : answers.before === answers.after ? `<p class="muted">The answer is the same as before: a check, a limit or the judge's verdict changed.</p>` : `<div class="muted">Answer before, when it passed</div><pre>${esc(answers.before || "(empty)")}</pre>`;
-  // failing cases start open, so the page opens on what needs fixing
-  return `<details${c.pass ? "" : " open"}><summary>${mark} <b>${esc(c.name)}</b> ${tags.join(" ")} <span class="muted">${facts}</span></summary><div class="case">${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}${calls}${before}</div></details>`;
+  return `${error}${checks ? `<ul>${checks}</ul>` : ""}${answer}${calls}`;
 }
 
 /**
@@ -134,25 +143,67 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
     result.failedOnly && "only cases that failed in the last run",
   ].filter(Boolean);
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>regressly: ${esc(headline)}</title>
-<style>${STYLE}</style>
-</head>
-<body>
-<main>
-<h1 class="${ok ? "pass" : "fail"}">${ok ? "✓" : "✗"} regressly: ${esc(headline)}</h1>
+  return page(
+    headline,
+    `<h1 class="${ok ? "pass" : "fail"}">${ok ? "✓" : "✗"} regressly: ${esc(headline)}</h1>
 <div class="muted">${sub.join(" · ")}</div>
 <div class="stats">${stats.map(([k, v]) => `<div><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>
 ${reasons.length ? `<div class="reasons">${reasons.map((x) => `<div class="fail">${x}</div>`).join("")}</div>` : ""}
 ${note}
 <table><thead><tr><th>Test file</th><th>Cases</th><th>Quality</th><th>Cost</th><th>Median time</th><th>Model</th>${comparison ? "<th>Change</th>" : ""}</tr></thead><tbody>${rows}</tbody></table>
-${sections}
+${sections}`,
+  );
+}
+
+/** The whole page around `body`, which is HTML already. */
+function page(title: string, body: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>regressly: ${esc(title)}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main>
+${body}
 </main>
 </body>
 </html>
 `;
+}
+
+/**
+ * `--model` given several times with `--html`: a row per model, then every case with the models' full answers next to
+ * each other. The cases that tell the models apart come first, and start open.
+ */
+export function formatModelsHtml(runs: ModelRun[]): string {
+  const title = `${runs.length} models on the same ${runs[0].run.total} case${runs[0].run.total === 1 ? "" : "s"}`;
+  const rows = runs
+    .map(({ model, run }) => {
+      const none = !answered(run).length;
+      const ms = speed(run);
+      return `<tr><td><code>${esc(model)}</code></td><td class="${run.passed === run.total ? "pass" : "fail"}">${run.passed}/${run.total}</td><td>${none ? "-" : run.quality}</td><td>${none ? "-" : esc(formatCost(run.cost))}</td><td>${ms ? esc(formatMs(ms)) : "-"}</td></tr>`;
+    })
+    .join("");
+  const block = (row: Row, open: boolean) => {
+    const marks = row.results.map((c, i) => `<span class="${c.pass ? "pass" : "fail"}">${c.pass ? "✓" : "✗"} ${esc(runs[i].model)}</span>`).join(" ");
+    const answers = row.results.map((c, i) => {
+      const flaky = c.flaky ? ` <span class="tag warn">flaky: passed ${c.passes} of ${c.runs} runs</span>` : "";
+      return `<div><b class="${c.pass ? "pass" : "fail"}">${c.pass ? "✓" : "✗"} ${esc(runs[i].model)}</b>${flaky} <span class="muted">${c.error ? "" : facts(c)}</span>${caseBody(c)}</div>`;
+    });
+    return `<details${open ? " open" : ""}><summary><b>${esc(`${row.suite}: ${row.name}`)}</b> ${marks}</summary><div class="case models">${answers.join("")}</div></details>`;
+  };
+  const { differ, allFail, allPass } = groupCases(runs);
+  const group = (heading: string, list: Row[], open: boolean, hint = "") => (list.length ? `<h2>${heading}${hint ? ` <span class="muted">${hint}</span>` : ""}</h2>${list.map((r) => block(r, open)).join("")}` : "");
+  return page(
+    title,
+    `<h1>regressly: ${title}</h1>
+<div class="muted">Ran ${esc(runs[0].run.ranAt.replace("T", " ").replace(/\.\d+Z$/, " UTC"))}</div>
+<table><thead><tr><th>Model</th><th>Cases</th><th>Quality</th><th>Cost</th><th>Median answer</th></tr></thead><tbody>${rows}</tbody></table>
+${group("Where they differ", differ, true)}
+${group("Failed by every model", allFail, true, "the prompt or the check may be the problem")}
+${group("Passed by every model", allPass, false)}`,
+  );
 }

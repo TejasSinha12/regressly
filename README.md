@@ -658,6 +658,7 @@ Where they differ
 
 *(Real regressly output against a local stand-in server with made-up prices. No real model was called.)*
 
+`--html <file>` writes a page with every case and the models' full answers next to each other, for choosing by reading.
 `--markdown <file>` writes the same table for a pull request, and `--json` prints every run in full. One judge grades all
 the models, so a file with `judge` checks needs a `judge-model` (or a `model` of its own).
 
