@@ -379,4 +379,50 @@ describe("prompts built from constants of other files", () => {
     expect(p.template).toBe("{{topic}}: Be safe. Plan it. Kindly. Kind a {{Rules_SHORT}} {{prompts_MISSING}}");
     expect(p.inlined).toEqual(["Rules.SAFE", "prompts.TASK", "style.TONE", "Kind.A"]);
   });
+
+  it("reads Root.name: a field or method of one class or object, when others have the same name", () => {
+    const py = `class Base:
+    TONE = "Be kind."
+
+    def ask(self, q):
+        TONE = "a local"
+        return f"Answer {q}"
+
+
+class Short(Base):
+    TONE = "Be short."
+
+    @staticmethod
+    def ask(q):
+        return f"Answer {q} in one line"
+
+
+PROMPTS = {
+    "tone": "From a dict.",
+    'ask': f"Dict {q}",
+}
+`;
+    const get = (name: string) => extractPrompt(py, name, "p.py");
+    expect(get("ask").template).toBe("Answer {{q}}");
+    expect(get("Base.ask").template).toBe("Answer {{q}}");
+    expect(get("Short.ask")).toMatchObject({ name: "Short.ask", template: "Answer {{q}} in one line", line: 14 });
+    expect(get("Base.TONE").template).toBe("Be kind.");
+    expect(get("Short.TONE").template).toBe("Be short.");
+    expect(get("PROMPTS.tone").template).toBe("From a dict.");
+    expect(get("PROMPTS.ask").template).toBe("Dict {{q}}");
+    expect(() => get("Short.nothing")).toThrow('p.py: no function, variable or field called "Short.nothing"');
+    expect(() => get("Nowhere.ask")).toThrow(/called "Nowhere.ask"/);
+
+    const js = `export const EN = { ask: (q: string) => \`Answer \${q}\`, tone: "Kind." };
+export const DE = { ask: (q: string) => \`Antworte \${q}\`, tone: "Nett." };
+export class Bot {
+  static tone = "Class tone.";
+  ask(q: string) {
+    return \`Bot \${q}\`;
+  }
+}
+`;
+    const ts = (name: string) => extractPrompt(js, name, "p.ts").template;
+    expect(["EN.ask", "DE.ask", "Bot.ask", "EN.tone", "DE.tone", "Bot.tone"].map(ts)).toEqual(["Answer {{q}}", "Antworte {{q}}", "Bot {{q}}", "Kind.", "Nett.", "Class tone."]);
+  });
 });

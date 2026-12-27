@@ -474,7 +474,7 @@ function lineOf(source: string, index: number): number {
 export function extractPrompt(source: string, name: string, path: string, which = 1, imports?: Imports): CodePrompt {
   const language = languageOf(path);
   // a file that only passes the prompt on: from .prompts import SYSTEM, export { system } from "./prompts"
-  for (const from of language && !anchorOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
+  for (const from of language && !definitionOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
     if (from.name === WHOLE_FILE) continue;
     if (anchorOf(from.source, from.name, languageOf(from.path)!) || from.imports(from.source, from.name).length) return extractPrompt(from.source, from.name, from.path, which, from.imports);
   }
@@ -482,11 +482,11 @@ export function extractPrompt(source: string, name: string, path: string, which 
 }
 
 /** `which` picks the function's nth return of a string (1 = the first), for a function that returns several prompts. */
-function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports, valueAt?: number): { prompt: CodePrompt; isFunction: boolean } {
+function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
-  const anchor = valueAt === undefined ? anchorOf(source, name, language) : { index: valueAt, isFunction: false };
+  const anchor = definitionOf(source, name, language);
   if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
   const tokens = tokenize(source, language, anchor.index);
   let i = 0;
@@ -667,10 +667,9 @@ function memberOf(shown: string): Member | undefined {
 /** The text of a field of a top-level object (JS/TS) or class (Python), or of a constant in a file imported whole. */
 function memberPrompt(source: string, member: Member, path: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
   const { root, key } = member;
-  const at = fieldStart(source, root, key, languageOf(path)!);
-  if (at !== undefined) {
+  if (fieldStart(source, root, key, languageOf(path)!) !== undefined) {
     try {
-      const part = read(source, `${root}.${key}`, path, seen, 1, imports, at);
+      const part = read(source, `${root}.${key}`, path, seen, 1, imports);
       return part.isFunction ? undefined : part.prompt;
     } catch (error) {
       if (error instanceof CodeError) return undefined;
@@ -687,39 +686,68 @@ function memberPrompt(source: string, member: Member, path: string, seen: Set<st
   return undefined;
 }
 
-/** Where the value of `key` starts in the top-level `const root = { key: ... }` or `class root:`. */
-function fieldStart(source: string, root: string, key: string, language: Language): number | undefined {
+/** Where the inside of a top-level class, or object of a constant, called `root` starts and ends. */
+function insideOf(source: string, root: string, language: Language): { from: number; end: number; tokens: Token[]; isClass: boolean } | undefined {
   const n = root.replace(/\$/g, "\\$");
-  const k = key.replace(/\$/g, "\\$");
-  if (language === "python") {
-    const m = new RegExp(`^class[ \\t]+${n}\\b[^\\n]*:[ \\t]*(?:#[^\\n]*)?$`, "m").exec(source);
-    if (!m) return undefined;
-    const from = m.index + m[0].length;
-    const tokens = tokenize(source, language, from);
-    let indent: string | undefined;
-    for (const [i, t] of tokens.entries()) {
-      const before = source.slice(source.lastIndexOf("\n", t.start - 1) + 1, t.start);
-      if (before.trim()) continue;
-      if (!before) return undefined; // back at the left edge: the class is over
-      indent ??= before;
-      if (before !== indent || (t as Other).text !== key) continue;
-      const set = new RegExp(`^${k}[ \\t]*(?::[^=\\n]+)?=(?!=)`).exec(source.slice(t.start));
-      if (set && tokens[i + 1]) return t.start + set[0].length;
-    }
-    return undefined;
-  }
-  const m = new RegExp(`^(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${n}\\b[^=\\n]*=\\s*(?:Object\\.freeze\\(\\s*)?\\{`, "m").exec(source);
+  const start =
+    language === "python"
+      ? [`^class[ \\t]+${n}\\b[^\\n]*:[ \\t]*(?:#[^\\n]*)?$`, `^${n}[ \\t]*(?::[^=\\n]+)?=[ \\t]*\\{`]
+      : [`^(?:export[ \\t]+)?(?:const|let|var)[ \\t]+${n}\\b[^=\\n]*=\\s*(?:Object\\.freeze\\(\\s*)?\\{`, `^(?:export[ \\t]+)?(?:default[ \\t]+)?(?:abstract[ \\t]+)?class[ \\t]+${n}\\b[^{]*\\{`];
+  const m = start.map((pattern) => new RegExp(pattern, "m").exec(source)).find((found) => found);
   if (!m) return undefined;
-  const tokens = tokenize(source, language, m.index + m[0].length);
+  const from = m.index + m[0].length;
+  const tokens = tokenize(source, language, from);
+  const isClass = /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class\b/.test(m[0]);
   let depth = 0;
   for (const [i, t] of tokens.entries()) {
-    if (t.kind === "punct" && "{[(".includes(t.text)) depth++;
-    else if (t.kind === "punct" && "}])".includes(t.text) && --depth < 0) return undefined;
-    if (depth || (t.kind === "string" ? t.template : t.text) !== key) continue;
+    if (m[0].endsWith("{")) {
+      if (t.kind === "punct" && "{[(".includes(t.text)) depth++;
+      else if (t.kind === "punct" && "}])".includes(t.text) && --depth < 0) return { from, end: t.start, tokens: tokens.slice(0, i), isClass };
+    } else if (source[t.start - 1] === "\n") return { from, end: t.start, tokens: tokens.slice(0, i), isClass };
+  }
+  return { from, end: source.length, tokens, isClass };
+}
+
+/** Where the value of `key` starts in the top-level `const root = { key: ... }`, `root = {"key": ...}` or `class root:`. */
+function fieldStart(source: string, root: string, key: string, language: Language): number | undefined {
+  const inside = insideOf(source, root, language);
+  if (!inside) return undefined;
+  const { tokens } = inside;
+  const set = new RegExp(`^${key.replace(/\$/g, "\\$")}[ \\t]*(?::[^=\\n]+)?=(?!=)`);
+  let depth = 0;
+  // a class's own fields share one indent; a deeper one is a local of a method
+  let indent: string | undefined;
+  for (const [i, t] of tokens.entries()) {
+    const before = source.slice(source.lastIndexOf("\n", t.start - 1) + 1, t.start);
     const [prev, colon, value] = [tokens[i - 1], tokens[i + 1], tokens[i + 2]] as Other[];
-    if ((prev && prev.text !== ",") || colon?.text !== ":" || !value) continue;
+    if (t.kind === "punct" && "{[(".includes(t.text)) depth++;
+    else if (t.kind === "punct" && "}])".includes(t.text)) depth--;
+    if (depth) continue;
+    if (language === "python" && t.start > inside.from && !before.trim()) indent ??= before;
+    if ((t.kind === "string" ? t.template : t.text) !== key) continue;
+    if (inside.isClass) {
+      const m = language === "js" || before === indent ? set.exec(source.slice(t.start)) : null;
+      if (m && value) return t.start + m[0].length;
+      continue;
+    }
+    if ((language === "python" && t.kind === "word") || (prev && prev.text !== ",") || colon?.text !== ":" || !value) continue;
     // rules: RULES, is another constant, not a text
-    return value.kind === "word" && /^[,}]$/.test((tokens[i + 3] as Other | undefined)?.text ?? "") ? undefined : colon.end;
+    return value.kind === "word" && /^,?$/.test((tokens[i + 3] as Other | undefined)?.text ?? "") ? undefined : colon.end;
   }
   return undefined;
+}
+
+/** Where `name` is defined, also as Root.field or Root.method: the one in that object or class, not one of the same name elsewhere. */
+function definitionOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
+  const dot = name.indexOf(".");
+  if (dot < 0) return anchorOf(source, name, language);
+  const [root, key] = [name.slice(0, dot), name.slice(dot + 1)];
+  const field = fieldStart(source, root, key, language);
+  if (field !== undefined) return { index: field, isFunction: false };
+  const inside = insideOf(source, root, language);
+  if (!inside) return undefined;
+  // everything outside the class becomes blank, so places in the file stay the same
+  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+  const method = anchorOf(blank(source.slice(0, inside.from)) + source.slice(inside.from, inside.end), key, language);
+  return method?.isFunction ? method : undefined;
 }
