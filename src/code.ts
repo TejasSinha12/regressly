@@ -363,6 +363,12 @@ function anchorOf(source: string, name: string, language: Language): { index: nu
 function joinLiterals(source: string, tokens: Token[], at: number, where: string, language: Language, inParens: boolean): { literal: Literal; next: number } {
   const copy = (l: Literal): Literal => ({ ...l, vars: [...l.vars], filled: { ...l.filled } });
   const literal = copy(tokens[at] as Literal);
+  const add = (more: Literal) => {
+    keepApart(literal, more);
+    literal.template += more.template;
+    for (const v of more.vars) if (!literal.vars.includes(v)) literal.vars.push(v);
+    literal.filled = { ...more.filled, ...literal.filled };
+  };
   let i = at + 1;
   for (;;) {
     const t = tokens[i];
@@ -374,18 +380,61 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
     }
     else if (t?.kind === "punct" && t.text === "+") {
       next = tokens[i + 1];
+      if (next?.kind === "word") {
+        // "Rules: " + rules: a value the test sets, like {rules} inside the string would be
+        const end = valueEnd(source, tokens, i + 1, language);
+        const code = source.slice(next.start, tokens[end - 1].end);
+        const more: Literal = { kind: "string", start: next.start, end: tokens[end - 1].end, template: "", vars: [], filled: {} };
+        more.template = IDENT.test(code) ? plainVar(code, more) : fillWithVar(code, language === "js" ? "${" + code + "}" : `{${code}}`, more.vars, more.filled);
+        add(more);
+        i = end;
+        continue;
+      }
       if (next?.kind !== "string") throw new CodeError(`${where}: the prompt is built with code (joined to "${tokenText(next)}"). regressly can read a prompt written as one string.`);
       i++;
     }
     if (next?.kind !== "string") break;
-    const more = copy(next);
-    keepApart(literal, more);
-    literal.template += more.template;
-    for (const v of more.vars) if (!literal.vars.includes(v)) literal.vars.push(v);
-    literal.filled = { ...more.filled, ...literal.filled };
+    add(copy(next));
     i++;
   }
   return { literal, next: i };
+}
+
+/**
+ * Is `"..." if x else "..."` the whole prompt, so its first string is one the app sends? Not when more text is added to it:
+ * ("..." if x else "") + rest. `open` is how many parentheses are open at the `if`.
+ */
+function wholeChoice(source: string, tokens: Token[], at: number, open: number): boolean {
+  let depth = open;
+  for (let i = at; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (depth <= 0 && source.slice(tokens[i - 1].end, t.start).includes("\n")) return true;
+    if (t.kind !== "punct") continue;
+    if ("([{".includes(t.text)) depth++;
+    else if (")]}".includes(t.text)) depth--;
+    else if (t.text === "+" && depth < open) return false;
+  }
+  return true;
+}
+
+/** The index after a value that starts at `at`: a name with its fields, keys and calls, such as user.name, texts[0] or load(x). */
+function valueEnd(source: string, tokens: Token[], at: number, language: Language): number {
+  let i = at + 1;
+  for (;;) {
+    const text = (tokens[i] as Other | undefined)?.text;
+    if (text === "." && tokens[i + 1]?.kind === "word") i += 2;
+    else if (text === "(" || text === "[") {
+      // a list or call on the next line is a new statement in Python
+      if (language === "python" && source.slice(tokens[i - 1].end, tokens[i].start).includes("\n")) return i;
+      let depth = 0;
+      for (; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (t.kind === "punct" && "([{".includes(t.text)) depth++;
+        else if (t.kind === "punct" && ")]}".includes(t.text) && --depth === 0) break;
+      }
+      i = Math.min(i + 1, tokens.length);
+    } else return i;
+  }
 }
 
 function tokenText(t: Token | undefined): string {
@@ -573,7 +622,14 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
   let template = wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
   // step out of the wrapping parentheses: textwrap.dedent("""...""").strip()
   let k = next;
-  for (let open = parens; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--) k++;
+  let open = parens;
+  for (; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--) k++;
+  // ("..." if formal else "...") + b, ("..." + a) + b, "..." || other: this string is only a part of the prompt
+  const after = tokens[k] as Other | undefined;
+  const sameStatement = after && (language === "js" || open > 0 || !source.slice(tokens[k - 1].end, after.start).includes("\n"));
+  if (sameStatement && (language === "python" ? /^(?:if|or|and|[+*])$/ : /^[+*?|&]$/).test(after.text) && !(after.text === "if" && wholeChoice(source, tokens, k, open))) {
+    throw new CodeError(`${where}: the prompt is built with code (a string, then "${after.text}"). regressly can read a prompt written as one string; copy this one into the test file.`);
+  }
   for (; (tokens[k] as Other | undefined)?.text === "."; k += 4) {
     const method = (tokens[k + 1] as Other | undefined)?.text ?? "";
     const trim = TRIMS[method];

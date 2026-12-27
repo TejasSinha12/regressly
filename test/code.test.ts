@@ -177,7 +177,7 @@ describe("prompts in JavaScript and TypeScript code", () => {
 
   it("turns code placeholders into vars and explains prompts built with code", () => {
     expect(readTs("triagePrompt")).toMatchObject({ template: "Ticket: {{ticket_title}}", filled: { ticket_title: "${ticket.title}" } });
-    expect(() => readTs("built")).toThrow(/built with code \(joined to "name"\)/);
+    expect(readTs("built")).toMatchObject({ vars: ["name"] });
   });
 });
 
@@ -434,5 +434,35 @@ export class Bot {
     expect(from(files, "ask")).toMatchObject({ template: "{{q}} Return JSON. Be kind. {{TONES_rules}} {{user}}", inlined: ["PROMPTS.the rules", "TONES.kind"] });
     expect(from(files, "own").template).toBe("{{TONES}}");
     expect(from({ "a.ts": 'const T = { "a-b": "Dash." };\nexport const P = `${T["a-b"]} ${T[key]}`;\n' }, "P").template).toBe("Dash. {{T_key}}");
+  });
+});
+
+describe("prompts joined to a value", () => {
+  const read = (code: string, path = "p.py", name = "P") => extractPrompt(code, name, path);
+  it("makes the value a var, as if it was a placeholder", () => {
+    expect(read('def P(rules, user):\n    return "Rules: " + rules + "\\nUser: " + user.name + "!"\n')).toMatchObject({ template: "Rules: {{rules}}\nUser: {{user_name}}!", vars: ["rules", "user_name"], filled: { user_name: "{user.name}" } });
+    expect(read('P = ("Docs: " + load("a.md", n=[1, 2])[0]\n     + "\\nEnd.")\nOTHER = 1\n').template).toBe("Docs: {{load_n_1_2_0}}\nEnd.");
+    // the next line is a statement of its own
+    expect(read('P = "A " + b\n[x for x in y]\n').template).toBe("A {{b}}");
+    expect(read("const P = 'A ' + b.c(d => ({ e: d })) + ' end';", "p.ts").vars).toEqual(["b_c_d_e_d"]);
+    expect(read("const P = 'A ' + b\nconst c = 1", "p.ts").template).toBe("A {{b}}");
+  });
+
+  it("fills the value in when it is a constant that can be read", () => {
+    expect(read('RULES = "Be kind."\nP = "Rules: " + RULES + " " + Style.TONE\nclass Style:\n    TONE = "Short."\n')).toMatchObject({ template: "Rules: Be kind. Short.", inlined: ["RULES", "Style.TONE"] });
+  });
+
+  it("refuses a string that is only a part of the prompt, or one of two", () => {
+    const part = (then: string) => `built with code (a string, then "${then}")`;
+    expect(() => read('P = ((("Before: " + a) if a else "") + "New: " + b)\n')).toThrow(part("if"));
+    expect(() => read('P = ("a" if x else "") + "b"\n')).toThrow(part("if"));
+    // a whole prompt the app may send: the first is read, as with a function's returns
+    expect(read('P = "Formal." if formal else "Casual " + name\n').template).toBe("Formal.");
+    expect(read('P = (\n    f"Use {docs}"\n    if docs\n    else ""\n)\nQ = a + b\n').template).toBe("Use {{docs}}");
+    expect(() => read('P = ("a " "b") + c\n')).toThrow(part("+"));
+    expect(() => read("const P = 'a' + b || c;", "p.ts")).toThrow(part("|"));
+    expect(() => read("const P = 'a ' + b ? 'x' : 'y';", "p.ts")).toThrow(part("?"));
+    // a new statement in Python
+    expect(read('def P():\n    x = 1\n    return "Hi."\nif x:\n    pass\n').template).toBe("Hi.");
   });
 });
