@@ -171,7 +171,10 @@ function scanTools(source: string, path: string, names: string[], descriptions: 
 
 const SKIP_DIRS = new Set(["node_modules", "__tests__", "__mocks__", "dist", "build", "out", "coverage", "venv", "env", "site-packages", "__pycache__", "vendor", "target"]);
 /** The app's own tests and tool settings (eslint.config.js): their text isn't for the model. A file given by name is scanned. */
-const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|spec|stories|config)\.[cm]?[jt]sx?$/;
+const TEST_FILE = /^(?:test_.*|.*_test|conftest)\.py$|\.(?:test|vitest|spec|cases|stories|config)\.[cm]?[jt]sx?$/;
+/** In a tests folder, also what stands in for the real thing. Other files there can hold the prompts of an evaluation. */
+const TEST_FOLDER = /^(?:tests?|e2e)$/;
+const STAND_IN = /^_?(?:.*[-_.])?(?:mock|fake|stub|fixture|helper)s?(?:[-_.].*)?$/i;
 const MAX_FILE = 512 * 1024;
 
 /** Words that show up in prompts far more than in other strings. */
@@ -291,7 +294,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
 /** Walk folders for Python and JS/TS files, skipping dependencies, builds and hidden folders. */
 export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   const files: string[] = [];
-  async function walk(path: string) {
+  async function walk(path: string, inTests = false) {
     const info = await stat(path).catch(() => null);
     if (!info) throw new Error(`${path} does not exist`);
     if (info.isFile()) {
@@ -299,9 +302,9 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
       return;
     }
     for (const entry of await readdir(path, { withFileTypes: true })) {
-      if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+      if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name) || (inTests && STAND_IN.test(entry.name))) continue;
       const child = join(path, entry.name);
-      if (entry.isDirectory()) await walk(child);
+      if (entry.isDirectory()) await walk(child, inTests || TEST_FOLDER.test(entry.name));
       else if (entry.isFile() && languageOf(child) && !/\.(d\.ts|min\.js)$/.test(entry.name) && !TEST_FILE.test(entry.name)) {
         if ((await stat(child)).size <= MAX_FILE) files.push(child);
       }

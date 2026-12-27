@@ -374,6 +374,22 @@ describe("scan and the app's own tests", () => {
   });
 });
 
+describe("scan and folders of tests", () => {
+  it("skips stand-ins there, but not the prompts of an evaluation, nor a helper outside", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-scan-folders-"));
+    try {
+      const text = 'PROMPT = "You are an assistant. Answer the question in JSON, step by step."\n';
+      for (const folder of ["tests/fixtures", "tests/evals", "app"]) await mkdir(join(dir, folder), { recursive: true });
+      for (const name of ["tests/fixtures/a.py", "tests/mock_llm.py", "tests/_helpers.py", "tests/evals/fake_llm.py", "tests/evals/prompts.py", "tests/judge.py", "app/helpers.py"]) await writeFile(join(dir, name), text);
+      await writeFile(join(dir, "app", "chat.vitest.ts"), "export const " + text);
+      const found = (await scan([dir])).map((f) => f.file.split(/regressly-scan-folders-\w+\//).at(-1));
+      expect(found).toEqual(["app/helpers.py", "tests/evals/prompts.py", "tests/judge.py"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("scan keeps its list short and to the point", () => {
   it("leaves out more kinds of code kept in a string, found in seven real apps", () => {
     const more = " the user must answer the question in the context of the following task and instructions, in JSON, step by step, with the text of the document";
