@@ -270,14 +270,14 @@ describe("constants in the middle of a text", () => {
     const code = `RULE = "Absolute."
 MAX = 50  # rows
 RATE = 1.0
-OK = [f"Path {{p}}. {RULE} Max {MAX}\\n", "Rule: " + RULE, "a " + RULE + " b"]
+OK = [f"Path {{p}}. {RULE} Max {MAX}\\n", "Rule: " + RULE, "a " + RULE + " b", RULE + " c"]
 FLOAT = f"{RATE}"
 SPEC = f"{MAX:>5}"
 CALL = f"{len(RULE)}"
 SUM = ["a" + MAX]
 `;
     const read = (name: string) => () => extractData(code, name, "t.py").value;
-    expect(read("OK")()).toEqual(["Path {p}. Absolute. Max 50\n", "Rule: Absolute.", "a Absolute. b"]);
+    expect(read("OK")()).toEqual(["Path {p}. Absolute. Max 50\n", "Rule: Absolute.", "a Absolute. b", "Absolute. c"]);
     for (const name of ["FLOAT", "SPEC", "CALL"]) expect(read(name), name).toThrow(/an f-string that fills in code/);
     expect(read("SUM")).toThrow(/text joined to a value made by code/);
   });

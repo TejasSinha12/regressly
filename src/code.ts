@@ -963,3 +963,46 @@ export function returnedTool(source: string, name: string, path: string): number
     return found[0];
   });
 }
+
+/**
+ * A top-level JS/TS function that only returns a value, `function pathArg(what: string) { return z.string()... }` or
+ * `const pathArg = (what) => z.string()...`: the names of its parameters and where the value starts. Undefined when it
+ * does more than that, or takes its parameters apart.
+ */
+export function helperFunction(source: string, name: string): { params: string[]; at: number } | undefined {
+  const at = placesOfWord(source, name).find((place) => {
+    const line = source.slice(source.lastIndexOf("\n", place - 1) + 1, place);
+    if (/^(?:export[ \t]+)?function[ \t]+$/.test(line)) return true;
+    return /^(?:export[ \t]+)?const[ \t]+$/.test(line) && /^\s*=\s*(?:<[^=]*>\s*)?\(/.test(source.slice(place + name.length, place + name.length + 200));
+  });
+  if (at === undefined) return undefined;
+  const isFunction = /function[ \t]+$/.test(source.slice(Math.max(0, at - 20), at));
+  return withTokens(source, "js", at + name.length, (tokens) => {
+    const text = (n: number) => (tokens[n]?.kind === "string" ? undefined : (tokens[n] as Other | undefined)?.text);
+    let i = 0;
+    while (i < tokens.length && text(i) !== "(") i++;
+    const params: string[] = [];
+    let depth = 0;
+    for (; i < tokens.length; i++) {
+      const t = text(i);
+      if (t === "(" || t === "[" || t === "{" || t === "<") depth++;
+      else if (t === ")" || t === "]" || t === "}" || t === ">") depth--;
+      if (depth === 0) break;
+      // a parameter's name stands after the ( or a comma
+      if (depth === 1 && (t === "(" || t === ",") && text(i + 1) !== ")") {
+        const param = text(i + 1);
+        if (!param || !/^[A-Za-z_$][\w$]*$/.test(param)) return undefined;
+        params.push(param);
+      }
+    }
+    // what stands between the ) and the value: a return type, and { return or =>
+    const mark = isFunction ? "{" : "=>";
+    for (i++; i < tokens.length && text(i) !== mark; i++) if (text(i) === ";" || text(i) === undefined) return undefined;
+    if (isFunction || text(i + 1) === "{") {
+      if (!isFunction) i++;
+      if (text(i + 1) !== "return") return undefined;
+      i++;
+    }
+    return tokens[i + 1] && { params, at: tokens[i + 1].start };
+  });
+}

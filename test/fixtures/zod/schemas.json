@@ -2268,6 +2268,62 @@
         "properties": {}
       }
     },
+    "read_file": {
+      "description": "Reads a file. It must stay inside the allowed folders.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file to read. It must stay inside the allowed folders."
+          },
+          "tail": {
+            "type": "number"
+          },
+          "encoding": {
+            "default": "utf8",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "Input"
+      }
+    },
+    "find_files": {
+      "description": "Finds files up to 5 folders deep.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder. It must stay inside the allowed folders."
+          },
+          "tail": {
+            "type": "number"
+          },
+          "encoding": {
+            "default": "utf8",
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 5,
+            "description": "How deep (at most 5)"
+          },
+          "like": {
+            "default": "utf8",
+            "description": "Like this",
+            "type": "string"
+          }
+        },
+        "required": [
+          "depth"
+        ]
+      }
+    },
     "search_docs": {
       "description": "Searches the docs.",
       "input_schema": {

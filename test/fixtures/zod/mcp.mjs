@@ -3,6 +3,18 @@ import { z } from "zod";
 
 const place = { city: z.string().max(40).describe("The city"), country: z.string().length(2).optional() };
 
+// small helpers, as the official filesystem server has them
+const RULE = "It must stay inside the allowed folders.";
+const DEPTH = 5;
+function pathArg(what) {
+  return z.string().describe(`${what}. ${RULE}`);
+}
+const limited = (what, max) => z.number().int().max(max).describe(what + " (at most " + max + ")");
+function dialect(shape) {
+  return z.object(shape).meta({ $schema: "https://json-schema.org/draft/2020-12/schema", title: "Input" });
+}
+const ReadArgs = z.object({ path: pathArg("The file to read"), tail: z.number().optional(), encoding: z.string().default("utf8") });
+
 export function makeServer(db) {
   const server = new McpServer({ name: "travel", version: "1.0.0" });
 
@@ -27,6 +39,16 @@ export function makeServer(db) {
   );
 
   server.registerTool("list_trips", { description: "Lists the trips." }, async () => ({ content: [] }));
+
+  server.registerTool("read_file", { description: `Reads a file. ${RULE}`, inputSchema: dialect(ReadArgs.shape) }, async () => ({ content: [] }));
+  server.registerTool(
+    "find_files",
+    {
+      description: `Finds files up to ${DEPTH} folders deep.`,
+      inputSchema: { ...ReadArgs.shape, path: pathArg("The folder").optional(), depth: limited("How deep", DEPTH), like: ReadArgs.shape.encoding.describe("Like this") },
+    },
+    async () => ({ content: [] }),
+  );
 
   // the older way
   server.tool("search_docs", "Searches the docs.", place, async () => ({ content: [] }));

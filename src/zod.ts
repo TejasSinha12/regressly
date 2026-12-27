@@ -373,6 +373,14 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
   }
 }
 
+/** The fields of a zod object, as its `.shape` gives them. */
+export function zodFields(object: ZodSchema, fail: (what: string) => never): Record<string, ZodSchema> {
+  const { properties, required } = object.schema as { properties?: Record<string, Record<string, unknown>>; required?: string[] };
+  if (object.schema.type !== "object" || !properties) return fail(".shape of something that isn't a z.object()");
+  const defaulted = ((object.schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
+  return Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, new ZodSchema(schema, !required?.includes(key), false, defaulted.includes(key))]));
+}
+
 function objectSchema(shape: unknown, fail: (what: string) => never): ZodSchema {
   if (!shape || typeof shape !== "object" || Array.isArray(shape) || shape instanceof ZodSchema) fail("z.object() needs its fields written out in the file");
   const properties: Record<string, unknown> = {};
@@ -406,6 +414,13 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "describe":
       if (typeof n !== "string") fail(".describe() needs a text written out in the file");
       return set("description", n);
+    case "meta": {
+      // its keys stand in the JSON Schema as they are; "$schema" only names the dialect
+      if (!isMap(n)) return fail(".meta() needs its notes written out in the file");
+      const { $schema, id, ...notes } = n;
+      if (id !== undefined) fail(".meta() with an id, which moves the schema into $defs");
+      return new ZodSchema({ ...schema, ...plainJson(notes) }, s.optional, false, s.defaulted);
+    }
     case "optional":
       return new ZodSchema(schema, true);
     case "nullish":

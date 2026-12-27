@@ -1,7 +1,7 @@
-import { CodeError, WHOLE_FILE, fieldStart, languageOf, placesOfWord, returnedTool, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
+import { CodeError, WHOLE_FILE, fieldStart, languageOf, helperFunction, placesOfWord, returnedTool, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, type ZodTrees, importOf, insideProject, modulePaths, pythonDefinition, pythonLine, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
-import { agentsPlainSchema, agentsSchema, closeObjects, outputSchema, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
+import { agentsPlainSchema, agentsSchema, closeObjects, outputSchema, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodFields, zodToSchema, type ZodCall } from "./zod.js";
 
 /**
  * Read plain data that an app keeps in its code, such as the tools it gives the model:
@@ -450,8 +450,8 @@ export function innerTools(source: string): { name: string; at: number }[] {
   return [...source.matchAll(INNER_TOOL)].map((m) => ({ name: m[1], at: m.index + m[0].length }));
 }
 
-/** `from` reads the value that starts there instead of the constant's own. */
-function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number): CodeData {
+/** `from` reads the value that starts there instead of the constant's own; `given` holds the parameters of a helper function called with them. */
+function readOwn(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles, from?: number, given?: Map<string, unknown>): CodeData {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path} is not Python or JS/TS code`);
   let start = from ?? (language === "js" ? returnedTool(source, name, path) : undefined) ?? valueStart(source, name, language);
@@ -585,8 +585,12 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
 
   /** Strings next to each other ("a" "b", or "a" + "b" in JS) are one string. */
   function joinedString(): string | undefined {
-    let text = stringAt();
-    if (text === undefined) return undefined;
+    const text = stringAt();
+    return text === undefined ? undefined : joinedTo(text);
+  }
+
+  /** The text with what is joined to it from i on. */
+  function joinedTo(text: string): string {
     for (;;) {
       const before = i;
       skip();
@@ -714,6 +718,19 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       }
     }
     // a zod schema kept in a constant, with more calls on it: sku.describe("SKU")
+    // z.object(Base.shape), { ...Base.shape, extra: z.string() }: the fields of a zod object
+    if (word && language === "js" && /^\s*\.\s*shape\b/.test(source.slice(i + word.length))) {
+      const found = constant(word, at);
+      if (found?.value instanceof ZodSchema) {
+        i += word.length + /^\s*\.\s*shape\b/.exec(source.slice(i + word.length))![0].length;
+        const fields = zodFields(found.value, (what) => fail(at, what));
+        const one = /^\s*\.\s*([A-Za-z_$][\w$]*)/.exec(source.slice(i));
+        if (!one) return fields;
+        if (!fields[one[1]]) fail(at, `${word}.shape has no field ${one[1]}`);
+        i += one[0].length;
+        return zodContinue(fields[one[1]], zodChain(), (what) => fail(at, what));
+      }
+    }
     if (word && language === "js" && /^\s*\./.test(source.slice(i + word.length))) {
       const found = constant(word, at);
       if (found?.value instanceof ZodSchema) {
@@ -723,6 +740,15 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         const start = def && /^\s*\.\s*(?:extend|partial|strict|passthrough)\b/.test(source.slice(i)) ? new ZodSchema(def, found.value.optional, false, found.value.defaulted) : found.value;
         return zodContinue(start, zodChain(), (what) => fail(at, what));
       }
+    }
+    // pathArg("The file"): a small function that only returns a value, with what it is given filled in
+    const helper = word && language === "js" && !seen.has(word) && /^\s*\(/.test(source.slice(i + word.length)) ? helperFunction(source, word) : undefined;
+    if (helper && returnedTool(source, word!, path) === undefined) {
+      i += word!.length;
+      skip();
+      const args = list(")");
+      const made = readOwn(source, word!, path, seen, files, helper.at, new Map(helper.params.slice(0, args.length).map((p, n) => [p, args[n]]))).value;
+      return made instanceof ZodSchema && /^\s*\./.test(source.slice(i)) ? zodContinue(made, zodChain(), (what) => fail(at, what)) : made;
     }
     // { search: searchTool(stream) }: the tool that function returns, which doesn't depend on what it's given
     if (word && language === "js" && !/^(?:tool|async|function|new)$/.test(word) && /^\s*\(/.test(source.slice(i + word.length))) {
@@ -749,7 +775,8 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       const found = constant(word, at);
       if (found !== undefined) {
         i += word.length;
-        return found.value;
+        // RULE + " More.": text that starts with a constant
+        return typeof found.value === "string" && /^\s*\+/.test(source.slice(i)) ? joinedTo(found.value) : found.value;
       }
     }
     if (source.startsWith("...", i) || (language === "python" && source[i] === "*")) return fail(at, "items spread in from elsewhere");
@@ -816,6 +843,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
+    if (given?.has(word)) return { value: given.get(word) };
     // a function that makes a tool, whether it's called here or only named
     if (language === "js" && !seen.has(word) && returnedTool(source, word, path) !== undefined) return { value: readConstant(source, word, path, seen, files).value };
     if (language === "js" && seen.has(word)) {
@@ -1260,6 +1288,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
     skip();
     const word = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 100))?.[0];
     const rest = source.slice(i + (word?.length ?? 0));
+    if (into === "map" && word && /^\s*\.\s*shape\s*[,}]/.test(rest)) return value();
     if (!word || !/^\s*(?:[,\]})]|\/\/|\/\*|#)/.test(rest)) fail(at, "items spread in from elsewhere");
     const found = constant(word!, at);
     if (!found) fail(at, `"${word}" is spread in, but isn't a constant of this file`);

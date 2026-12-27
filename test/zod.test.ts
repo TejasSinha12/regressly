@@ -572,3 +572,34 @@ export function b() {
     expect(scanSource(code, "a.ts").filter((f) => f.tools).map((f) => [f.name, f.line, f.unreadable])).toEqual([["search", 3, undefined], ["add", 4, 'built with code ("note" is a name, not a value)'], ["twice", 8, "built with code (several tools under this name)"]]);
   });
 });
+
+describe("small functions that only return a schema", () => {
+  const code = `function pathArg(what: string, more: { a: string } = {}): z.ZodString {
+  return z.string().describe(what);
+}
+export const wrap = <T extends z.ZodRawShape>(shape: T) => z.object(shape);
+function checked(what: string) {
+  if (!what) throw new Error("x");
+  return z.string();
+}
+function apart({ what }: { what: string }) { return z.string().describe(what); }
+function round(what: string) { return round(what); }
+export const ok = wrap({ a: pathArg("A"), b: pathArg("B").optional() });
+export const missing = z.object({ a: pathArg() });
+export const does = z.object({ a: checked("A") });
+export const taken = z.object({ a: apart({ what: "A" }) });
+export const loops = z.object({ a: round("A") });
+export const none = z.object({ a: ok.shape.c });
+`;
+  const read = (name: string) => () => extractData(code, name, "a.ts").value as Record<string, any>;
+  it("are followed, with what they are given filled in", () => {
+    expect(read("ok")()).toMatchObject({ properties: { a: { type: "string", description: "A" }, b: { description: "B" } }, required: ["a"] });
+  });
+  it("are refused when they do more, or lack a value", () => {
+    expect(read("missing")).toThrow(/"what" is a name, not a value/);
+    expect(read("does")).toThrow(/checked/);
+    expect(read("taken")).toThrow(/apart/);
+    expect(read("loops")).toThrow(/round/);
+    expect(read("none")).toThrow("ok.shape has no field c");
+  });
+});
