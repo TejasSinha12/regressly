@@ -1,5 +1,5 @@
 import { extname } from "node:path";
-import { inlinePrompt } from "./inline.js";
+import { inlinePlaces } from "./inline.js";
 
 /**
  * Read prompts that live in an app's code, so a test uses the real prompt instead of a copy that drifts:
@@ -251,7 +251,10 @@ function endOf(source: string, i: number, quote: string, language: Language): nu
       j += 2;
       while (j < source.length && depth) {
         const d = source[j];
-        if (d === "'" || d === '"' || d === "`") j = endOf(source, j, d, language);
+        // text.replace(/"/g, "'"): the quote in the regular expression opens nothing
+        const regex = d === "/" && /[(,=:[!&|?{;]\s*$/.test(source.slice(Math.max(0, j - 20), j)) ? regexEnd(source, j, undefined) : undefined;
+        if (regex) j = regex;
+        else if (d === "'" || d === '"' || d === "`") j = endOf(source, j, d, language);
         else {
           if (d === "{") depth++;
           else if (d === "}") depth--;
@@ -266,6 +269,23 @@ function endOf(source: string, i: number, quote: string, language: Language): nu
     j++;
   }
   return j;
+}
+
+/**
+ * Where the regular expression at `i` ends, or undefined when this / divides or closes a tag. Quotes inside one, as in
+ * /^[`'"]/, open no string.
+ */
+function regexEnd(source: string, i: number, before: Token | undefined): number | undefined {
+  // a / after a value divides; after < it is </div>
+  if (before && (before.kind === "string" || (before.kind === "word" ? !/^(?:return|typeof|case|in|of|do|else|void|delete|await|yield)$/.test(before.text) : /^[)\]}<]$/.test(before.text) || (before.text.length > 1 && before.text !== "=>")))) return undefined;
+  let inClass = false;
+  for (let j = i + 1; j < source.length && source[j] !== "\n"; j++) {
+    if (source[j] === "\\") j++;
+    else if (source[j] === "[") inClass = true;
+    else if (source[j] === "]") inClass = false;
+    else if (source[j] === "/" && !inClass) return j + 1 + /^[a-z]*/.exec(source.slice(j + 1, j + 10))![0].length;
+  }
+  return undefined;
 }
 
 /** Split code into string literals, words and punctuation, skipping comments. Good enough to find prompts, not a full parser. */
@@ -306,6 +326,14 @@ export function tokenize(source: string, language: Language, from = 0, to = sour
       tokens.push({ kind: "string", start: i, end, ...jsTemplate(source.slice(i + 1, end - 1), c === "`") });
       i = end;
       continue;
+    }
+    if (c === "/" && language === "js") {
+      const end = regexEnd(source, i, tokens.at(-1));
+      if (end) {
+        tokens.push({ kind: "punct", start: i, end, text: source.slice(i, end) });
+        i = end;
+        continue;
+      }
     }
     const word = /^[A-Za-z_$][\w$]*/.exec(source.slice(i, i + 200));
     if (word) {
@@ -600,9 +628,18 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
-  const anchor = definitionOf(source, name, language);
+  let anchor = definitionOf(source, name, language);
+  // a function may give the same key a text in several places: "return" picks one of them, as it does for returns
+  const places = anchor && !namedOf(source, name, language) ? inlinePlaces(source, name, language) : [];
+  if (places.length > 1) {
+    if (which > places.length) throw new CodeError(`${where}: asked for return ${which}, but it has a text in ${places.length} places`);
+    anchor = { index: places[which - 1], isFunction: false };
+    which = 1;
+  }
   if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
-  return withTokens(source, language, anchor.index, (tokens) => readAt(source, name, path, language, where, anchor, tokens, seen, which, imports));
+  const found = withTokens(source, language, anchor.index, (tokens) => readAt(source, name, path, language, where, anchor, tokens, seen, which, imports));
+  if (places.length > 1) found.prompt.returns = places.length;
+  return found;
 }
 
 /** read(), for the definition whose tokens these are. */
@@ -889,8 +926,8 @@ export function fieldStart(source: string, root: string, key: string, language: 
 function definitionOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
   const defined = namedOf(source, name, language);
   if (defined) return defined;
-  const inline = inlinePrompt(source, name, language);
-  return inline === undefined ? undefined : { index: inline, isFunction: false };
+  const [index] = inlinePlaces(source, name, language);
+  return index === undefined ? undefined : { index, isFunction: false };
 }
 
 function namedOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {

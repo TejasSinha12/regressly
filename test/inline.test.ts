@@ -97,3 +97,39 @@ describe("prompts written inside a function", () => {
     expect(list(js, "a.ts")).toEqual(expect.arrayContaining(["title.system"]));
   });
 });
+
+describe("several agents in one file", () => {
+  const agents = `from agents import Agent
+
+triage_agent = Agent(
+    name="Triage",
+    instructions=(
+        f"{PREFIX} "
+        "You are a triage agent. Send the customer on."
+    ),
+)
+refunds: Agent = Agent(name="Refunds", instructions="You are a refund agent.")
+TASKS = [
+    {"name": "a", "prompt": "Write a short report on the following task, with instructions."},
+    {"name": "b", "prompt": "Write a long report on the following task, with instructions."},
+]
+run(system="You are a runner.")
+`;
+  const ts = `export const greeter = new Agent({ name: "greeter", instructions: "You are a greeter." });
+export const poet: Agent = new Agent({ name: "poet", instructions: "You are a poet." });
+`;
+  it("are told apart by the constant they are kept in", () => {
+    expect(template(agents, "a.py", "triage_agent.instructions")).toBe("{{PREFIX}} You are a triage agent. Send the customer on.");
+    expect(template(agents, "a.py", "refunds.instructions")).toBe("You are a refund agent.");
+    expect(template(ts, "a.ts", "poet.instructions")).toBe("You are a poet.");
+  });
+  it("are listed by those names, short ones too", () => {
+    expect(scanSource(agents, "a.py").map((f) => f.name)).toEqual(["triage_agent.instructions", "refunds.instructions", "TASKS.prompt", "system"]);
+    expect(scanSource(ts, "a.ts").map((f) => f.name)).toEqual(["greeter.instructions", "poet.instructions"]);
+  });
+  it("a second text under the same key is read with return: 2", () => {
+    expect(extractPrompt(agents, "TASKS.prompt", "a.py")).toMatchObject({ returns: 2, template: expect.stringContaining("short") });
+    expect(extractPrompt(agents, "TASKS.prompt", "a.py", 2).template).toContain("long");
+    expect(() => extractPrompt(agents, "TASKS.prompt", "a.py", 3)).toThrow("asked for return 3, but it has a text in 2 places");
+  });
+});

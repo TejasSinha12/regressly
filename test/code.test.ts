@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CodeError, dedent, exprVar, extractPrompt } from "../src/code.js";
+import { CodeError, dedent, exprVar, extractPrompt, tokenize } from "../src/code.js";
 import { importsOf } from "../src/literal.js";
 import { parseSuite } from "../src/suite.js";
 
@@ -473,4 +473,21 @@ describe("prompts joined to a value", () => {
     expect(() => read('const P = readFileSync("prompt.md", "utf8");', "p.ts")).toThrow(/is read from the file "prompt.md"/);
     expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
   });
+});
+
+it("a regular expression with quotes in it opens no string", () => {
+  const code = `const fence = /^[\`'"]{3}/g;
+const half = total / 2; const rest = (a + b) / 3;
+const el = <p>It's</p>;
+const clean = (s) => s.replace(/[/"]/, "").split(/\`/);
+export const systemPrompt = \`You are \${role}.\`;
+`;
+  expect(extractPrompt(code, "systemPrompt", "a.tsx")).toMatchObject({ template: "You are {{role}}.", line: 5 });
+  expect(tokenize(code, "js").filter((t) => t.kind === "string").map((t) => code.slice(t.start, t.end))).toEqual(["'s</p>;", '""', "`You are ${role}.`"]);
+});
+
+it("a regular expression inside ${...} opens no string either", () => {
+  const code = "const arg = `-t \"${test.replace(/\"/g, '\\\\\"')}\"`;\nconst rate = `${a / b} \"x\"`;\nexport const systemPrompt = \"You are here.\";\n";
+  expect(tokenize(code, "js").filter((t) => t.kind === "string").map((t) => code.slice(0, t.start).split("\n").length)).toEqual([1, 2, 3]);
+  expect(extractPrompt(code, "systemPrompt", "a.ts").template).toBe("You are here.");
 });

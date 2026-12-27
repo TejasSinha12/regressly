@@ -8,15 +8,20 @@ import { tokenize, type Language, type Token } from "./code.js";
  *
  *   export async function title(text) { return generateText({ model, system: `You write titles.`, prompt: text }); }
  *
- * They are called by the function and what they are given as: plan.system, title.system.
+ *   triage = Agent(name="Triage", instructions="You send the customer to the right agent.")
+ *
+ * They are called by the function, or the constant they belong to, and what they are given as: plan.system,
+ * title.system, triage.instructions.
  */
 export interface InlinePrompt {
-  /** The function (or method) they stand in, undefined at the top level of the file. */
+  /** The function, method or top-level constant they stand in; undefined in a call at the top level of the file. */
   root?: string;
   /** The key, keyword or variable, or the role of a message: system, user. */
   key: string;
   /** Where the value starts. */
   at: number;
+  /** Where its text starts: after the brackets it may stand in. */
+  text: number;
 }
 
 type Other = Exclude<Token, { kind: "string" }>;
@@ -90,6 +95,30 @@ function bodies(source: string, tokens: Token[], language: Language): Body[] {
   return found;
 }
 
+/** The top-level constants of a file, with the tokens of their values. */
+function constants(source: string, tokens: Token[], language: Language): Body[] {
+  const found: Body[] = [];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = text(tokens[i]);
+    if (t === "(" || t === "[" || t === "{") depth++;
+    else if (t === ")" || t === "]" || t === "}") depth--;
+    const start = tokens[i].start;
+    if (depth !== 0 || (start > 0 && source[start - 1] !== "\n")) continue;
+    // a new statement ends the constant before it
+    if (found.length && found.at(-1)!.to === tokens.length) found.at(-1)!.to = i;
+    let k = i;
+    if (language === "js") {
+      if (text(tokens[k]) === "export") k++;
+      if (!/^(?:const|let|var)$/.test(text(tokens[k]) ?? "")) continue;
+      k++;
+    }
+    const name = text(tokens[k]);
+    if (tokens[k]?.kind === "word" && /^[=:]$/.test(text(tokens[k + 1]) ?? "")) found.push({ name: name!, from: k + 2, to: tokens.length });
+  }
+  return found;
+}
+
 const files = { source: "", found: [] as InlinePrompt[] };
 
 /** Every place inside a file's functions (or calls at its top level) that gives a text to a key, a keyword or a message. */
@@ -97,16 +126,17 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
   if (files.source === source) return files.found;
   const found: InlinePrompt[] = [];
   const tokens = tokenize(source, language);
-  const functions = bodies(source, tokens, language);
-  // the innermost function around a token: they are in the order they start in
+  const functions = [...constants(source, tokens, language), ...bodies(source, tokens, language)];
+  // the innermost one around a token: functions come after constants, in the order they start in
   const around = (n: number) => functions.filter((f) => f.from <= n && n < f.to).at(-1)?.name;
   const word = (t: Token | undefined) => (t?.kind === "string" ? (t.vars.length ? undefined : t.template) : t?.kind === "word" ? t.text : undefined);
   // the text may stand in brackets: "content": ("You are " "a planner.")
-  const isText = (n: number) => {
+  const textAt = (n: number) => {
     while (text(tokens[n]) === "(") n++;
-    return tokens[n]?.kind === "string";
+    return tokens[n]?.kind === "string" ? tokens[n].start : undefined;
   };
   for (let i = 0; i + 2 < tokens.length; i++) {
+    if (text(tokens[i - 1]) === "class") continue;
     const key = word(tokens[i]);
     const mark = text(tokens[i + 1]);
     if (!key || !/^[A-Za-z_$][\w$]*$/.test(key)) continue;
@@ -117,7 +147,8 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
       // class Planner: """...""", and on ? prompt : "..." in JS, give nothing to a key
       else if (tokens[i].kind === "word" && (language === "python" || !/^[{,]$/.test(text(tokens[i - 1]) ?? ""))) continue;
     } else if (mark !== "=" || tokens[i].kind === "string") continue;
-    if (!isText(value)) continue;
+    const start = textAt(value);
+    if (start === undefined) continue;
     const root = around(i);
     // { role: "system", content: "..." }, also with "as const" after the role
     if (key === "content") {
@@ -125,20 +156,20 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
       while (back > i - 4 && /^(?:,|as|const)$/.test(text(tokens[back]) ?? "")) back--;
       const role = word(tokens[back]);
       if (role && ROLES.has(role) && word(tokens[back - 2]) === "role") {
-        found.push({ root, key: role, at: tokens[value].start });
+        found.push({ root, key: role, at: tokens[value].start, text: start });
         continue;
       }
     }
-    found.push({ root, key, at: tokens[value].start });
+    found.push({ root, key, at: tokens[value].start, text: start });
   }
   Object.assign(files, { source, found });
   return found;
 }
 
-/** Where the text called `name` stands: plan.system inside the function plan, or system at the top level of the file. */
-export function inlinePrompt(source: string, name: string, language: Language): number | undefined {
+/** Where the texts called `name` stand: plan.system inside the function plan, or system at the top level of the file. */
+export function inlinePlaces(source: string, name: string, language: Language): number[] {
   const dot = name.lastIndexOf(".");
   const [root, key] = dot < 0 ? [undefined, name] : [name.slice(0, dot), name.slice(dot + 1)];
-  if (!new RegExp(`\\b${key.replace(/\$/g, "\\$")}\\b`).test(source)) return undefined;
-  return inlinePrompts(source, language).find((p) => p.root === root && p.key === key)?.at;
+  if (!new RegExp(`\\b${key.replace(/\$/g, "\\$")}\\b`).test(source)) return [];
+  return inlinePrompts(source, language).filter((p) => p.root === root && p.key === key).map((p) => p.at);
 }

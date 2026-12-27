@@ -205,6 +205,8 @@ export function looksLikePrompt(text: string, name: string, vars: string[]): boo
   // a program or a database query kept in a string
   if (/^\s*(?:(?:import|from)\s+[\w.]+(?:\s+(?:import|as)\s|\s*\n|\s*;)|\(\(?[\w\s,]*\)?\s*=>|\(?(?:async\s+)?function\b[^.\n]*\(|(?:SELECT|WITH|INSERT INTO|UPDATE|DELETE FROM|CREATE (?:OR REPLACE )?(?:TABLE|VIEW|INDEX|FUNCTION))\s[\s\S]*\b(?:FROM|AS|VALUES|SET|ON|WHERE)\b)/.test(text)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
+  // "You are a helpful agent." is short, and still the prompt when it is given as one
+  if (words >= 4 && /^\s*You(?: are|'re) an? /.test(text) && (PROMPT_NAME.test(name) || /^(?:content|developer)$/.test(name))) return true;
   if (words < 8) return false;
   const hints = (text.match(PROMPT_WORDS) ?? []).length + (PROMPT_NAME.test(name) ? 2 : 0) + (vars.length ? 1 : 0);
   // long text with a hint, or shorter text with several
@@ -260,10 +262,16 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       const p = extractPrompt(source, name, path, 1, imports);
       if (seen.has(p.line) || descriptions.has(p.template.trim()) || !looksLikePrompt(p.template, key, p.vars)) continue;
       seen.add(p.line);
-      inlined.set(name, { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), preview: preview(p.template) });
+      inlined.set(name, { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
     }
+  }
+  // two agents in one file each have "instructions", and every message has "content": say whose the first one is too
+  for (const p of found) {
+    const shared = p.name === "content" || [...inlined.keys()].some((name) => name.endsWith(`.${p.name}`));
+    const own = shared ? inlinePrompts(source, languageOf(path)!).find((i) => i.root && (i.key === p.name || p.name === "content") && source.slice(0, i.text).split("\n").length === p.line) : undefined;
+    if (own && !inlined.has(`${own.root}.${own.key}`)) p.name = `${own.root}.${own.key}`;
   }
   found.push(...inlined.values());
   const prompts = new Set(found.map((p) => p.name));
