@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
-import { extractData, jsClass, valueStart } from "./literal.js";
+import { extractData, importsOf, jsClass, valueStart } from "./literal.js";
 import { pythonDefinition } from "./pytools.js";
 import { toolList } from "./suite.js";
 
@@ -28,7 +28,7 @@ export interface FoundPrompt {
   vars: string[];
   /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. */
   filled?: Record<string, string>;
-  /** Other prompts from the same file that this one is built from; they are filled in. */
+  /** Other prompts, of this file or imported, that this one is built from; they are filled in. */
   uses?: string[];
   /** The function returns a prompt in this many places; scan reads the first, and a test can pick one with return: n. */
   returns?: number;
@@ -194,10 +194,11 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   const descriptions = new Set<string>();
   const tools = scanTools(source, path, candidates(source, path), descriptions, uses);
   const found: FoundPrompt[] = [];
+  const imports = importsOf({ path, read: readOther });
   for (const name of candidates(source, path)) {
     if (tools.some((t) => t.name === name)) continue;
     try {
-      const p = extractPrompt(source, name, path);
+      const p = extractPrompt(source, name, path, 1, imports);
       if (descriptions.has(p.template.trim())) continue;
       if (looksLikePrompt(p.template, name, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
     } catch (error) {

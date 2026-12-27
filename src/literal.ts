@@ -1,4 +1,4 @@
-import { CodeError, languageOf, tokenize, unescape, type Language, type Token } from "./code.js";
+import { CodeError, languageOf, tokenize, unescape, type Language, type Token, type Imports } from "./code.js";
 import { dirname, join, relative, sep } from "node:path";
 import { type AppFiles, importOf, insideProject, modulePaths, pythonDefinition, pythonTool, pythonToolCall, strictSchema } from "./pytools.js";
 import { agentsPlainSchema, agentsSchema, closeObjects, langchainSchema, plainJson, RegexLiteral, ZodSchema, zodContinue, zodToSchema, type ZodCall } from "./zod.js";
@@ -309,6 +309,22 @@ export function jsModulePaths(module: string, file: string, read?: AppFiles["rea
     out.unshift(...[`.${ext[1] ?? ""}ts`, `.${ext[1] ?? ""}tsx`].map((e) => stem + e));
   }
   return [...new Set(out)].filter(insideProject);
+}
+
+/** Where the file at `path` imports a name from, for a prompt that is built from a constant of another file. */
+export function importsOf(files: AppFiles): Imports {
+  const language = languageOf(files.path);
+  const chain = [...(files.chain ?? []), files.path];
+  return (source, name) => {
+    const froms = language === "python" ? [importOf(source, name)].filter((f) => !!f) : jsImports(source, name);
+    return froms.flatMap((from) => {
+      const paths = language === "python" ? modulePaths(from.module, files.path) : jsModulePaths(from.module, files.path, files.read);
+      return paths.flatMap((path) => {
+        const text = chain.includes(path) || !languageOf(path) ? undefined : files.read(path);
+        return text === undefined ? [] : [{ source: text, name: from.name, path, imports: importsOf({ ...files, path, chain }) }];
+      });
+    });
+  };
 }
 
 /**

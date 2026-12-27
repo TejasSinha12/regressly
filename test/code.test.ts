@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CodeError, dedent, exprVar, extractPrompt } from "../src/code.js";
+import { importsOf } from "../src/literal.js";
 import { parseSuite } from "../src/suite.js";
 
 const python = `
@@ -302,5 +303,53 @@ def whole(style):
     const code = "const P = `Tweets:\n${state.tweets\n  .map((t) => {\n    return `<t>${t.text}</t>`;\n  })\n  .join('\\n')}`;";
     expect(extractPrompt(code, "P", "p.ts").vars).toEqual(["state_tweets"]);
     expect(exprVar("a".repeat(30) + "." + "b".repeat(60)).length).toBe(60);
+  });
+});
+
+describe("prompts built from constants of other files", () => {
+  /** Read `name` from the first of these files; the others are what it can import. */
+  const from = (files: Record<string, string>, name: string, which = 1) => {
+    const [path, source] = Object.entries(files)[0];
+    return extractPrompt(source, name, path, which, importsOf({ path, read: (p) => files[p.split("\\").join("/")] }));
+  };
+
+  it("JS/TS: relative, renamed, through an index file and through a tsconfig alias", () => {
+    const files = {
+      "src/agent.ts": 'import { CRITERIA } from "./prompts.js";\nimport { tone as TONE } from "@/shared";\nexport const GROUP = `Group tweets.\n${CRITERIA}\n${TONE}\n${tweets}`;\n',
+      "src/prompts.ts": 'import { LIMIT } from "./limits";\nexport const CRITERIA = `One topic each. ${LIMIT}`;\n',
+      "src/limits.ts": "export const LIMIT = `At most ${max} groups.`;\n",
+      "tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+      "src/shared/index.ts": 'export * from "./tone";\n',
+      "src/shared/tone.ts": 'export const tone = "Be kind.";\n',
+    };
+    expect(from(files, "GROUP")).toMatchObject({ template: "Group tweets.\nOne topic each. At most {{max}} groups.\nBe kind.\n{{tweets}}", inlined: ["CRITERIA", "LIMIT", "TONE"] });
+    expect([...from(files, "GROUP").vars].sort()).toEqual(["max", "tweets"]);
+  });
+
+  it("Python: from .policy import RULES, and a package's __init__.py that passes it on", () => {
+    const files = {
+      "app/agent.py": "from .policy import RULES\nfrom .policy import ask, MISSING\n\ndef plan(topic):\n    return f\"Plan {topic}. {RULES} {ask} {MISSING}\"\n",
+      "app/policy/__init__.py": "from .text import RULES, ask\n",
+      "app/policy/text.py": 'RULES = "Return JSON."\n\ndef ask(q):\n    return f"Ask {q}"\n',
+    };
+    // a function's text depends on its arguments, and a name that can't be found is the test's to set
+    expect(from(files, "plan")).toMatchObject({ template: "Plan {{topic}}. Return JSON. {{ask}} {{MISSING}}", vars: ["topic", "ask", "MISSING"], inlined: ["RULES"] });
+    // the test may point at the file that passes a prompt on
+    expect(from({ "app/policy/__init__.py": files["app/policy/__init__.py"], ...files }, "ask").template).toBe("Ask {{q}}");
+  });
+
+  it("leaves a parameter with the same name to the test, and survives files that import each other", () => {
+    const files = {
+      "a.ts": 'import { B } from "./b";\nexport const A = `a ${B}`;\nexport const own = (B: string) => `own ${B}`;\n',
+      "b.ts": 'import { A } from "./a";\nexport const B = `b ${A}`;\n',
+    };
+    expect(from(files, "A").template).toBe("a b {{A}}");
+    expect(from(files, "own").template).toBe("own {{B}}");
+    expect(() => from(files, "nothing")).toThrow('a.ts: no function, variable or field called "nothing"');
+  });
+
+  it("keeps two files' placeholders of the same name but other code apart", () => {
+    const files = { "a.py": "from b import B\nA = f\"{B} {user['name']}\"\n", "b.py": "B = f\"Age {user['age']}\"\n" };
+    expect(from(files, "A").template).toBe("Age {{user_age}} {{user}}");
   });
 });

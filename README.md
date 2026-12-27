@@ -246,9 +246,10 @@ vars: { date_today: "March 3, 2026" }                     # {date.today()} -> da
 `${user.name}` becomes `user_name`, `{report_format.upper()}` becomes `report_format_upper`. If a case leaves one
 out, the error lists every missing var at once and the code each one stands for.
 
-**Prompts built from other prompts** in the same file are filled in. If `systemPrompt` returns
-`` `${regularPrompt}\n\n${requestPrompt}` `` and `regularPrompt` is a constant in that file, the test sends the real
-`regularPrompt` text. Parameters, local variables and functions stay vars for the test to set.
+**Prompts built from other prompts** are filled in. If `systemPrompt` returns
+`` `${regularPrompt}\n\n${requestPrompt}` `` and `regularPrompt` is a constant in that file, or one it imports from
+another file of the app (`from .rules import RULES`, `import { rules } from "@/lib/rules"`), the test sends the real
+`regularPrompt` text. So a change to a shared rule is tested in every prompt that uses it. Parameters, local variables and functions stay vars for the test to set.
 
 When code builds the prompt in other ways (joins a list, adds parts with `if`, uses `%`), regressly says so instead
 of guessing, and the test copies that prompt.

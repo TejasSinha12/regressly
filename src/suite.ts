@@ -6,7 +6,7 @@ import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
-import { AI_TOOL, extractData } from "./literal.js";
+import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
@@ -581,7 +581,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       if (!named) return text;
       // a prompt kept in the app's code: read the string that function or variable holds
       try {
-        const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1);
+        const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1, importsOf(appFiles(path, read)));
         Object.assign(filled, found.filled);
         return found.template;
       } catch (error) {

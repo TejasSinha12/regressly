@@ -324,11 +324,14 @@ export interface CodePrompt {
   vars: string[];
   /** Vars that stand for code in the prompt, e.g. { date_today: "{date.today()}" }. A test sets their values. */
   filled: Record<string, string>;
-  /** Other prompts from the same file that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
+  /** Other prompts, of this file or imported from another one, that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
   inlined: string[];
   /** Set when the function returns a string in more than one place (if/else): how many. The first is read unless asked otherwise. */
   returns?: number;
 }
+
+/** The places in the app's other files that a file imports `name` from, best guess first. See importsOf in literal.ts. */
+export type Imports = (source: string, name: string) => { source: string; name: string; path: string; imports: Imports }[];
 
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
 function anchorOf(source: string, name: string, language: Language): { index: number; isFunction: boolean } | undefined {
@@ -465,12 +468,17 @@ function lineOf(source: string, index: number): number {
  * Read the prompt called `name` from source code. Throws a CodeError that says what was found instead when the
  * prompt isn't a plain string, so the person knows to copy it into the test file.
  */
-export function extractPrompt(source: string, name: string, path: string, which = 1): CodePrompt {
-  return read(source, name, path, new Set(), which).prompt;
+export function extractPrompt(source: string, name: string, path: string, which = 1, imports?: Imports): CodePrompt {
+  const language = languageOf(path);
+  // a file that only passes the prompt on: from .prompts import SYSTEM, export { system } from "./prompts"
+  for (const from of language && !anchorOf(source, name, language) ? (imports?.(source, name) ?? []) : []) {
+    if (anchorOf(from.source, from.name, languageOf(from.path)!) || from.imports(from.source, from.name).length) return extractPrompt(from.source, from.name, from.path, which, from.imports);
+  }
+  return read(source, name, path, new Set(), which, imports).prompt;
 }
 
 /** `which` picks the function's nth return of a string (1 = the first), for a function that returns several prompts. */
-function read(source: string, name: string, path: string, seen: Set<string>, which = 1): { prompt: CodePrompt; isFunction: boolean } {
+function read(source: string, name: string, path: string, seen: Set<string>, which = 1, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
   const language = languageOf(path);
   if (!language) throw new CodeError(`${path}: "name" works for Python and JavaScript/TypeScript files. For other files, leave out "name" to use the whole file.`);
   const where = `${path}, ${name}`;
@@ -587,34 +595,50 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
     }
   }
   before += source.slice(at, literal.start);
-  inline(prompt, source, path, before, new Set([...seen, name]));
+  inline(prompt, source, path, before, new Set([...seen, name]), imports);
   return { prompt, isFunction: isFunction || arrow };
 }
 
 /**
- * Fill in placeholders that name another prompt in the same file, e.g. `${BASE_RULES}\n\n${TASK}`, so a test of a
- * prompt built from parts sends the real parts. Only top-level constants are filled in: a function's prompt depends on its
- * arguments, and a name that is a parameter or set earlier in the function (`before`) is the caller's to give.
+ * Fill in placeholders that name another prompt in the same file, or one it imports from another file of the app, e.g.
+ * `${BASE_RULES}\n\n${TASK}`, so a test of a prompt built from parts sends the real parts. Only top-level constants are
+ * filled in: a function's prompt depends on its arguments, and a name that is a parameter or set earlier in the function
+ * (`before`) is the caller's to give.
  */
-function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>): void {
+function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>, imports?: Imports): void {
   for (const v of [...prompt.vars]) {
     if (v in prompt.filled || seen.has(v) || new RegExp(`(?<![\\w$])${v.replace(/\$/g, "\\$")}(?![\\w$])`).test(before)) continue;
-    let part: { prompt: CodePrompt; isFunction: boolean };
-    try {
-      part = read(source, v, path, seen);
-    } catch (error) {
-      if (error instanceof CodeError) continue;
-      throw error;
-    }
-    // only the file's own top-level constants: an indented `x = ...` may be a local in another function, or a
-    // keyword argument in a call, and isn't what this prompt's placeholder holds
-    const at = anchorOf(source, v, languageOf(path)!)!.index;
-    if (part.isFunction || /\s/.test(source[source.lastIndexOf("\n", at - 1) + 1] ?? "")) continue;
-    keepApart(prompt, part.prompt);
-    prompt.template = prompt.template.split(`{{${v}}}`).join(part.prompt.template);
-    const added = part.prompt.vars.filter((x) => !prompt.vars.includes(x));
+    const part = constantPrompt(source, v, path, seen, imports) ?? imported(source, v, seen, imports);
+    if (!part) continue;
+    keepApart(prompt, part);
+    prompt.template = prompt.template.split(`{{${v}}}`).join(part.template);
+    const added = part.vars.filter((x) => !prompt.vars.includes(x));
     prompt.vars.splice(prompt.vars.indexOf(v), 1, ...added);
-    for (const [k, code] of Object.entries(part.prompt.filled)) prompt.filled[k] ??= code;
-    for (const n of [v, ...part.prompt.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
+    for (const [k, code] of Object.entries(part.filled)) prompt.filled[k] ??= code;
+    for (const n of [v, ...part.inlined]) if (!prompt.inlined.includes(n)) prompt.inlined.push(n);
   }
+}
+
+/** The text a top-level constant of this file holds, or undefined when it has none by that name that can be read. */
+function constantPrompt(source: string, name: string, path: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
+  try {
+    const part = read(source, name, path, seen, 1, imports);
+    // an indented `x = ...` may be a local in another function, or a keyword argument in a call, and isn't what a
+    // placeholder of another prompt holds
+    const at = anchorOf(source, name, languageOf(path)!)!.index;
+    return part.isFunction || /\s/.test(source[source.lastIndexOf("\n", at - 1) + 1] ?? "") ? undefined : part.prompt;
+  } catch (error) {
+    if (error instanceof CodeError) return undefined;
+    throw error;
+  }
+}
+
+/** The text of a constant this file imports, also through a file that only passes it on (an index.ts, an __init__.py). */
+function imported(source: string, name: string, seen: Set<string>, imports?: Imports): CodePrompt | undefined {
+  for (const from of imports?.(source, name) ?? []) {
+    // the names seen so far belong to the other file
+    const found = constantPrompt(from.source, from.name, from.path, new Set(), from.imports) ?? imported(from.source, from.name, new Set(), from.imports);
+    if (found) return found;
+  }
+  return undefined;
 }
