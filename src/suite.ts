@@ -9,7 +9,7 @@ import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import { fromFormat } from "./format.js";
-import { asJinja, fillJinja, isJinja, JinjaError } from "./jinja.js";
+import { asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
@@ -604,10 +604,10 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       if (!named) {
         if (!jinja) return format ? fromFormat(text) : text;
         try {
-          return asJinja(text);
+          return asJinja(text, includeFrom(read), path);
         } catch (error) {
           if (!(error instanceof JinjaError)) throw error;
-          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif, else and for; put the finished text in the test file instead`);
+          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif, else, for and include; put the finished text in the test file instead`);
         }
       }
       // a prompt kept in the app's code: read the string that function or variable holds

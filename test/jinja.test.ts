@@ -58,8 +58,30 @@ describe("a prompt file in Jinja", () => {
     expect(suite("{{ user.name }}", "{ user.name: Ada }")).toBeTruthy();
   });
 
+  it("reads the files it includes, from its own folder or one above it", () => {
+    const files: Record<string, string> = {
+      "prompts/system/main.md.jinja": 'You help {{ name }}.\n{% include "system/rules.md" %}\n{% for t in tasks %}{% include \'task.j2\' %}{% endfor %}End.',
+      "prompts/system/rules.md": "{%- if strict %}\nCite a source.\n{%- endif %}\n",
+      "prompts/system/task.j2": "- {{ t }} for {{ name }};",
+      "prompts/loop.j2": '{% include "loop.j2" %}',
+      "prompts/lost.j2": '{% include "gone.j2" %}',
+      "prompts/out.j2": '{% include "../../../etc/passwd" %}',
+    };
+    const read = (path: string) => {
+      if (!(path in files)) throw new Error("no such file");
+      return files[path];
+    };
+    const load = (ref: string) => parseSuite(`model: anthropic:claude-haiku-5-5\nprompt: { file: ../prompts/${ref}, jinja: true }\ncases: [{ vars: { name: Ada, strict: true, tasks: [sort, tidy] }, expect: [{ contains: x }] }]\n`, "regressly/a.yaml", { read });
+    const s = load("system/main.md.jinja");
+    expect(requestOf(s, s.cases[0]).prompt).toBe("You help Ada.\n\nCite a source.\n- sort for Ada;- tidy for Ada;End.");
+    expect(() => load("loop.j2")).toThrow("includes itself, through loop.j2");
+    expect(() => load("lost.j2")).toThrow("includes gone.j2, which could not be found next to it or in a folder above it");
+    expect(() => load("out.j2")).toThrow("could not be found");
+  });
+
   it("is refused when it holds another tag, by name", () => {
-    expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% include 'b.j2' %}, which only the app fills in. jinja: true reads");
+    expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template that includes itself, through b.j2");
+    expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a > 2 %}A{% endif %}", "{% if a > 2 %}"],
       ["{% if a | length %}A{% endif %}", "{% if a | length %}"],

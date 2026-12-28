@@ -189,8 +189,9 @@ For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }
 `{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% elif tone == "warm" %}`, `{% else %}`, `not`, `and`, `or`
 and `is defined` work too. `{% for note in notes %}` repeats its part for each item of a list in the case
 (`notes: [{ title: Late parcel }, { title: Refund }]`). An expression such as `{{ items | join(", ") }}` is a var of that very name. White space is
-kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. A file with includes or
-macros is refused: test its finished text.
+kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. `{% include "system/rules.md" %}`
+is read from the file's own folder or one above it. A file with macros, `{% set %}` or `{% extends %}` is refused: test its
+finished text.
 
 Paths must stay
 inside the folder you run regressly from. A runnable version is in

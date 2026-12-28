@@ -4,6 +4,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, placesOfWord, returnedTool, languageOf } from "./code.js";
+import { includeFrom } from "./jinja.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { isPromptFile, readPromptFile } from "./promptfiles.js";
 import { pythonDefinition, pythonLine } from "./pytools.js";
@@ -371,7 +372,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
   for (const file of [...new Set(texts)].sort()) {
     const text = await readFile(file, "utf8");
-    const { vars, single, jinja, unreadable } = readPromptFile(text);
+    const { vars, single, jinja, unreadable } = readPromptFile(text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
     if (!looksLikePrompt(text, "prompt", vars)) continue;
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
     found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });

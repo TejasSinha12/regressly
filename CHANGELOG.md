@@ -41,8 +41,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `regressly init --agent claude|codex|cursor` installs instructions for writing and running the tests.
 - `regressly scan` finds the prompts, tools and answer schemas in the code, with the line that tests each one, and prompts
   kept in files of their own (`prompts/triage.md`, `query.prompt`). `format: true` reads a file's
-  or a JS constant's `{topic}` as a var, and `jinja: true` fills in a Jinja file with `{% if %}` and `{% for %}`,
-  checked against the real Jinja.
+  or a JS constant's `{topic}` as a var, and `jinja: true` fills in a Jinja file with `{% if %}`, `{% for %}` and
+  `{% include %}`, checked against the real Jinja.
 
 **Good to know**
 

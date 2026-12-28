@@ -1,4 +1,4 @@
-import { JinjaError, jinjaVars } from "./jinja.js";
+import { type Include, JinjaError, jinjaVars } from "./jinja.js";
 import { placeholders } from "./suite.js";
 
 /**
@@ -31,13 +31,13 @@ export interface PromptFile {
   unreadable?: string;
 }
 
-/** What a test can do with the text of a prompt file. */
-export function readPromptFile(text: string): PromptFile {
+/** What a test can do with the text of a prompt file. `at` is its path, and `include` reads the files it includes. */
+export function readPromptFile(text: string, include?: Include, at?: string): PromptFile {
   const vars = [...new Set(placeholders(text))];
   // {% if x %}, {{#each items}}: a template with parts that come and go
   if (/\{%-?\s*\w/.test(text)) {
     try {
-      return { vars: jinjaVars(text), jinja: true };
+      return { vars: jinjaVars(text, include, at), jinja: true };
     } catch (error) {
       if (!(error instanceof JinjaError)) throw error;
       return { vars, unreadable: error.message };

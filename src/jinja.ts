@@ -4,9 +4,11 @@
  * with its own defaults. Any other tag is refused by name, so a prompt never reaches the model half filled in.
  */
 
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+
 export class JinjaError extends Error {}
 
-/** Stands before a text that is a Jinja template, until a case's vars fill it in. */
+/** Stands before a template that was read, kept as JSON until a case's vars fill it in. */
 const MARK = "\u0001jinja\u0001";
 
 type Expression =
@@ -25,6 +27,9 @@ type Node =
   | { kind: "for"; names: string[]; list: string; pairs: boolean; body: Node[]; none: Node[] };
 
 const TAG = /\{%([-+]?)([\s\S]*?)([-+]?)%\}|\{#(-?)[\s\S]*?(-?)#\}|\{\{(-?)([\s\S]*?)(-?)\}\}/g;
+
+/** How a template reads another one it includes: "system/rules.md" to its text and a name that is always the same for one file. */
+export type Include = (path: string, from: string | undefined) => { text: string; at: string } | undefined;
 
 interface Piece {
   kind: "text" | "tag" | "value";
@@ -129,7 +134,8 @@ function expressionOf(text: string): Expression | undefined {
 const IF_ENDS = /^(?:elif|else|endif)$/;
 const FOR_ENDS = /^(?:else|endfor)$/;
 
-function parse(template: string): Node[] {
+/** `files` are the templates that are being read, from the first to this one: one that includes itself would never end. */
+function parse(template: string, include?: Include, files: string[] = []): Node[] {
   const pieces = piecesOf(template);
   let at = 0;
   const refuse = (tag: string): never => {
@@ -146,6 +152,7 @@ function parse(template: string): Node[] {
         if (ends?.test(word)) return nodes;
         if (word === "if") nodes.push(choice());
         else if (word === "for") nodes.push(loop());
+        else if (word === "include") nodes.push(...included());
         else return refuse(text);
         continue;
       }
@@ -154,6 +161,15 @@ function parse(template: string): Node[] {
     }
     if (ends) throw new JinjaError(ends === IF_ENDS ? "a template with an {% if %} that has no {% endif %}" : "a template with a {% for %} that has no {% endfor %}");
     return nodes;
+  };
+  const included = (): Node[] => {
+    const tag = pieces[at++].text;
+    const path = /^include\s+(?:"([^"]+)"|'([^']+)')$/.exec(tag);
+    if (!path || !include) return refuse(tag);
+    const file = include(path[1] ?? path[2], files.at(-1));
+    if (!file) throw new JinjaError(`a template that includes ${path[1] ?? path[2]}, which could not be found next to it or in a folder above it`);
+    if (files.includes(file.at)) throw new JinjaError(`a template that includes itself, through ${path[1] ?? path[2]}`);
+    return parse(file.text, include, [...files, file.at]);
   };
   const choice = (): Node => {
     const branches: { when?: Expression; body: Node[] }[] = [];
@@ -179,7 +195,7 @@ function parse(template: string): Node[] {
 }
 
 /** The names a template asks for, in order: those it prints, those its ifs look at, and the lists of its loops. A JinjaError when it can't be filled in here. */
-export function jinjaVars(template: string): string[] {
+export function jinjaVars(template: string, include?: Include, at?: string): string[] {
   const names = new Set<string>();
   // the names a loop gives its items are not the test's to set
   const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || names.add(name);
@@ -204,14 +220,34 @@ export function jinjaVars(template: string): string[] {
       }
     }
   };
-  walk(parse(template), []);
+  walk(parse(template, include, at ? [at] : []), []);
   return [...names];
 }
 
 /** The template as a suite keeps it. Its tags are checked now, so a mistake shows before any case runs. */
-export function asJinja(template: string): string {
-  parse(template);
-  return MARK + template;
+export function asJinja(template: string, include?: Include, at?: string): string {
+  return MARK + JSON.stringify(parse(template, include, at ? [at] : []));
+}
+
+/**
+ * Finds what a template includes. An app gives Jinja the folder its paths start from, which a test can't see: it is the
+ * template's own folder or one above it, inside the project. `read` throws for a file that isn't there.
+ */
+export function includeFrom(read: (path: string) => string): Include {
+  return (path, from) => {
+    if (!from || isAbsolute(path)) return undefined;
+    for (let folder = dirname(from); ; folder = dirname(folder)) {
+      const at = normalize(join(folder, path));
+      const rel = relative(process.cwd(), resolve(at));
+      if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return undefined;
+      try {
+        return { text: read(at), at };
+      } catch {
+        // not in this folder: try the one above
+      }
+      if (resolve(folder) === process.cwd()) return undefined;
+    }
+  };
 }
 
 export const isJinja = (text: string): boolean => text.startsWith(MARK);
@@ -311,5 +347,5 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         return branch ? write(branch.body, scope) : "";
       })
       .join("");
-  return { text: write(parse(marked.slice(MARK.length)), vars), missing: [...missing] };
+  return { text: write(JSON.parse(marked.slice(MARK.length)) as Node[], vars), missing: [...missing] };
 }

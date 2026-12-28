@@ -264,7 +264,7 @@
           "type": "boolean"
         },
         "jinja": {
-          "description": "true when the app fills in a prompt file with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %} and {% for %} are read with each case's vars.",
+          "description": "true when the app fills in a prompt file with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %} and {% include %} are read with each case's vars.",
           "type": "boolean"
         }
       }
