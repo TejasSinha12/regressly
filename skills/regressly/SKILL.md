@@ -39,7 +39,7 @@ One YAML file per prompt in `regressly/`, named after what the prompt does (`reg
   is `name: ClassName`. A list of lines joined with `.join("\n")` / `"\n".join([...])` is read when each line is
   written out.
 - **A function that returns a different prompt in each branch** (scan says `returns a prompt in 2 places`) is read
-  up to its first return. For a prompt file or JS constant whose `{x}` the app fills with `.format()` or `.replace()`, add `format: true`. Add `return: 2` (and so on) to read another: `{ file: ..., name: systemPrompt, return: 2 }`.
+  up to its first return. For a prompt file or JS constant whose `{x}` the app fills with `.format()` or `.replace()`, add `format: true`. For a Jinja file with `{% if vip %}`, add `jinja: true` and set `vip` in each case, `false` to leave the part out. Add `return: 2` (and so on) to read another: `{ file: ..., name: systemPrompt, return: 2 }`.
   Test each branch the app really uses, one test file per branch.
 - **Code inside a placeholder** (`{date.today()}`, `${user.name}`) becomes a var named after the code
   (`date_today`, `user_name`); scan shows each as `date_today = {date.today()}`. Give it a fixed, realistic value

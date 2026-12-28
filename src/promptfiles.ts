@@ -1,3 +1,4 @@
+import { JinjaError, jinjaVars } from "./jinja.js";
 import { placeholders } from "./suite.js";
 
 /**
@@ -25,6 +26,8 @@ export interface PromptFile {
   vars: string[];
   /** Placeholders of Python's .format(), {topic}: vars of a test that says format: true. */
   single?: string[];
+  /** A Jinja template: a test says jinja: true. */
+  jinja?: true;
   unreadable?: string;
 }
 
@@ -32,7 +35,15 @@ export interface PromptFile {
 export function readPromptFile(text: string): PromptFile {
   const vars = [...new Set(placeholders(text))];
   // {% if x %}, {{#each items}}: a template with parts that come and go
-  const block = /\{%-?\s*(\w+)[^%]*%\}|\{\{\s*[#^>]\s*(\w+)[^}]*\}\}/.exec(text);
+  if (/\{%-?\s*\w/.test(text)) {
+    try {
+      return { vars: jinjaVars(text), jinja: true };
+    } catch (error) {
+      if (!(error instanceof JinjaError)) throw error;
+      return { vars, unreadable: error.message };
+    }
+  }
+  const block = /\{\{\s*[#^>]\s*(\w+)[^}]*\}\}/.exec(text);
   if (block) return { vars, unreadable: `a template with ${block[0].length > 40 ? block[0].slice(0, 37) + "..." : block[0]}, which only the app fills in` };
   const single = [...new Set([...text.matchAll(/(?<![{$\\])\{([A-Za-z_]\w*)\}(?!\})/g)].map((m) => m[1]))];
   return { vars, ...(single.length ? { single } : {}) };

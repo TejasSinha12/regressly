@@ -17,7 +17,8 @@ describe("prompts in files of their own", () => {
   it("show what a test can fill in", () => {
     expect(readPromptFile("Today is {{ today }}. Answer {{question}}, {{ question }}.")).toEqual({ vars: ["today", "question"] });
     expect(readPromptFile('Sort {topic} for {name}, as {"a": 1}, ${HOME} or \\{x}.')).toEqual({ vars: [], single: ["topic", "name"] });
-    expect(readPromptFile("{% if polite %}Be kind.{% endif %}").unreadable).toBe("a template with {% if polite %}, which only the app fills in");
+    expect(readPromptFile("{% if polite %}Be kind, {{ name }}.{% endif %}")).toEqual({ vars: ["polite", "name"], jinja: true });
+    expect(readPromptFile("{% include 'a.md' %}Be kind.").unreadable).toBe("a template with {% include 'a.md' %}, which only the app fills in");
     expect(readPromptFile("{{#each notes}}- {{this}}{{/each}}").unreadable).toBe("a template with {{#each notes}}, which only the app fills in");
   });
 
@@ -44,15 +45,20 @@ describe("prompts in files of their own", () => {
       const text = "You are a support agent. Answer the question about {{product}} in JSON, step by step.";
       await writeFile(join(dir, "prompts", "answer.md"), text);
       await writeFile(join(dir, "prompts", "sort.txt"), text.replace("{{product}}", "{product}"));
-      await writeFile(join(dir, "prompts", "long.md.jinja"), text + "{% if x %}Be kind.{% endif %}");
+      await writeFile(join(dir, "prompts", "long.md.jinja"), text + "{% include x %}");
+      await writeFile(join(dir, "prompts", "kind.md.jinja"), text + "{% if polite %} Be kind.{% endif %}");
       await writeFile(join(dir, "prompts", "names.txt"), "Ada\nGrace\n");
       process.chdir(dir);
       expect(formatScan(await scan(["."])).split("\n")).toEqual([
-        "Found 2 prompts in files of their own:",
+        "Found 3 prompts in files of their own:",
         "",
         "  prompts/answer.md  (vars: product)",
         '    "You are a support agent. Answer the question about {product} in JSON, step by step."',
         "    prompt: { file: ../prompts/answer.md }",
+        "",
+        "  prompts/kind.md.jinja  (vars: product, polite)",
+        '    "You are a support agent. Answer the question about {product} in JSON, step by step.{% i..."',
+        "    prompt: { file: ../prompts/kind.md.jinja, jinja: true }",
         "",
         "  prompts/sort.txt  (with format: true: product)",
         '    "You are a support agent. Answer the question about {product} in JSON, step by step."',
@@ -60,7 +66,7 @@ describe("prompts in files of their own", () => {
         "",
         "1 more prompt file needs the app's template language, so a test needs the finished text:",
         "",
-        "  prompts/long.md.jinja: a template with {% if x %}, which only the app fills in",
+        "  prompts/long.md.jinja: a template with {% include x %}, which only the app fills in",
       ]);
     } finally {
       process.chdir(cwd);

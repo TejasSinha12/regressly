@@ -9,6 +9,7 @@ import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import { fromFormat } from "./format.js";
+import { asJinja, fillJinja, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
@@ -108,6 +109,11 @@ export function placeholders(template: string): string[] {
 
 /** Fill {{name}} placeholders. An unknown placeholder is an error, so a typo never reaches the model silently. */
 export function render(template: string, vars: Record<string, string>, where: string): string {
+  if (isJinja(template)) {
+    const { text, missing } = fillJinja(template, vars);
+    if (missing.length) throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
+    return text;
+  }
   return template.replace(PLACEHOLDER, (whole, key: string) => {
     if (!Object.hasOwn(vars, key) && !ONE_WORD.test(key)) return whole;
     if (!Object.hasOwn(vars, key)) throw new SuiteError(`${where}: the prompt uses {{${key}}} but the case has no var called "${key}"`);
@@ -565,10 +571,13 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
   if (typeof value === "string") return value;
   if (typeof value === "object" && !Array.isArray(value)) {
     const keys = Object.keys(value);
-    const { file: ref, name, return: nth, format } = value as Record<string, unknown>;
-    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format");
+    const { file: ref, name, return: nth, format, jinja } = value as Record<string, unknown>;
+    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format" && k !== "jinja");
     if (keys.includes("format") && (typeof format !== "boolean" || (keys.includes("name") && typeof ref === "string" && languageOf(ref) === "python"))) {
       throw new SuiteError(`${file}: "${field}": "format" is true for a prompt whose {placeholders} the app fills with .format() or .replace(). A prompt in Python code is read that way already`);
+    }
+    if (keys.includes("jinja") && (typeof jinja !== "boolean" || keys.includes("name") || (jinja && format))) {
+      throw new SuiteError(`${file}: "${field}": "jinja" is true for a prompt file that the app fills in with Jinja, without "name" or "format"`);
     }
     if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
       throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
@@ -582,7 +591,15 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       } catch {
         throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
       }
-      if (!named) return format ? fromFormat(text) : text;
+      if (!named) {
+        if (!jinja) return format ? fromFormat(text) : text;
+        try {
+          return asJinja(text);
+        } catch (error) {
+          if (!(error instanceof JinjaError)) throw error;
+          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif and else; put the finished text in the test file instead`);
+        }
+      }
       // a prompt kept in the app's code: read the string that function or variable holds
       try {
         const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1, importsOf(appFiles(path, read)));
@@ -718,7 +735,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
     const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
-    const missing = [...new Set(texts.flatMap(placeholders))].filter((key) => !Object.hasOwn(vars, key));
+    const missing = [...new Set(texts.flatMap((t) => (isJinja(t) ? fillJinja(t, vars).missing : placeholders(t))))].filter((key) => !Object.hasOwn(vars, key));
     if (missing.length === 1 && !Object.hasOwn(filled, missing[0])) {
       throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
     }

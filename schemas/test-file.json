@@ -262,6 +262,10 @@
         "format": {
           "description": "true when the app fills the {placeholders} of a prompt file, or of a constant in JS or TS, with .format() or .replace(): they become vars.",
           "type": "boolean"
+        },
+        "jinja": {
+          "description": "true when the app fills in a prompt file with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %} are read with each case's vars.",
+          "type": "boolean"
         }
       }
     },

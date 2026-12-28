@@ -183,7 +183,15 @@ Edit `prompts/summarize.md` and the next run tests the new text; `--compare main
 `main`, so you see what the edit changed. `{{placeholders}}` in a prompt file work like inline ones. If the app fills
 `{topic}` with Python's `.format()` or `.replace()`, write `{ file: ../prompts/answer.md, format: true }` and `topic` is a
 var. The same goes for a constant in JS or TS that the app fills with `.replace("{topic}", topic)`:
-`{ file: ../lib/prompts.ts, name: SORT_PROMPT, format: true }`. Paths must stay
+`{ file: ../lib/prompts.ts, name: SORT_PROMPT, format: true }`.
+
+For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }`. Each case's vars choose the parts:
+`{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% elif tone == "warm" %}`, `{% else %}`, `not`, `and`, `or`
+and `is defined` work too. An expression such as `{{ items | join(", ") }}` is a var of that very name. White space is
+kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. A file with loops or includes is
+refused: test its finished text.
+
+Paths must stay
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).
 

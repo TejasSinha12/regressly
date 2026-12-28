@@ -5,7 +5,7 @@ alwaysApply: false
 
 When asked to test prompts or add LLM evals, or before changing a prompt or the model an app uses:
 
-1. Run `npx regressly scan` to list the prompts, tool lists and answer models in the code, and prompts in files (`format: true` makes the `{x}` of a file or JS constant vars). For each prompt the app sends, write
+1. Run `npx regressly scan` to list the prompts, tool lists and answer models in the code, and prompts in files (`format: true` makes the `{x}` of a file or JS constant vars, `jinja: true` fills in a Jinja file's ifs). For each prompt the app sends, write
    `regressly/<what-it-does>.yaml` pointing at the real prompt: `prompt: { file: ../app/prompts.py, name: fn_or_var }` (or `Class.method`, `OBJECT.key`, or `function.system` / `my_agent.instructions` for a prompt written straight into a call)
    for a prompt in Python or JS/TS code (add `return: 2` for a function's second returned prompt; its `{x}` / `${x}` placeholders become vars; code like `{date.today()}`
    becomes a var named after it, `date_today`, which gets a fixed value), `system: { file: ../prompts/x.md }`

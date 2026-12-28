@@ -48,6 +48,8 @@ export interface FoundPrompt {
   whole?: true;
   /** The {topic} placeholders of such a file, or of a constant in JS, that the app fills itself: vars with format: true. */
   single?: string[];
+  /** A prompt file in Jinja: a test says jinja: true. */
+  jinja?: true;
 }
 
 /** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
@@ -369,10 +371,10 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
   for (const file of [...new Set(texts)].sort()) {
     const text = await readFile(file, "utf8");
-    const { vars, single, unreadable } = readPromptFile(text);
+    const { vars, single, jinja, unreadable } = readPromptFile(text);
     if (!looksLikePrompt(text, "prompt", vars)) continue;
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(unreadable ? { unreadable } : {}) });
+    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });
   }
   return withoutRepeats(found);
 }
@@ -410,7 +412,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`Found ${files.length} prompt${files.length === 1 ? " in a file of its" : "s in files of their"} own:`, "");
     for (const p of files) {
       const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : [])];
-      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: { file: ${up}/${p.file}${p.single ? ", format: true" : ""} }`, "");
+      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: { file: ${up}/${p.file}${p.single ? ", format: true" : p.jinja ? ", jinja: true" : ""} }`, "");
     }
   }
   const templates = whole.filter((p) => p.unreadable);
