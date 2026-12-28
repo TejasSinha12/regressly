@@ -278,8 +278,8 @@ function withoutRepeats(found: FoundPrompt[]): FoundPrompt[] {
   return found.filter((p) => !p.uses?.length || ![p.uses[0], p.uses[0].split(".").at(-1)].some((name) => listed.has(`${name}\n${wholeText.get(p)}`)));
 }
 
-/** Find the prompts in one file's source. */
-export function scanSource(source: string, path: string, uses = toolUses(source), answers = answerUses(source, path)): FoundPrompt[] {
+/** Find the prompts in one file's source. A text named in `sure` is one, whatever it says, when it is a sentence. */
+export function scanSource(source: string, path: string, uses = toolUses(source), answers = answerUses(source, path), sure = new Set<string>()): FoundPrompt[] {
   if (!languageOf(path)) return [];
   // tools first: a tool's description is part of the tool, not a prompt of its own
   const descriptions = new Set<string>();
@@ -293,7 +293,8 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
     try {
       const p = extractPrompt(source, name, path, 1, imports);
       if (descriptions.has(p.template.trim())) continue;
-      if (looksLikePrompt(p.template, name.split(".").at(-1)!, p.vars)) {
+      const asked = sure.has(name) && p.template.trim().split(/\s+/).length >= 3;
+      if (asked || looksLikePrompt(p.template, name.split(".").at(-1)!, p.vars)) {
         const at: FoundPrompt = { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) };
         wholeText.set(at, p.template);
         found.push(at);
@@ -373,7 +374,7 @@ export function jinjaSettings(sources: Iterable<string>): true | Blocks {
 }
 
 /** Walk folders for Python and JS/TS files, skipping dependencies, builds and hidden folders. */
-export async function scan(paths: string[]): Promise<FoundPrompt[]> {
+export async function scan(paths: string[], sure?: Set<string>): Promise<FoundPrompt[]> {
   const files: string[] = [];
   const texts: string[] = [];
   const configs: string[] = [];
@@ -406,7 +407,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   for (const [file, source] of sources) for (const name of answerUses(source, file)) answers[languageOf(file)!].add(name);
   for (const [file, source] of sources) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push(...scanSource(source, rel, uses, answers[languageOf(file)!]));
+    found.push(...scanSource(source, rel, uses, answers[languageOf(file)!], sure));
   }
   markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
   const blocks = jinjaSettings([...sources].filter(([file]) => languageOf(file) === "python").map(([, source]) => source));

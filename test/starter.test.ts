@@ -68,6 +68,17 @@ describe("regressly init --prompt (built)", () => {
   });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
+  it("finds a text its owner names, also when it doesn't read like a prompt", async () => {
+    await writeFile(join(dir, "app/c.py"), 'TRIAGE = """Sort this ticket: {ticket}"""\nKIND = "bug"\n');
+    expect((await cli("scan")).stdout).not.toContain("TRIAGE");
+    expect((await cli("init", "--prompt", "app/c.py:TRIAGE")).stdout).toContain("Created regressly/triage.yaml");
+    expect(await readFile(join(dir, "regressly/triage.yaml"), "utf8")).toContain("ticket: ");
+    // one word is a value, not a prompt
+    const no = await cli("init", "--prompt", "KIND");
+    expect([no.code, no.stderr]).toEqual([2, expect.stringContaining('No prompt called "KIND" here.')]);
+    await rm(join(dir, "regressly"), { recursive: true });
+  });
+
   it("writes files that run as they are, also for two prompts of one name", async () => {
     const made = await cli("init", "--prompt", "app/a.py:reply_prompt", "--prompt", "app/b.py:reply_prompt");
     expect(made.stdout).toContain("Created regressly/reply-prompt.yaml, regressly/b-reply-prompt.yaml. Fill in the vars and the TODO, then run: regressly test");

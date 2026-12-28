@@ -543,7 +543,10 @@ async function startTests(wanted: string[]) {
   const config = await loadConfig();
   const folder = config.tests?.[0] ?? DEFAULT_DIR;
   const up = folder.split("/").filter((part) => part && part !== ".").map(() => "..").join("/") || ".";
-  const found = await scan(["."]);
+  let found = await scan(["."]);
+  // scan lists what reads like a prompt. A person who names a text knows that it is one: TRIAGE, "Sort this ticket: ..."
+  const unknown = wanted.filter((name) => findPrompt(found, name).missing);
+  if (unknown.length) found = await scan(["."], new Set(unknown.map((name) => name.split(":").at(-1)!)));
   // every name is checked before a file is written
   const files: { file: string; text: string }[] = [];
   for (const name of new Set(wanted)) {

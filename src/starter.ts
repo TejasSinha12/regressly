@@ -6,7 +6,7 @@ import { closest } from "./typo.js";
 const SYSTEM = /system|instruction|persona|backstory/i;
 
 /** The prompts a person can mean: by name, by file, or by both, app/prompts.py:answer_prompt. */
-export function findPrompt(found: FoundPrompt[], wanted: string): { prompt?: FoundPrompt; problem?: string } {
+export function findPrompt(found: FoundPrompt[], wanted: string): { prompt?: FoundPrompt; problem?: string; missing?: true } {
   const prompts = found.filter((p) => !p.tools && !p.answer);
   const path = wanted.replace(/^\.\//, "");
   const named = (p: FoundPrompt) => [p.name, p.file, `${p.file}:${p.name}`].filter(Boolean);
@@ -16,7 +16,7 @@ export function findPrompt(found: FoundPrompt[], wanted: string): { prompt?: Fou
   if (close.length > 1) return { problem: `${close.length} prompts fit "${wanted}". Name one of them:\n${lines(close)}` };
   if (!close.length) {
     const meant = closest(path, prompts.flatMap(named));
-    return { problem: `No prompt called "${wanted}" here.${meant ? ` Did you mean ${meant}?` : ""}${prompts.length ? " See them all with: regressly scan" : ""}` };
+    return { missing: true, problem: `No prompt called "${wanted}" here.${meant ? ` Did you mean ${meant}?` : ""}${prompts.length ? " See them all with: regressly scan" : " Name the variable or function that holds its text, or its file: app/prompts.py:ANSWER"}` };
   }
   const [prompt] = close;
   if (prompt.unreadable) return { problem: `${prompt.file}${prompt.name ? `:${prompt.name}` : ""} can't be read from the code: ${prompt.unreadable}. Write the finished text in a test file instead.` };
