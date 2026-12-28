@@ -26,6 +26,9 @@ export function cacheKey(model: string, request: Request, round = 0, server?: st
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
+/** Where the answer for a key is kept. */
+export const answerFile = (key: string, dir = join(".regressly", "cache")) => join(dir, key.slice(0, 2), `${key}.json`);
+
 /**
  * One small JSON file per answer under `dir` (default .regressly/cache). Unreadable files count as a miss. An answer
  * that can't be saved (a full disk, a read-only folder) is still a good answer, so the run goes on without saving:
@@ -33,7 +36,7 @@ export function cacheKey(model: string, request: Request, round = 0, server?: st
  */
 export function fileCache(dir = join(".regressly", "cache"), onSaveError?: (error: Error) => void): AnswerCache {
   let failed = false;
-  const path = (key: string) => join(dir, key.slice(0, 2), `${key}.json`);
+  const path = (key: string) => answerFile(key, dir);
   return {
     async get(key) {
       try {

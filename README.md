@@ -897,7 +897,16 @@ regressly/sentiment.yaml  sentiment  echo
 5 cases in 2 files. Nothing was run.
 ```
 
-It works with `--filter` and `--model`, and `--json` prints the same for scripts and agents.
+With a real model, a last line says what a run would pay for: how many answers are already saved, and about how much
+text the model would read in the calls that are left.
+
+```
+anthropic:claude-haiku-5-5: 3 of 5 answers are saved and free. 2 calls to make, about 900 tokens to read ($0.00009) plus what the model writes.
+```
+
+The tokens are an estimate (each model counts them its own way), and nobody knows beforehand how much a model will write.
+
+It works with `--filter`, `--model`, `--repeat` and `--no-cache`, and `--json` prints the same for scripts and agents.
 
 Add `--verbose` to read what a case really sends: the system prompt from your code, the chat so far and the question,
 with every placeholder filled in and nothing cut.

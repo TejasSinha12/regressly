@@ -17,6 +17,7 @@ import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
 import { repoOf, resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
+import { formatPlan, planRun } from "./plan.js";
 import { formatCoverage, markTested, untested } from "./coverage.js";
 import { formatScan, promptRef, scan } from "./scan.js";
 import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
@@ -301,7 +302,13 @@ async function test(args: string[]) {
       }));
       return console.log(JSON.stringify(list, null, 2));
     }
-    return console.log(formatList(shown, model, filter, values.verbose));
+    console.log(formatList(shown, model, filter, values.verbose));
+    const rounds = Number(values.repeat ?? 1);
+    const of = (s: Suite) => (models.length ? models : [s.model ?? config.model ?? ""]);
+    // with --no-cache nothing saved is used
+    const plans = await planRun(shown, of, { repeat: Number.isInteger(rounds) && rounds > 0 ? rounds : 1, prices: config.prices, useSaved: !values["no-cache"] });
+    if (plans.length) console.log(plans.map(formatPlan).join("\n"));
+    return;
   }
   // a saved run is a baseline for later runs, so it should hold every case
   if ((filter || failed) && values.out) throw new UsageError(`--out saves a baseline, which should hold every case. Run without --${filter ? "filter" : "failed"} to save one.`);

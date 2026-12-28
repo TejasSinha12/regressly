@@ -21,6 +21,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
 - A case whose prompt is empty is refused before a model is called.
+- `regressly test --list` says how many answers are already saved, how many calls a run would make, and about what reading the
+  prompts costs.
 - `regressly init --ci` writes the GitHub workflow, which runs only when a pull request changes a test or a file the tests
   read a prompt from.
 - `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their

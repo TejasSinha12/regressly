@@ -56,7 +56,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
 - The report shows what a broken case answered before and what it answers now; use that to explain the change.
 - While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
   same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe.
-- `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
+- `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, and says how many calls a run would pay for, without
   calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it
   after editing tests and before a paid run.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`, `max-sentences`...). `contains-all: [...]` for required
