@@ -270,7 +270,7 @@ cases:
       expect(() => parseSuite(yaml.replace("name: SYSTEM }", "name: SYSTEM, return: 2 }"), file)).toThrow(/SYSTEM is not a function, so "return" doesn't apply/);
       expect(() => parseSuite(yaml.replace("name: SYSTEM }", "name: SYSTEM, return: 0 }"), file)).toThrow(/"return" picks which return of the function "name" to read, as a number from 1/);
       expect(() => parseSuite(yaml.replace("{ file: ../app/prompts.py, name: SYSTEM }", "{ file: ../app/prompts.py, nme: SYSTEM }"), file)).toThrow(
-        /must be text, \{ file: path\/to\/system\.md \}, or \{ file: app\/prompts\.py, name:/,
+        /must be text, \{ file: path\/to\/system\.md \}, \{ file: app\/prompts\.py, name:/,
       );
     } finally {
       const { rm } = await import("node:fs/promises");

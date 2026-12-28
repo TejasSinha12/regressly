@@ -9,6 +9,7 @@ import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import { fromFormat } from "./format.js";
+import { ConfigTextError, configText, isConfigFile } from "./config-prompts.js";
 import { asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
@@ -574,6 +575,7 @@ export function resolveFileRef(ref: string, file: string): string {
 /**
  * A field that is either text, `{ file: path }` to read the text from a file next to the test file, or
  * `{ file: path, name: x }` to read the prompt that function or variable `x` holds in Python or JS/TS code.
+ * In a YAML or JSON file `x` is the keys that lead to the text: review_task.description.
  * `return: n` reads the function's nth returned prompt instead of the first.
  */
 function textOf(value: unknown, field: string, file: string, read: ReadText, filled: Record<string, string> = {}): string | undefined {
@@ -586,8 +588,8 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
     if (keys.includes("format") && (typeof format !== "boolean" || (keys.includes("name") && typeof ref === "string" && languageOf(ref) === "python"))) {
       throw new SuiteError(`${file}: "${field}": "format" is true for a prompt whose {placeholders} the app fills with .format() or .replace(). A prompt in Python code is read that way already`);
     }
-    if (keys.includes("jinja") && (typeof jinja !== "boolean" || keys.includes("name") || (jinja && format))) {
-      throw new SuiteError(`${file}: "${field}": "jinja" is true for a prompt file that the app fills in with Jinja, without "name" or "format"`);
+    if (keys.includes("jinja") && (typeof jinja !== "boolean" || (keys.includes("name") && !(typeof ref === "string" && isConfigFile(ref))) || (jinja && format))) {
+      throw new SuiteError(`${file}: "${field}": "jinja" is true for a prompt file, or a prompt in a YAML or JSON file, that the app fills in with Jinja, without "format"`);
     }
     if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
       throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
@@ -601,7 +603,17 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       } catch {
         throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
       }
-      if (!named) {
+      const inConfig = named && isConfigFile(ref);
+      if (inConfig) {
+        if (nth !== undefined) throw new SuiteError(`${file}: "${field}": "return" picks a return of a function, and ${ref} has none`);
+        try {
+          text = configText(text, name as string, ref);
+        } catch (error) {
+          if (error instanceof ConfigTextError) throw new SuiteError(`${file}: "${field}": ${error.message}`);
+          throw error;
+        }
+      }
+      if (!named || inConfig) {
         if (!jinja) return format ? fromFormat(text) : text;
         try {
           return asJinja(text, includeFrom(read), path);
@@ -621,7 +633,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       }
     }
   }
-  throw new SuiteError(`${file}: "${field}" must be text, { file: path/to/${field}.md }, or { file: app/prompts.py, name: the_function_or_variable }`);
+  throw new SuiteError(`${file}: "${field}" must be text, { file: path/to/${field}.md }, { file: app/prompts.py, name: the_function_or_variable }, or { file: config/tasks.yaml, name: review_task.description }`);
 }
 
 /** A case as written, and the file its own { file: ... } paths start from. */

@@ -250,7 +250,7 @@
           "minLength": 1
         },
         "name": {
-          "description": "The function or variable that holds the prompt, when the file is Python or JS/TS code.",
+          "description": "The function or variable that holds the prompt, when the file is Python or JS/TS code; in a YAML or JSON file, the keys that lead to it, e.g. review_task.description.",
           "type": "string",
           "minLength": 1
         },
@@ -260,11 +260,11 @@
           "minimum": 1
         },
         "format": {
-          "description": "true when the app fills the {placeholders} of a prompt file, or of a constant in JS or TS, with .format() or .replace(): they become vars.",
+          "description": "true when the app fills the {placeholders} of a prompt file, of a prompt in a YAML or JSON file, or of a constant in JS or TS, with .format() or .replace(): they become vars.",
           "type": "boolean"
         },
         "jinja": {
-          "description": "true when the app fills in a prompt file with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %} and {% include %} are read with each case's vars.",
+          "description": "true when the app fills in a prompt file, or a prompt in a YAML or JSON file, with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %} and {% include %} are read with each case's vars.",
           "type": "boolean"
         }
       }

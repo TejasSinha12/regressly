@@ -201,6 +201,14 @@ kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer emp
 is read from the file's own folder or one above it. A file with macros, `{% set %}` or `{% extends %}` is refused: test its
 finished text.
 
+For a prompt in a **YAML or JSON config file**, name the keys that lead to it. CrewAI keeps its prompts this way:
+
+```yaml
+prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }   # its {filename} is a var
+```
+
+`agents.0.instructions` is the first entry of a list. `format: true` and `jinja: true` work as they do for a prompt file.
+
 Paths must stay
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).

@@ -31,6 +31,8 @@ its one check only limits the length, so it proves nothing yet.
   instead of copying it: `system: { file: ../prompts/summarize.md }` or `prompt: { file: ... }`, relative to the
   test file. The test then always uses the real prompt, and `--compare main` reads the prompt file as it is on main.
   `{{placeholders}}` in the file are filled like inline ones. Paths must stay inside the project folder.
+- **If the prompt is in a YAML or JSON config file** (CrewAI's `config/agents.yaml` and `tasks.yaml`), name its keys:
+  `prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }`; `format: true` makes its `{topic}` a var.
 - **If the prompt is a string in the code** (a constant, or a function that returns an f-string or template
   literal), point at it by name: `prompt: { file: ../app/prompts.py, name: answer_prompt }`. Its own placeholders
   (`{question}` in Python, `${question}` in JS/TS) become vars, so each case sets `vars: { question: ... }`.
