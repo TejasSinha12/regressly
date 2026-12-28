@@ -767,6 +767,34 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
   return found;
 }
 
+/**
+ * A constant the app fills in here: RULES.format(topic=topic), RULES.replace("{topic}", topic), PROMPTS.rules.trim(). Its
+ * text is the prompt. Undefined for a parameter or a local, which the caller sets.
+ */
+function filledConstant(source: string, tokens: Token[], from: number, start: number, path: string, seen: Set<string>, imports?: Imports): { literal: Literal; next: number; at: number; parens: number; inlined: string[] } | undefined {
+  let at = from;
+  while ((tokens[at] as Other | undefined)?.text === "(") at++;
+  const word = tokens[at] as Other | undefined;
+  if (word?.kind !== "word") return undefined;
+  const text = (n: number) => (tokens[n] as Other | undefined)?.text;
+  const isCall = (n: number) => text(n) === "." && text(n + 2) === "(" && (/^(?:format|replace|replaceAll)$/.test(text(n + 1) ?? "") || Object.hasOwn(TRIMS, text(n + 1) ?? ""));
+  let part: CodePrompt | undefined;
+  let next = at + 1;
+  let label = word.text;
+  if (new RegExp(`(?<![\\w$.])${word.text.replace(/\$/g, "\\$")}(?![\\w$])`).test(source.slice(start, word.start))) return undefined;
+  // text = text.strip() holds itself
+  if (seen.has(label) || seen.has(`${label}.${text(next + 1)}`)) return undefined;
+  if (isCall(next)) part = constantPrompt(source, word.text, path, seen, imports) ?? imported(source, word.text, seen, imports);
+  else if (text(next) === "." && isCall(next + 2)) {
+    label = `${word.text}.${text(next + 1)}`;
+    next += 2;
+    part = memberPrompt(source, { root: word.text, key: text(next - 1)! }, path, seen, imports);
+  }
+  if (!part) return undefined;
+  const { template, vars, filled } = part;
+  return { literal: { kind: "string", start: word.start, end: tokens[next - 1].end, template, vars: [...vars], filled: { ...filled } }, next, at, parens: at - from, inlined: [label, ...part.inlined] };
+}
+
 /** The name of a text file: prompts/system.md, triage.prompt, answer.md.jinja. A prompt has spaces in it. */
 const TEXT_FILE_NAME = /^[^\s"'`]*\.(?:md|mdx|txt|prompt|jinja2?|j2|mustache|hbs|tmpl)$/i;
 
@@ -792,6 +820,35 @@ function fileRead(source: string, tokens: Token[], from: number): string | undef
     if (depth < 0) return undefined;
   }
   return undefined;
+}
+
+/**
+ * "...".replace("{topic}", topic): the replaced words become a var, {{topic}}, or the text they are replaced by when that
+ * is written out. `args` is what stands between the parentheses. Undefined when the text doesn't hold the words, which
+ * may stand in a part the app adds, or when they are a real pattern: /\\d+/g.
+ */
+function replaced(template: string, args: string, all: boolean, vars: string[], filled: Record<string, string>): string | undefined {
+  const m = /^\s*(?:(["'`])((?:(?!\1)[^\\\n])+)\1|\/((?:[\w{}<>#@% -]|\\[^\w\s])+)\/(g?))\s*,\s*([\s\S]+?),?\s*$/.exec(args);
+  if (!m) return undefined;
+  const words = m[2] ?? m[3].replace(/\\(.)/g, "$1");
+  if (m[3] !== undefined) all = m[4] === "g";
+  const to = m[5];
+  const quoted = (code: string) => /^(["'`])((?:(?!\1)[^\\\n])*)\1$/.exec(code)?.[2];
+  const name = /^\W*([A-Za-z_]\w*)\W*$/.exec(words)?.[1];
+  // a Python string's {topic} is a placeholder already, and its {{topic}} is written {topic} here
+  const forms = name && /^\{\{?\s*\w+\s*\}\}?$/.test(words) ? [`{{${name}}}`, words, `{${name}}`] : [words];
+  const form = forms.find((f) => template.includes(f));
+  // {code} that isn't in the text: the app replaces nothing
+  if (form === undefined) return forms.length > 1 ? template : undefined;
+  const text = quoted(to);
+  let put = text;
+  if (text === undefined || text.includes("${")) {
+    if (name && /^[^\w\s]/.test(words)) {
+      if (!vars.includes(name)) vars.push(name);
+      put = `{{${name}}}`;
+    } else put = fillWithVar(to, to, vars, filled);
+  } else if (name && form === `{{${name}}}`) vars.splice(vars.indexOf(name), vars.includes(name) ? 1 : 0);
+  return all ? template.split(form).join(put) : template.replace(form, () => put!);
 }
 
 /** read(), for the definition whose tokens these are. */
@@ -871,7 +928,13 @@ function readAt(source: string, name: string, path: string, language: Language, 
   }
   if (read) throw new CodeError(`${where} is read from the file "${read}" when the app runs. Point the test at that file: { file: ... }`);
   // skip wrapping parentheses and calls: return ( "..." "..." ), return dedent("""...""")
-  for (;;) {
+  const constant = filledConstant(source, tokens, start, anchor.index, path, new Set([...seen, name]), imports);
+  if (constant) {
+    i = constant.at;
+    parens = constant.parens;
+    wrappers.length = 0;
+  }
+  while (!constant) {
     const w = tokens[i] as Other | undefined;
     if (w?.kind === "punct" && w.text === "(") parens++;
     else if (w?.kind === "word" && /^[.(]$/.test((tokens[i + 1] as Other | undefined)?.text ?? "")) wrappers.push(w.text);
@@ -879,7 +942,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     i++;
   }
   const t = tokens[i];
-  const joined = joinedLines(source, tokens, i, where, language);
+  const joined = constant ?? joinedLines(source, tokens, i, where, language);
   if (!joined && t?.kind !== "string") {
     if ((t as Other | undefined)?.text === "[" && isJoined(tokens, i)) throw new CodeError(`${where}: the prompt is built with code (a list with code in it, joined). regressly can read a prompt written as one string; copy this one into the test file.`);
     const what = isFunction ? "returns" : "is set to";
@@ -924,18 +987,31 @@ function readAt(source: string, name: string, path: string, language: Language, 
     const method = (tokens[k + 1] as Other | undefined)?.text ?? "";
     const trim = TRIMS[method];
     // "a ".strip() + " b ".strip(): the second one is for its own text only
+    const close = matching(tokens, k + 2);
     if (trim && !added) template = trim(template);
+    else if ((method === "replace" || method === "replaceAll") && !added) {
+      const vars = [...literal.vars];
+      const filled = { ...literal.filled };
+      const text = replaced(template, source.slice(tokens[k + 2].end, tokens[close]?.start ?? 0), language === "python" || method === "replaceAll", vars, filled);
+      if (text === undefined) {
+        const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
+        error.text = literal.template;
+        throw error;
+      }
+      template = text;
+      literal = { ...literal, vars, filled };
+    }
     else if (method !== "format") {
       const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
       error.text = literal.template;
       throw error;
     }
-    k = matching(tokens, k + 2) + 1;
+    k = close + 1;
   }
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: [], ...(returns > 1 ? { returns } : {}) };
+  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: constant ? constant.inlined : [], ...(returns > 1 ? { returns } : {}) };
   // the code before the prompt, without its strings: a name used inside an earlier return's text is not a local
   let before = "";
   let at = anchor.index;

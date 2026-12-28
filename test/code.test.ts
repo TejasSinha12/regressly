@@ -474,6 +474,36 @@ describe("prompts joined to a value", () => {
     expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
   });
 
+  it("reads a text whose words the app replaces", () => {
+    expect(read('P = """Hi {{who}}, {{ask}}.""".replace("{{who}}", user.name).replace("{{ask}}", q)\n')).toMatchObject({ template: "Hi {{who}}, {{ask}}.", vars: ["who", "ask"] });
+    expect(read('const P = `Hi {who}, [ASK] ${day}. {who}`.replaceAll("{who}", name).replace("[ASK]", q).trim();', "p.ts")).toMatchObject({ template: "Hi {{who}}, {{ASK}} {{day}}. {{who}}", vars: ["day", "who", "ASK"] });
+    // only the first one, as JavaScript's replace() does
+    expect(read('const P = "{x} {x}".replace("{x}", "a");', "p.ts").template).toBe("a {x}");
+    expect(read('P = "Hi NAME, NAME!".replace("NAME", get_name(1))\n')).toMatchObject({ template: "Hi {{get_name_1}}, {{get_name_1}}!", vars: ["get_name_1"] });
+    expect(read('P = "Hi NAME!".replace("NAME", "Ada")\n').template).toBe("Hi Ada!");
+    expect(read('const P = "Hi {{who}}, [ASK]. {{who}}".replace(/{{who}}/g, name).replace(/\\[ASK\\]/, q);', "p.ts")).toMatchObject({ template: "Hi {{who}}, {{ASK}}. {{who}}", vars: ["who", "ASK"] });
+    // the app replaces nothing here
+    expect(read('const P = "Hi {who}.".replaceAll("{who}", name).replaceAll("{code}", c);', "p.ts")).toMatchObject({ template: "Hi {{who}}.", vars: ["who"] });
+    // the words aren't in the text, so something else puts them there
+    expect(() => read('P = "Hi.".replace("NAME", y)\n')).toThrow("a string, then .replace()");
+    expect(() => read('const P = "Hi 12".replace(/\\d+/g, y);', "p.ts")).toThrow("a string, then .replace()");
+  });
+
+  it("reads a constant that is filled in, not the words that are replaced in it", () => {
+    const js = 'const RULES = "Sort {POST} for {who}.";\nconst ALL = { ask: "Ask {q}." };\n';
+    expect(read(js + 'export function P(post, who) {\n  return RULES.replace("{POST}", post).replaceAll("{who}", who);\n}', "p.ts")).toMatchObject({ template: "Sort {{POST}} for {{who}}.", vars: ["POST", "who"], inlined: ["RULES"] });
+    expect(read(js + 'export const P = (q) => ALL.ask.replace("{q}", q).trim();', "p.ts")).toMatchObject({ template: "Ask {{q}}.", inlined: ["ALL.ask"] });
+    const py = 'RULES = "Sort {post}."\n';
+    expect(read(py + 'def P(post):\n    return RULES.format(post=post) + "\\nBe kind."\n')).toMatchObject({ template: "Sort {{post}}.\nBe kind.", inlined: ["RULES"] });
+    expect(read(py + 'def P(post):\n    return RULES.replace("{post}", post)\n').template).toBe("Sort {{post}}.");
+    // text that is made of itself, or of a text made of it
+    expect(() => read("P = P.strip()\n")).toThrow("not a string");
+    expect(() => read("P = Q.strip()\nQ = P.strip()\n")).toThrow("not set to a string");
+    expect(() => read("const A = { ask: A.ask.trim() }; const P = A.ask.trim();", "p.ts")).toThrow("not a string");
+    // a parameter of that name is the caller's to set
+    expect(() => read(py + "def P(RULES):\n    return RULES.format(post=1)\n")).toThrow("not a string");
+  });
+
   it("reads the text added after .format() or .strip()", () => {
     expect(read('P = "Hi {x}. ".format(x=1) + "More {y}."\n')).toMatchObject({ template: "Hi {{x}}. More {{y}}.", vars: ["x", "y"] });
     expect(read('R = "Be kind."\nP = ("Hi {x}. ".format(x=1) + R).strip()\n').template).toBe("Hi {{x}}. Be kind.");
