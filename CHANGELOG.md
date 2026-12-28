@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   A var can be one as well, or a constant in the code.
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
+- A case whose prompt is empty is refused before a model is called.
 - `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their
   full answers to each case are next to each other.
 - `--list --verbose` prints the full text each case sends, without calling a model.

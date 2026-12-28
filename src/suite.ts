@@ -805,6 +805,10 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const lines = missing.map((key) => `  ${key}${Object.hasOwn(filled, key) ? `  (the app's code fills it with ${filled[key]}; give it a fixed value)` : ""}`);
       throw new SuiteError(`${where}: the prompt uses ${missing.length === 1 ? "a var" : `${missing.length} vars`} the case doesn't set:\n${lines.join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"} to the case's vars, or to the file's vars block if every case uses the same value.`);
     }
+    if (!isJinja(s.prompt as string) && !render(s.prompt as string, vars, where).trim()) {
+      const empty = placeholders(s.prompt as string);
+      throw new SuiteError(`${where}: the prompt is empty, and a model needs something to answer. Give ${empty.map((key) => `"${key}"`).join(" and ")} a text`);
+    }
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);

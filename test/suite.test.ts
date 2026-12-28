@@ -505,3 +505,12 @@ describe("a prompt given as a list of parts", () => {
     expect(() => suite("[{ file: ../prompts/base.md, jinja: true }]")).toThrow('"system", part 1: "jinja" works for a prompt that is one file');
   });
 });
+
+describe("a case that sends nothing", () => {
+  const suite = (q: string) => parseSuite(`prompt: "{{q}}"\ncases: [{ name: one, vars: { q: ${q} }, expect: [{ max-words: 5 }] }]`, "a.yaml");
+  it("is refused before a model is called", () => {
+    expect(() => suite("''")).toThrow('case "one": the prompt is empty, and a model needs something to answer. Give "q" a text');
+    expect(() => suite("")).toThrow("the prompt is empty");
+    expect(suite("Hi").cases).toHaveLength(1);
+  });
+});
