@@ -243,6 +243,15 @@ function preview(text: string): string {
   return flat.length > 90 ? flat.slice(0, 87) + "..." : flat;
 }
 
+/** The whole text of each prompt found, to tell when two are the same. */
+const wholeText = new WeakMap<FoundPrompt, string>();
+
+/** RULES.format(topic=topic) sends the text of RULES, which is listed already. */
+function withoutRepeats(found: FoundPrompt[]): FoundPrompt[] {
+  const listed = new Map(found.filter((p) => !p.uses?.length && wholeText.has(p)).map((p) => [`${p.name}\n${wholeText.get(p)}`, p]));
+  return found.filter((p) => !p.uses?.length || ![p.uses[0], p.uses[0].split(".").at(-1)].some((name) => listed.has(`${name}\n${wholeText.get(p)}`)));
+}
+
 /** Find the prompts in one file's source. */
 export function scanSource(source: string, path: string, uses = toolUses(source), answers = answerUses(source, path)): FoundPrompt[] {
   if (!languageOf(path)) return [];
@@ -257,7 +266,11 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
     try {
       const p = extractPrompt(source, name, path, 1, imports);
       if (descriptions.has(p.template.trim())) continue;
-      if (looksLikePrompt(p.template, name.split(".").at(-1)!, p.vars)) found.push({ file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) });
+      if (looksLikePrompt(p.template, name.split(".").at(-1)!, p.vars)) {
+        const at: FoundPrompt = { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) };
+        wholeText.set(at, p.template);
+        found.push(at);
+      }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
@@ -342,7 +355,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
     found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(unreadable ? { unreadable } : {}) });
   }
-  return found;
+  return withoutRepeats(found);
 }
 
 /** The report: each prompt with the line to put in a test file in ./regressly. */

@@ -67,3 +67,17 @@ describe("prompts in files of their own", () => {
     }
   });
 });
+
+it("a constant that is only filled in is listed once, and a new text made of it is listed too", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "regressly-once-"));
+  const cwd = process.cwd();
+  try {
+    await writeFile(join(dir, "prompts.py"), 'SORT_PROMPT = "You are a clerk. Sort this ticket about {topic} into one group."\n');
+    await writeFile(join(dir, "app.py"), 'from prompts import SORT_PROMPT\n\ndef run(topic):\n    prompt = SORT_PROMPT.format(topic=topic)\n    strict_prompt = SORT_PROMPT.format(topic=topic) + " Answer in one word."\n');
+    process.chdir(dir);
+    expect((await scan(["."])).map((p) => [p.name, p.vars])).toEqual([["strict_prompt", ["topic"]], ["SORT_PROMPT", ["topic"]]]);
+  } finally {
+    process.chdir(cwd);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
