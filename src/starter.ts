@@ -34,6 +34,9 @@ export function starterName(p: FoundPrompt, long = false): string {
   return `${words || "prompt"}.yaml`;
 }
 
+/** The check a starter comes with. */
+export const TO_FILL = "TODO words a good answer must have";
+
 const key = (name: string) => (/^[A-Za-z_][\w.-]*$/.test(name) && !/^(?:true|false|null|yes|no|on|off|y|n)$/i.test(name) ? name : JSON.stringify(name));
 
 /** A test file for one prompt of the app, which loads as it is: every var is there, waiting for a real value. */
@@ -51,7 +54,8 @@ export function starterFile(p: FoundPrompt, found: FoundPrompt[], options: { up:
   if (tools.length) lines.push("", "# the tools the app gives the model with it, if it does", ...tools.map((t) => `# tools: { file: ${options.up}/${t.file}, name: ${t.name}${t.strict ? ", strict: true" : ""} }`));
   if (answers.length) lines.push("", "# the JSON the app asks for, if it does", ...answers.map((a) => `# output-schema: { file: ${options.up}/${a.file}, name: ${a.name} }`));
   lines.push("", "# checks every case must pass", "expect:", "  - max-words: 300", "", "cases:", "  - name: first case");
-  if (vars.length) lines.push("    vars:", ...vars.map((v) => `      ${key(v)}: ""${p.filled?.[v] ? `  # the app fills it with ${p.filled[v].replace(/\s+/g, " ")}; give it a fixed value` : ""}`));
-  lines.push("    # what a good answer to this case must have", "    # expect:", "    #   - icontains: 30 days", "    #   - judge: The answer is polite and says what to do next.");
+  if (vars.length) lines.push("    vars:", ...vars.map((v) => `      ${key(v)}: ${system && v === "question" ? "TODO a question the app gets" : '""'}${p.filled?.[v] ? `  # the app fills it with ${p.filled[v].replace(/\s+/g, " ")}; give it a fixed value` : ""}`));
+  // fails until someone says what a good answer is: a test that passes on nothing would look like proof
+  lines.push("    expect:", `      - icontains: ${TO_FILL}`, "      # - judge: The answer is polite and says what to do next.");
   return lines.join("\n") + "\n";
 }

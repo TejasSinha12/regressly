@@ -545,7 +545,7 @@ async function startTests(wanted: string[], agents: string[]) {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text);
   }
-  console.log(`Created ${files.map((f) => f.file).join(", ")}. Fill in the vars, add what a good answer must have, then run: regressly test`);
+  console.log(`Created ${files.map((f) => f.file).join(", ")}. Fill in the vars and the TODO, then run: regressly test`);
   for (const agent of agents) console.log(await installAgent(agent, ROOT));
 }
 

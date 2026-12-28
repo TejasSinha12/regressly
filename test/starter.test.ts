@@ -31,7 +31,7 @@ describe("a test file for a prompt of the app", () => {
     const found = [prompt({ name: "TOOLS", tools: ["find"] }), prompt({ name: "Ticket", answer: true }), prompt({ name: "OTHER", tools: ["x"], file: "app/b.py" }), prompt({ name: "BUILT", tools: [], unreadable: "code" })];
     const text = starterFile(prompt({ name: "SYSTEM_PROMPT" }), found, { up: "../..", first: "# schema" });
     expect(text).toContain('system: { file: ../../app/prompts.py, name: SYSTEM_PROMPT }\nprompt: "{{question}}"\n');
-    expect(text).toContain('    vars:\n      question: ""\n');
+    expect(text).toContain('    vars:\n      question: TODO a question the app gets\n');
     expect(text).toContain("# tools: { file: ../../app/prompts.py, name: TOOLS }\n");
     expect(text).toContain("# output-schema: { file: ../../app/prompts.py, name: Ticket }\n");
     expect(text).not.toMatch(/OTHER|BUILT/);
@@ -70,10 +70,12 @@ describe("regressly init --prompt (built)", () => {
 
   it("writes files that run as they are, also for two prompts of one name", async () => {
     const made = await cli("init", "--prompt", "app/a.py:reply_prompt", "--prompt", "app/b.py:reply_prompt");
-    expect(made.stdout).toContain("Created regressly/reply-prompt.yaml, regressly/b-reply-prompt.yaml. Fill in the vars");
+    expect(made.stdout).toContain("Created regressly/reply-prompt.yaml, regressly/b-reply-prompt.yaml. Fill in the vars and the TODO, then run: regressly test");
     expect(await readdir(join(dir, "regressly"))).toEqual(["b-reply-prompt.yaml", "reply-prompt.yaml"]);
     expect(await readFile(join(dir, "regressly/b-reply-prompt.yaml"), "utf8")).toContain("file: ../app/b.py");
-    expect((await cli("test")).stdout).toContain("Cases 2/2 passed");
+    // the checks are still to be written, so nothing passes yet
+    expect((await cli("test")).stdout).toContain('answer does not contain "TODO words a good answer must have"');
+    expect((await cli("test")).stdout).toContain("Cases 0/2 passed");
   });
 
   it("never writes over a file, and writes none when one name is wrong", async () => {
