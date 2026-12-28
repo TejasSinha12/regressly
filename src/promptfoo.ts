@@ -1,5 +1,6 @@
 import { basename, dirname, extname, relative, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
+import { yamlProblem } from "./yaml-error.js";
 import { parseCheck } from "./checks.js";
 import { CodeError, extractPrompt } from "./code.js";
 import { parseCsv } from "./dataset.js";
@@ -174,7 +175,7 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
   try {
     config = parse(text, { merge: true });
   } catch (error) {
-    throw new ImportError(`${file} is not valid YAML: ${(error as Error).message.split("\n")[0]}`);
+    throw new ImportError(`${file} is not valid YAML: ${yamlProblem(error, text)}`);
   }
   if (!isMap(config) || !("prompts" in config || "tests" in config || "providers" in config || "targets" in config)) throw new ImportError(`${file} is not a promptfoo config: it has no prompts, providers or tests`);
   const home = dirname(file);

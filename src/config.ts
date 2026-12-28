@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
+import { yamlProblem } from "./yaml-error.js";
 import { closest } from "./typo.js";
 
 /**
@@ -49,7 +50,7 @@ export function parseConfig(text: string, file: string): Config {
   try {
     raw = parse(text);
   } catch (error) {
-    throw new ConfigError(`${file} is not valid YAML: ${(error as Error).message.split("\n")[0]}`);
+    throw new ConfigError(`${file} is not valid YAML: ${yamlProblem(error, text)}`);
   }
   if (raw === null || raw === undefined) return { file };
   if (typeof raw !== "object" || Array.isArray(raw)) throw new ConfigError(`${file}: expected a map of settings, e.g. "model: anthropic:claude-haiku-5-5"`);
