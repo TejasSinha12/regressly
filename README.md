@@ -188,7 +188,8 @@ var. The same goes for a constant in JS or TS that the app fills with `.replace(
 For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }`. Each case's vars choose the parts:
 `{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% elif tone == "warm" %}`, `{% else %}`, `not`, `and`, `or`,
 `in`, `<`, `| length` and `is defined` work too. `{% for note in notes %}` repeats its part for each item of a list in the case
-(`notes: [{ title: Late parcel }, { title: Refund }]`). An expression such as `{{ items | join(", ") }}` is a var of that very name. White space is
+(`notes: [{ title: Late parcel }, { title: Refund }]`). The filters `join`, `length`, `default`, `tojson`, `indent`,
+`upper`, `lower`, `trim` and `escape` do what they do in Jinja; `{{ day | title }}`, with any other, is a var of that very name. White space is
 kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. `{% include "system/rules.md" %}`
 is read from the file's own folder or one above it. A file with macros, `{% set %}` or `{% extends %}` is refused: test its
 finished text.

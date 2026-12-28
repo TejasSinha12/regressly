@@ -33,11 +33,13 @@ describe("a prompt file in Jinja", () => {
   });
 
   it("names every var it needs, in ifs too, and a case must set those it gets to", () => {
-    expect(jinjaVars("{% if a and b == 'x' %}{{ c }}{% elif not d %}{{ e | upper }}{% endif %}")).toEqual(["a", "b", "c", "d", "e | upper"]);
+    expect(jinjaVars("{% if a and b == 'x' %}{{ c }}{% elif not d %}{{ e | title }}{{ f | join(g) }}{% endif %}")).toEqual(["a", "b", "c", "d", "e | title", "f", "g"]);
     expect(() => suite("{% if vip %}{{ name }}{% endif %}", "{ x: 1 }")).toThrow('no var called "vip"');
     expect(() => suite("{% if vip %}{{ name }}{% endif %}", "{ vip: true }")).toThrow('no var called "name"');
-    // an expression is the var of that very name
-    expect(() => suite('{{ items | join(", ") }}', "{ x: 1 }")).toThrow('no var called "items | join(", ")"');
+    // another filter makes it the var of that very name, and a case can always set one
+    expect(() => suite("{{ items | title }}", "{ x: 1 }")).toThrow('no var called "items | title"');
+    const s = suite("{{ day | upper }} {{ day | title }}", '{ "day | upper": MON, "day | title": Mon }');
+    expect(requestOf(s, s.cases[0]).prompt).toBe("MON Mon");
   });
 
   it("repeats a part for each item of a list, written in the case", () => {
@@ -84,7 +86,8 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
-      ["{% if a | upper == 'X' %}A{% endif %}", "{% if a | upper == 'X' %}"],
+      ["{% if a | title == 'X' %}A{% endif %}", "{% if a | title == 'X' %}"],
+      ["{% if a | join('x', 'y') %}A{% endif %}", "{% if a | join('x', 'y') %}"],
       ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
       ["{% if a not %}A{% endif %}", "{% if a not %}"],
       ["{% if a %}A{% else %}B{% elif b %}C{% endif %}", "{% elif b %}"],

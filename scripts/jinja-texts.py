@@ -27,11 +27,14 @@ TEMPLATES = [
     "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
     "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
     "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
+    "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
+    "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
+    "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
 ]
 VARS = [
-    {"name": "Ada", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
-    {"name": "Bo", "polite": False, "tone": "warm", "count": 0, "notes": [], "people": [], "pairs": [], "areas": {}},
-    {"name": "Cy {{ x }}", "polite": True, "tone": None, "count": 12, "notes": ["x"], "people": [{"name": "", "lead": False, "age": 0}], "pairs": [["{{ a }}", "q"]], "areas": {"north": "Bo"}},
+    {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
+    {"name": "Bo", "note": "", "polite": False, "tone": "warm", "count": 0, "notes": [], "people": [], "pairs": [], "areas": {}},
+    {"name": "Cy {{ x }}", "note": "\U0001f600 ok\u2028", "polite": True, "tone": None, "count": 12, "notes": ["x"], "people": [{"name": "", "lead": False, "age": 0}], "pairs": [["{{ a }}", "q"]], "areas": {"north": "Bo"}},
 ]
 
 env = Environment()

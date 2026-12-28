@@ -3,6 +3,7 @@
  "vars": [
   {
    "name": "Ada",
+   "note": "It's <b>\u00e9</b> & \"so\"\nline two\n\n  three\n",
    "polite": true,
    "tone": "formal",
    "count": 3,
@@ -39,6 +40,7 @@
   },
   {
    "name": "Bo",
+   "note": "",
    "polite": false,
    "tone": "warm",
    "count": 0,
@@ -49,6 +51,7 @@
   },
   {
    "name": "Cy {{ x }}",
+   "note": "\ud83d\ude00 ok\u2028",
    "polite": true,
    "tone": null,
    "count": 12,
@@ -216,6 +219,30 @@
     "nobodyTrueBosouth",
     "nobody",
     "nobodyTrue"
+   ]
+  },
+  {
+   "template": "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
+   "filled": [
+    "one, two {{ x }}/onetwo {{ x }}/2/ADA/ada/none/Ada",
+    "//0/BO/bo/none/Bo",
+    "x/x/1/CY {{ X }}/cy {{ x }}/none/Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
+   "filled": [
+    "[{\"age\": 36, \"lead\": true, \"name\": \"Ada\"}, {\"age\": 4.5, \"lead\": false, \"name\": \"Bo\"}] [[\"a\", 1], [\"b\", null]] {\"north\": \"Ada\", \"south\": 2} \"Ada\" \"It\\u0027s \\u003cb\\u003e\\u00e9\\u003c/b\\u003e \\u0026 \\\"so\\\"\\nline two\\n\\n  three\\n\" It&#39;s &lt;b&gt;\u00e9&lt;/b&gt; &amp; &#34;so&#34;\nline two\n\n  three\n It's <b>\u00e9</b> & \"so\"\n   line two\n\n     three\n It's <b>\u00e9</b> & \"so\"\n    line two\n\n      three\n",
+    "[] [] {} \"Bo\" \"\"   ",
+    "[{\"age\": 0, \"lead\": false, \"name\": \"\"}] [[\"{{ a }}\", \"q\"]] {\"north\": \"Bo\"} \"Cy {{ x }}\" \"\\ud83d\\ude00 ok\\u2028\" \ud83d\ude00 ok\u2028 \ud83d\ude00 ok\n \ud83d\ude00 ok\n"
+   ]
+  },
+  {
+   "template": "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
+   "filled": [
+    "AONETWO {{ X }}",
+    "",
+    "AX"
    ]
   }
  ]
