@@ -89,3 +89,8 @@ const systemPrompt = ["You must", ...items].join("\\n");
     expect(scanSource(code, "a.ts").map((f) => f.name)).toEqual(["systemPrompt"]);
   });
 });
+
+it("scan leaves out variables that are joined, unless the name says prompt", () => {
+  const code = 'message = "\\n".join(parts)\nerror_message = "; ".join(e.text for e in errors)\nsystem_prompt = "\\n\\n".join(parts)\ndef messages_to_prompt(messages):\n    return "\\n".join(m["content"] for m in messages)\n';
+  expect(scanSource(code, "a.py").map((p) => p.name)).toEqual(["system_prompt"]);
+});

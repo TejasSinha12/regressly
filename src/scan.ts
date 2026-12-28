@@ -297,7 +297,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       if (languageOf(path) === "js" && /^[\w#.[\]=-]+$/.test(error.text ?? "")) continue;
       if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && !/^_?(?:is|has|should|can|use|show|on|handle|set|with)(?:_|[A-Z])/.test(own) && /built with code/.test(error.message)
         // many lists are joined for a log or an error, so those need a name that says prompt
-        && !(/a list with code/.test(error.message) && (!/prompt|instruction|system/i.test(own) || /^register/.test(own)))) {
+        && !(/a list with code|a string, then \.join\(\)/.test(error.message) && (!/prompt|instruction|system/i.test(own) || /^(?:register|types|messages_to)/.test(own)))) {
         const line = definitionLine(source, name, path);
         found.push({ file: path, line, name, vars: [], preview: "", unreadable: error.message.replace(/^[^:]*: /, "").split(". ")[0] });
       }
