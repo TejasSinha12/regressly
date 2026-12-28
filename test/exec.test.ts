@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -41,15 +42,15 @@ describe("exec: models", () => {
   });
 
   it("says why the app gave no answer, and leaves no files behind", async () => {
-    const left = async () => (await readdir(tmpdir())).filter((f) => f.startsWith("regressly-exec-")).length;
-    const before = await left();
     await expect(execProvider(await app('throw new Error("no database")')).complete(request)).rejects.toThrow(/ended with exit code 1: .*no database/);
     await expect(execProvider("regressly-no-such-program").complete(request)).rejects.toThrow(/ended with exit code \d+/);
     await expect(execProvider(await app("setInterval(() => {}, 1000)"), 300).complete(request)).rejects.toThrow(/gave no answer in 0\.3 seconds/);
     for (const [result, why] of [["oops", /not JSON/], ['{"toolCalls":["a"]}', /not a list of \{ name, input \}/], ['{"cost":"free"}', /"cost" that is not a number/], ['{"tools":[]}', /"tools", which regressly doesn't know/]] as const) {
       await expect(execProvider(await app(`writeFileSync(process.env.REGRESSLY_RESULT, ${JSON.stringify(result)})`)).complete(request)).rejects.toThrow(why);
     }
-    expect(await left()).toBeLessThanOrEqual(before);
+    const failed = await execProvider(await app("console.error(process.env.REGRESSLY_REQUEST); process.exit(1)")).complete(request).catch((e: Error) => e.message);
+    const file = /: (\S+request\.json)$/.exec(failed as string)![1];
+    expect(existsSync(file)).toBe(false);
   });
 
   it("is run again every time, since the app can change behind the same command", async () => {
@@ -93,5 +94,35 @@ describe("exec: models", () => {
     expect(saved.stdout).toContain("before: Refunds within 30 days.\n      now:    No refunds.");
     expect((await cli("init", "--ci")).stderr).toMatch(/can't write a workflow for tests that run your app/);
     expect(await readFile(join(repo, ".regressly/.gitignore"), "utf8")).toContain("last.json");
+  });
+});
+
+describe("the run check", () => {
+  const answers = async (expected: string, prompt = "hi", vars = "{}") => (await run([parseSuite(`model: echo\nprompt: ${JSON.stringify(prompt)}\ncases: [{ name: a, vars: ${vars}, expect: [${expected}] }]`, "bot.yaml")])).suites[0].cases[0];
+  const check = async (code: string) => `{ run: ${JSON.stringify(await app(code))} }`;
+
+  it("passes on exit code 0, and gives what the script printed as the reason otherwise", async () => {
+    const short = await check('const a = readFileSync(0, "utf8"); if (a.length > 5) { console.log(`too long: ${a}`); process.exit(1); }');
+    expect((await answers(short)).pass).toBe(true);
+    const long = await answers(short, "a long answer");
+    expect(long).toMatchObject({ pass: false, checks: [{ reason: "too long: a long answer" }] });
+    expect(long.error).toBeUndefined();
+    expect((await answers(await check('throw new Error("boom")'))).checks[0].reason).toMatch(/boom/);
+    expect((await answers(await check("process.exit(3)"))).checks[0].reason).toMatch(/ended with exit code 3$/);
+  });
+
+  it("gives the script the case, also a var the shell would run", async () => {
+    const same = await check('const c = JSON.parse(readFileSync(process.env.REGRESSLY_CASE, "utf8")); process.exit(c.vars.q === "$(exit 1)" && c.name === "a" && c.prompt === "Q $(exit 1)" && c.toolCalls.length === 0 ? 0 : 1);');
+    expect((await answers(same, "Q {{q}}", '{ q: "$(exit 1)" }')).pass).toBe(true);
+    await expect(answers('{ run: "echo {{q}}" }', "Q {{q}}", "{ q: x }")).rejects.toThrow(/"run" can't hold \{\{q\}\}, since the shell would run/);
+    expect(() => parseSuite('prompt: "{{q}}"\nexpect: [{ run: "echo {{q}}" }]\ncases: [{ vars: { q: x } }]', "bot.yaml")).toThrow(/can't hold/);
+    expect(() => parseSuite("prompt: a\ncases: [{ expect: [{ run: 5 }] }]", "bot.yaml")).toThrow(/"run" needs a command/);
+  });
+
+  it("is no verdict when the script isn't there", async () => {
+    const c = await answers("{ run: regressly-no-such-program }");
+    expect(c.pass).toBe(false);
+    // Windows has its own exit code for this
+    if (process.platform !== "win32") expect(c.error).toMatch(/a check could not be run: regressly-no-such-program ended with exit code 127/);
   });
 });

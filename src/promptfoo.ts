@@ -55,7 +55,7 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
   const type = String(assertion.type ?? "");
   const { value, threshold } = assertion;
   const left = (why: string) => ({ left: `${type || "an assertion without a type"}: ${why}` });
-  if (typeof value === "string" && /^file:\/\//.test(value)) return left(/^(?:python|javascript|ruby)$/.test(type) ? `it runs code, ${value.slice(7)}` : `its value is in ${value.slice(7)}`);
+  if (typeof value === "string" && /^file:\/\//.test(value)) return left(/^(?:python|javascript|ruby)$/.test(type) ? `it runs code, ${value.slice(7)}; a run check can do that` : `its value is in ${value.slice(7)}`);
   if (assertion.transform) return left("it checks a changed answer (transform)");
   const not = type.startsWith("not-");
   const kind = not ? type.slice(4) : type;
@@ -109,7 +109,7 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
     case "python":
     case "ruby":
     case "webhook":
-      return left("it runs code");
+      return left("it runs code; a run check can do that");
     default:
       return left("regressly has no such check");
   }

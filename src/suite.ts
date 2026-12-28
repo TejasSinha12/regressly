@@ -183,6 +183,9 @@ function varList(raw: unknown, vars: Record<string, string>, names: Set<string>)
  * JSON, like 2 or true, matches both the text and the value, and min and max get a number.
  */
 function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<string>, where: string): unknown {
+  // a text from a CSV must never become part of a shell command
+  const inCommand = isMap(entry) && typeof entry.run === "string" ? [...entry.run.matchAll(PLACEHOLDER)].find((m) => names.has(m[1])) : undefined;
+  if (inCommand) throw new SuiteError(`${where}: "run" can't hold {{${inCommand[1]}}}, since the shell would run what is in it. The script finds the case's vars in the JSON file $REGRESSLY_CASE`);
   const filled = fillCheck(entry, vars, names, where);
   if (!isMap(entry) || !isMap(filled)) return filled;
   for (const type of LIST_CHECKS) {

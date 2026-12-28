@@ -53,6 +53,8 @@ export type Check =
   | { type: "tool-call"; name: string; args?: Record<string, unknown>; times?: number }
   /** The model called none of these tools; with no names, no tool at all. */
   | { type: "no-tool-call"; names: string[] }
+  /** A script of the project looks at the answer; see exec.ts. */
+  | { type: "run"; command: string }
   /** Graded by a model against a rule in plain words; see judge.ts. */
   | { type: "judge"; rule: string };
 
@@ -73,7 +75,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "run", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -231,6 +233,9 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, names: list.map((v) => (v as string).trim()) };
     }
+    case "run":
+      if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "run" needs a command that reads the answer, e.g. "run: node regressly/valid-sql.mjs"`);
+      return { type, command: value.trim() };
     case "judge":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "judge" needs a rule in words, e.g. "judge: answers politely"`);
       return { type, rule: value.trim() };
@@ -290,6 +295,8 @@ export function describe(check: Check): string {
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
+    case "run":
+      return `run "${shorten(check.command, 60)}"`;
     case "judge":
       return `judge "${shorten(check.rule, 50)}"`;
   }
@@ -716,6 +723,9 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "no-tool-call":
       // checked in run.ts with the tool calls; text alone has none
       return runToolCheck(check, [], output);
+    case "run":
+      // run in run.ts; this function never waits
+      return fail("a run check needs its command to be run");
     case "judge":
       // judged in run.ts, which has the model; this is only reached without one
       return fail("a judge check needs a model to grade it");

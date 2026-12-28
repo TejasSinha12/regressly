@@ -13,6 +13,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - A comparison counts the answers that changed though their case still passes. `--verbose`, the pull request comment and the HTML
   report show them before and after.
 - `mistral:`, `deepseek:`, `xai:` and `together:` models, each with its own key.
+- Check `run: node regressly/check.mjs`: a script of yours reads the answer and says if it is good.
 - `attach: fixtures/receipt.jpg` sends images and PDFs with the prompt, to Claude and OpenAI-compatible models.
 - Checks `icontains-all` and `icontains-any`: a list of texts, in any case.
 - `regressly test` runs YAML test files against Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama or any

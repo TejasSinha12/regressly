@@ -90,8 +90,8 @@ tests:
   });
 
   it("says what it left out, in the file too", () => {
-    expect(reply.left).toEqual(['python: it runs code, check.py (case "long")', "provider my-provider.js: regressly has no such provider"]);
-    expect(reply.text).toContain("# Not brought over:\n#   python: it runs code, check.py (case \"long\")\n");
+    expect(reply.left).toEqual(['python: it runs code, check.py; a run check can do that (case "long")', "provider my-provider.js: regressly has no such provider"]);
+    expect(reply.text).toContain("# Not brought over:\n#   python: it runs code, check.py; a run check can do that (case \"long\")\n");
   });
 
   it("reads a chat, rows of a CSV file, and a function's own names for the vars", () => {

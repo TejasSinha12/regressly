@@ -2,7 +2,7 @@ import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
-import { isExec } from "./exec.js";
+import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
 import { render, type Case, type Suite } from "./suite.js";
@@ -196,6 +196,15 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
   }
   if (check.type === "tool-call" || check.type === "no-tool-call") return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text) };
+  if (check.type === "run") {
+    const c = job.suite.cases[job.index];
+    try {
+      return { result: await runScript(name, check.command, answer.text, { name: c.name, vars: c.vars, prompt: request.prompt, toolCalls: answer.toolCalls ?? [] }) };
+    } catch (error) {
+      if (!(error instanceof ProviderError)) throw error;
+      return { result: { check: name, pass: false, reason: "not run" }, error: `a check could not be run: ${error.message}` };
+    }
+  }
   if (check.type !== "judge") return { result: runCheck(check, answer.text) };
   // no point paying a judge to grade an answer that never came
   if (answer.refused) return { result: { check: name, pass: false, reason: "not judged: the model refused" } };

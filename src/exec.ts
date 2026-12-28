@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plain } from "./checks.js";
+import { plain, type CheckResult } from "./checks.js";
 import { ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
 
 /** `exec:python app/answer.py`: the app itself answers, with its own search, tools and model calls. */
@@ -38,39 +38,79 @@ export function execProvider(command: string, maxTime = MAX_TIME): Provider {
   };
 }
 
-function answerOf(command: string, request: Request, env: Record<string, string>, maxTime: number): Promise<string> {
+/** How a command ended, and what it printed. */
+interface Ended {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  out: string;
+  errors: string;
+}
+
+/** Runs a command with `input` as its standard input. It rejects only when the command could not run to its end. */
+function runCommand(command: string, input: string, env: Record<string, string>, maxTime: number): Promise<Ended> {
   return new Promise((resolve, reject) => {
     // through the shell, as in package.json scripts, so quotes, && and $VARS work
     const child = spawn(command, { shell: true, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let errors = "";
-    const fail = (why: string) => {
-      // the last lines say what went wrong: a Python traceback ends with the error. Node writes where it happened after it
-      const last = plain(errors).split("\n").filter((line) => line.trim() && !/^\s+at |^\s*[\^~]+\s*$|^Node\.js v/.test(line)).slice(-3).join(" ").replace(/\s+/g, " ").slice(-300);
-      reject(new ProviderError(`${command} ${why}${last ? `: ${last}` : ""}`));
-    };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       // a process the command started may still hold these open
       child.stdout.destroy();
       child.stderr.destroy();
-      fail(`gave no answer in ${maxTime / 1000} seconds`);
+      reject(new ProviderError(`${command} gave no answer in ${maxTime / 1000} seconds${lastLines(errors)}`));
     }, maxTime);
     child.stdout.on("data", (data: Buffer) => out.push(data));
     child.stderr.on("data", (data: Buffer) => (errors = (errors + data).slice(-4000)));
     // a command that doesn't read its input closes it early
     child.stdin.on("error", () => {});
-    child.stdin.end(request.prompt);
+    child.stdin.end(input);
     child.on("error", (error) => {
       clearTimeout(timer);
-      fail(`could not be started (${error.message})`);
+      reject(new ProviderError(`${command} could not be started (${error.message})`));
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      if (code === 0) resolve(Buffer.concat(out).toString("utf8").replace(/\r?\n$/, ""));
-      else fail(signal ? `was stopped by ${signal}` : `ended with exit code ${code}`);
+      resolve({ code, signal, out: Buffer.concat(out).toString("utf8").replace(/\r?\n$/, ""), errors });
     });
   });
+}
+
+/** ": " and the last lines, which say what went wrong: a Python traceback ends with the error. Node writes where it happened after it. */
+function lastLines(text: string): string {
+  const last = plain(text).split("\n").filter((line) => line.trim() && !/^\s+at |^\s*[\^~]+\s*$|^Node\.js v/.test(line)).slice(-3).join(" ").replace(/\s+/g, " ").trim().slice(-300);
+  return last && `: ${last}`;
+}
+
+const howItEnded = ({ code, signal }: Ended) => (signal ? `was stopped by ${signal}` : `ended with exit code ${code}`);
+
+async function answerOf(command: string, request: Request, env: Record<string, string>, maxTime: number): Promise<string> {
+  const ended = await runCommand(command, request.prompt, env, maxTime);
+  if (ended.code !== 0) throw new ProviderError(`${command} ${howItEnded(ended)}${lastLines(ended.errors)}`);
+  return ended.out;
+}
+
+/** A check may take this long: it reads one answer. */
+const MAX_CHECK_TIME = 60_000;
+
+/**
+ * The `run` check: a script of the project says if the answer is good, for rules no other check knows ("this SQL runs").
+ * The answer is its standard input, and exit code 0 passes. What it prints otherwise is the reason. The case's vars, prompt and
+ * tool calls are in the JSON file $REGRESSLY_CASE.
+ */
+export async function runScript(name: string, command: string, answer: string, about: object, maxTime = MAX_CHECK_TIME): Promise<CheckResult> {
+  const dir = await mkdtemp(join(tmpdir(), "regressly-exec-"));
+  try {
+    const file = join(dir, "case.json");
+    await writeFile(file, JSON.stringify(about));
+    const ended = await runCommand(command, answer, { REGRESSLY_CASE: file }, maxTime);
+    if (ended.code === 0) return { check: name, pass: true };
+    // the shell's own codes for a program that isn't there or can't be run: that says nothing about the answer
+    if (ended.code === 126 || ended.code === 127) throw new ProviderError(`${command} ${howItEnded(ended)}${lastLines(ended.errors)}`);
+    return { check: name, pass: false, reason: lastLines(ended.out || ended.errors).slice(2) || `${command} ${howItEnded(ended)}` };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 const SHAPE = `{ "toolCalls": [{ "name": "get_order", "input": { "id": "123" } }], "inputTokens": 900, "outputTokens": 80, "cost": 0.002 }, each of them optional`;

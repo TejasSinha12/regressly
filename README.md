@@ -125,6 +125,7 @@ cases:
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
 | `tool-call: name` / `tool-call: { name, args, times }` | came with a call to that tool (with these arguments, exact or loose; exactly so many times); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
+| `run: command` | satisfies your own script, see [below](#your-own-checks) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
 A check can use the case's vars, so one shared check can hold a different answer for every case:
@@ -726,6 +727,31 @@ which don't have it), and `temperature` for
 OpenAI-compatible models (default 0; OpenAI's reasoning models only take their own temperature, so it is left out for
 them). A refused or cut-off answer fails its case with that reason.
 
+### Your own checks
+
+For a rule no other check knows, `run:` gives the answer to a script of yours:
+
+```yaml
+expect:
+  - run: node regressly/sums-up.mjs
+```
+
+```js
+// regressly/sums-up.mjs
+import { readFileSync } from "node:fs";
+const { items, total } = JSON.parse(readFileSync(0, "utf8")); // the answer
+const sum = items.reduce((all, item) => all + item.price, 0);
+if (sum !== total) {
+  console.log(`the items add up to ${sum}, but the total says ${total}`);
+  process.exit(1);
+}
+```
+
+Exit code 0 passes. Any other fails the case, with what the script printed as the reason. The case's `name`, `vars`, `prompt` and
+`toolCalls` are in the JSON file `$REGRESSLY_CASE`; a var can't be put into the command itself, where the shell would run it. A
+script that isn't there says nothing about the answer, so the case counts as not run. With `--compare main`, today's script
+checks both sides. Like `exec:` models, these run commands from the test file on your machine.
+
 ## Models
 
 | Write | Uses | Needs |
@@ -1111,8 +1137,8 @@ bigger, more mature eval frameworks with many more providers and metrics. If you
 
 Coming from promptfoo, `regressly import promptfooconfig.yaml` writes a test file for each of its prompts: the prompts are read
 from where they are, tests from the YAML and from CSV files become cases, and assertions the checks with the same meaning
-(`icontains-any`, `is-json`, `llm-rubric`, `latency` and so on). What regressly has no equal for, such as Python assertions,
-is listed when it runs and at the top of each file. A case that loses its only assertion gets a check that fails until you
+(`icontains-any`, `is-json`, `llm-rubric`, `latency` and so on). What can't be turned into a check, such as Python assertions
+(rewrite those as [`run:` scripts](#your-own-checks)), is listed when it runs and at the top of each file. A case that loses its only assertion gets a check that fails until you
 write one, so nothing passes by accident.
 
 regressly is narrower on purpose. It is one small CLI with no account or server, and it is built around three
