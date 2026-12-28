@@ -27,6 +27,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   dataclasses, TypedDicts, LangChain, the Vercel AI SDK and the OpenAI Agents SDK. Prompts built from constants of other
   files are read whole, also from an object, class or dict of prompts (`name: Prompts.ask` points at one), and an answer
   schema may hold itself. No app code is run.
+- Pydantic's own types and limits are read as pydantic sends them (`PositiveInt`, `conint()`, `StringConstraints`, `Decimal` and
+  more), checked against the real pydantic.
 - Prompts written straight into a call are read by the function and what they are given as: `plan.system`,
   `triage_agent.instructions`. So are DSPy signatures, and prompts written as a list of lines that is joined.
 - Tools of Anthropic's SDK (`betaZodTool`), Mastra (`createTool`) and MCP servers (`registerTool`, `@mcp.tool()`), and

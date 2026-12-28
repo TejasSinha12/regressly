@@ -201,7 +201,10 @@ cases:
 ```
 
 Known types are `str`, `int`, `float`, `bool`, `list[...]`, `dict[...]`, `set`, `tuple`, `Optional` and unions,
-`Literal`, `datetime`/`date`/`UUID`, Enum classes, type aliases and other models in the same file. Like the
+`Literal`, `datetime`/`date`/`UUID`, Enum classes, type aliases and other models in the same file. So are pydantic's own
+types (`PositiveInt`, `EmailStr`, `HttpUrl`, `Decimal`, `Path`, `JsonValue` and about 50 more) and limits, however they are
+written: `Field(ge=1)`, `conint(ge=1)`, `Annotated[int, Ge(1)]`, `StringConstraints(...)`. `ClassVar` fields are left out,
+and validators and serializers are passed over, as pydantic does in the schema it sends. Like the
 LangChain and Agents SDK readers, `@tool(parse_docstring=True)` and the Agents SDK take each parameter's
 description from the docstring's `Args:` section, and the Agents SDK's schemas are strict (every field required,
 nothing else allowed). A model or Enum imported from another file of the app is read
@@ -211,7 +214,8 @@ default made by calling code, is refused by name.
 Two small differences from pydantic's own output: nested models are written in place instead of `$defs`/`$ref`, and
 the `title` labels pydantic adds are left out. Apart from those, the schemas are tested against real pydantic 2.12
 output for models that use every type above ([test/fixtures/pydantic](../test/fixtures/pydantic); rerun
-`scripts/pydantic-schemas.py` with another pydantic version to check it).
+`scripts/pydantic-schemas.py` with another pydantic version to check it), and the types and limits field by field against
+2.14 (`types.json`, from `scripts/pydantic-types.py`).
 
 The Agents SDK's `@function_tool` is checked the same way, against real `openai-agents` 0.28 output
 ([test/fixtures/agents](../test/fixtures/agents), saved by `scripts/agents-schemas.py`): docstring `Args:`,

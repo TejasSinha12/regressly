@@ -275,7 +275,8 @@ triage = Agent(name="Triage", instructions="You send the customer on.")         
 ```
 
 When one function gives the same key several texts, `return: 2` reads the second. The docstring of a DSPy signature is
-its prompt, and is called by the class (`name: PolishPage`). It holds the instructions; the fields DSPy adds are not in it.
+its prompt, and is called by the class (`name: PolishPage`). When the app reads a prompt from a file
+(`Path("system.md").read_text()`, `readFileSync(...)`), regressly names that file, and the test points there. It holds the instructions; the fields DSPy adds are not in it.
 
 A value joined to the text (`"Rules: " + rules`) becomes a var as well, and a list of lines is joined as the app joins it
 (`[ROLE, "Answer in JSON."].join("\n")`, `"\n".join([...])`) when every line is written out. When code builds the prompt
@@ -297,7 +298,8 @@ Found 20 prompts regressly can read from the code:
 ```
 
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
-their `{{placeholders}}` or `{placeholders}`. For a template with `{% if %}` or loops it says that a test needs the finished text.
+their `{{placeholders}}` or `{placeholders}`. Code, SQL, error messages and stand-ins of the tests that sit in strings are
+left out. For a template with `{% if %}` or loops it says that a test needs the finished text.
 
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:
