@@ -198,7 +198,8 @@ For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }
 `in`, `<`, `| length` and `is defined` work too. `{% for note in notes %}` repeats its part for each item of a list in the case
 (`notes: [{ title: Late parcel }, { title: Refund }]`). The filters `join`, `length`, `default`, `tojson`, `indent`,
 `upper`, `lower`, `trim` and `escape` do what they do in Jinja; `{{ day | title }}`, with any other, is a var of that very name. White space is
-kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. `{% include "system/rules.md" %}`
+kept as Jinja does by default. When the app's Jinja `Environment` sets `trim_blocks` or `lstrip_blocks`, say so, or the test
+gets empty lines the app doesn't send: `jinja: { trim-blocks: true, lstrip-blocks: true }`. `{% include "system/rules.md" %}`
 is read from the file's own folder or one above it. `{{ tone if tone else "calm" }}`, `{% set who = name ~ "!" %}`
 (also with a list or a map) and `words[tone]` are filled in too. A file with macros or `{% extends %}` is refused: test its
 finished text.

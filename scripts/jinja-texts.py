@@ -43,5 +43,15 @@ VARS = [
     {"name": "Cy {{ x }}", "note": "\U0001f600 ok\u2028", "polite": True, "tone": None, "count": 12, "notes": ["x"], "people": [{"name": "", "lead": False, "age": 0}], "pairs": [["{{ a }}", "q"]], "areas": {"north": "Bo"}},
 ]
 
+# {% tags %} on lines of their own, for trim_blocks and lstrip_blocks
+BLOCKS = [
+    "A\n  {% if polite %}\n    Be kind.\n  {% else %}\n    Be brief.\n  {% endif %}\n\nB {% if tone %}x{% endif %}\n{{ name }}\n",
+    "  {% for n in notes %}\n- {{ n }}\n  {% endfor %}\n  {# note #}\n  C {# note #}\n\t{% if polite %}  {% if count %}\nD{% endif %}{% endif %}\n E",
+    "A\n  {%+ if polite %}\nB\n  {% endif +%}\nC\n  {%- if polite -%}\n  D\n  {% endif -%}\n\n  {% if count %}\n  E{% endif %}  {{ name }}\n  {% if tone %}F{% endif %}\n",
+]
 env = Environment()
-print(json.dumps({"jinja2": version("jinja2"), "vars": VARS, "texts": [{"template": t, "filled": [env.from_string(t).render(v) for v in VARS]} for t in TEMPLATES]}, indent=1))
+blocks = [
+    {"template": t, "trim": trim, "lstrip": lstrip, "filled": [Environment(trim_blocks=trim, lstrip_blocks=lstrip).from_string(t).render(v) for v in VARS]}
+    for t in BLOCKS + TEMPLATES for trim, lstrip in ((True, True), (True, False), (False, True))
+]
+print(json.dumps({"jinja2": version("jinja2"), "vars": VARS, "texts": [{"template": t, "filled": [env.from_string(t).render(v) for v in VARS]} for t in TEMPLATES], "blocks": blocks}, indent=1))

@@ -294,8 +294,11 @@
           "type": "boolean"
         },
         "jinja": {
-          "description": "true when the app fills in a prompt file, or a prompt in a YAML or JSON file, with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %} and {% include %} are read with each case's vars.",
-          "type": "boolean"
+          "description": "true when the app fills in a prompt file, or a prompt in a YAML or JSON file, with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %}, {% set %} and {% include %} are read with each case's vars. Or the settings of the app's Jinja that change its white space: { trim-blocks: true, lstrip-blocks: true }.",
+          "type": ["boolean", "object"],
+          "properties": { "trim-blocks": { "type": "boolean" }, "lstrip-blocks": { "type": "boolean" } },
+          "minProperties": 1,
+          "additionalProperties": false
         }
       }
     },

@@ -293,5 +293,907 @@
     "ymore3"
    ]
   }
+ ],
+ "blocks": [
+  {
+   "template": "A\n  {% if polite %}\n    Be kind.\n  {% else %}\n    Be brief.\n  {% endif %}\n\nB {% if tone %}x{% endif %}\n{{ name }}\n",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "A\n    Be kind.\n\nB xAda",
+    "A\n    Be brief.\n\nB xBo",
+    "A\n    Be kind.\n\nB Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "A\n  {% if polite %}\n    Be kind.\n  {% else %}\n    Be brief.\n  {% endif %}\n\nB {% if tone %}x{% endif %}\n{{ name }}\n",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "A\n      Be kind.\n  \nB xAda",
+    "A\n      Be brief.\n  \nB xBo",
+    "A\n      Be kind.\n  \nB Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "A\n  {% if polite %}\n    Be kind.\n  {% else %}\n    Be brief.\n  {% endif %}\n\nB {% if tone %}x{% endif %}\n{{ name }}\n",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "A\n\n    Be kind.\n\n\nB x\nAda",
+    "A\n\n    Be brief.\n\n\nB x\nBo",
+    "A\n\n    Be kind.\n\n\nB \nCy {{ x }}"
+   ]
+  },
+  {
+   "template": "  {% for n in notes %}\n- {{ n }}\n  {% endfor %}\n  {# note #}\n  C {# note #}\n\t{% if polite %}  {% if count %}\nD{% endif %}{% endif %}\n E",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "- one\n- two {{ x }}\n  C   D E",
+    "  C  E",
+    "- x\n  C   D E"
+   ]
+  },
+  {
+   "template": "  {% for n in notes %}\n- {{ n }}\n  {% endfor %}\n  {# note #}\n  C {# note #}\n\t{% if polite %}  {% if count %}\nD{% endif %}{% endif %}\n E",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "  - one\n  - two {{ x }}\n      C \t  D E",
+    "      C \t E",
+    "  - x\n      C \t  D E"
+   ]
+  },
+  {
+   "template": "  {% for n in notes %}\n- {{ n }}\n  {% endfor %}\n  {# note #}\n  C {# note #}\n\t{% if polite %}  {% if count %}\nD{% endif %}{% endif %}\n E",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "\n- one\n\n- two {{ x }}\n\n\n  C \n  \nD\n E",
+    "\n\n  C \n\n E",
+    "\n- x\n\n\n  C \n  \nD\n E"
+   ]
+  },
+  {
+   "template": "A\n  {%+ if polite %}\nB\n  {% endif +%}\nC\n  {%- if polite -%}\n  D\n  {% endif -%}\n\n  {% if count %}\n  E{% endif %}  {{ name }}\n  {% if tone %}F{% endif %}\n",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "A\n  B\n\nCD\n  E  Ada\nF",
+    "A\n  \nC  Bo\nF",
+    "A\n  B\n\nCD\n  E  Cy {{ x }}\n"
+   ]
+  },
+  {
+   "template": "A\n  {%+ if polite %}\nB\n  {% endif +%}\nC\n  {%- if polite -%}\n  D\n  {% endif -%}\n\n  {% if count %}\n  E{% endif %}  {{ name }}\n  {% if tone %}F{% endif %}\n",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "A\n  B\n  \nCD\n    E  Ada\n  F",
+    "A\n  \nC  Bo\n  F",
+    "A\n  B\n  \nCD\n    E  Cy {{ x }}\n  "
+   ]
+  },
+  {
+   "template": "A\n  {%+ if polite %}\nB\n  {% endif +%}\nC\n  {%- if polite -%}\n  D\n  {% endif -%}\n\n  {% if count %}\n  E{% endif %}  {{ name }}\n  {% if tone %}F{% endif %}\n",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "A\n  \nB\n\nCD\n\n  E  Ada\nF",
+    "A\n  \nC  Bo\nF",
+    "A\n  \nB\n\nCD\n\n  E  Cy {{ x }}\n"
+   ]
+  },
+  {
+   "template": "Hi {{ name }}.\n{% if polite %}\nBe kind.\n{% endif %}\nBye.\n",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada.\nBe kind.\nBye.",
+    "Hi Bo.\nBye.",
+    "Hi Cy {{ x }}.\nBe kind.\nBye."
+   ]
+  },
+  {
+   "template": "Hi {{ name }}.\n{% if polite %}\nBe kind.\n{% endif %}\nBye.\n",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Hi Ada.\nBe kind.\nBye.",
+    "Hi Bo.\nBye.",
+    "Hi Cy {{ x }}.\nBe kind.\nBye."
+   ]
+  },
+  {
+   "template": "Hi {{ name }}.\n{% if polite %}\nBe kind.\n{% endif %}\nBye.\n",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada.\n\nBe kind.\n\nBye.",
+    "Hi Bo.\n\nBye.",
+    "Hi Cy {{ x }}.\n\nBe kind.\n\nBye."
+   ]
+  },
+  {
+   "template": "Hi {{name}}.\n{%- if polite %}\nBe kind.\n{%- endif %}\nBye.\n\n",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada.Be kind.Bye.\n",
+    "Hi Bo.Bye.\n",
+    "Hi Cy {{ x }}.Be kind.Bye.\n"
+   ]
+  },
+  {
+   "template": "Hi {{name}}.\n{%- if polite %}\nBe kind.\n{%- endif %}\nBye.\n\n",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Hi Ada.Be kind.Bye.\n",
+    "Hi Bo.Bye.\n",
+    "Hi Cy {{ x }}.Be kind.Bye.\n"
+   ]
+  },
+  {
+   "template": "Hi {{name}}.\n{%- if polite %}\nBe kind.\n{%- endif %}\nBye.\n\n",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada.\nBe kind.\nBye.\n",
+    "Hi Bo.\nBye.\n",
+    "Hi Cy {{ x }}.\nBe kind.\nBye.\n"
+   ]
+  },
+  {
+   "template": "{% if polite -%}\n  Be kind.\n{%- else -%}\n  Be brief.\n{%- endif %} Bye, {{- name -}} !",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Be kind. Bye,Ada!",
+    "Be brief. Bye,Bo!",
+    "Be kind. Bye,Cy {{ x }}!"
+   ]
+  },
+  {
+   "template": "{% if polite -%}\n  Be kind.\n{%- else -%}\n  Be brief.\n{%- endif %} Bye, {{- name -}} !",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Be kind. Bye,Ada!",
+    "Be brief. Bye,Bo!",
+    "Be kind. Bye,Cy {{ x }}!"
+   ]
+  },
+  {
+   "template": "{% if polite -%}\n  Be kind.\n{%- else -%}\n  Be brief.\n{%- endif %} Bye, {{- name -}} !",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Be kind. Bye,Ada!",
+    "Be brief. Bye,Bo!",
+    "Be kind. Bye,Cy {{ x }}!"
+   ]
+  },
+  {
+   "template": "{% if tone == 'formal' %}Dear{% elif tone == \"warm\" %}Hello{% elif polite %}Hi{% else %}Hey{% endif %} {{ name }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Dear Ada",
+    "Hello Bo",
+    "Hi Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% if tone == 'formal' %}Dear{% elif tone == \"warm\" %}Hello{% elif polite %}Hi{% else %}Hey{% endif %} {{ name }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Dear Ada",
+    "Hello Bo",
+    "Hi Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% if tone == 'formal' %}Dear{% elif tone == \"warm\" %}Hello{% elif polite %}Hi{% else %}Hey{% endif %} {{ name }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Dear Ada",
+    "Hello Bo",
+    "Hi Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% if not polite and tone != 'warm' or name == 'Ada' %}A{% else %}B{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "A",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "template": "{% if not polite and tone != 'warm' or name == 'Ada' %}A{% else %}B{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "A",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "template": "{% if not polite and tone != 'warm' or name == 'Ada' %}A{% else %}B{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "A",
+    "B",
+    "B"
+   ]
+  },
+  {
+   "template": "{% if not (polite or tone) %}A{% else %}B{% endif %}{# a note #} C {#- another -#} D",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "B CD",
+    "B CD",
+    "B CD"
+   ]
+  },
+  {
+   "template": "{% if not (polite or tone) %}A{% else %}B{% endif %}{# a note #} C {#- another -#} D",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "B CD",
+    "B CD",
+    "B CD"
+   ]
+  },
+  {
+   "template": "{% if not (polite or tone) %}A{% else %}B{% endif %}{# a note #} C {#- another -#} D",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "B CD",
+    "B CD",
+    "B CD"
+   ]
+  },
+  {
+   "template": "{% if tone is defined %}A{% endif %}{% if other is not defined %}B{% endif %}{% if tone is none %}C{% endif %}{% if tone is not none %}D{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ABD",
+    "ABD",
+    "ABC"
+   ]
+  },
+  {
+   "template": "{% if tone is defined %}A{% endif %}{% if other is not defined %}B{% endif %}{% if tone is none %}C{% endif %}{% if tone is not none %}D{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ABD",
+    "ABD",
+    "ABC"
+   ]
+  },
+  {
+   "template": "{% if tone is defined %}A{% endif %}{% if other is not defined %}B{% endif %}{% if tone is none %}C{% endif %}{% if tone is not none %}D{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ABD",
+    "ABD",
+    "ABC"
+   ]
+  },
+  {
+   "template": "{% if polite %}{% if tone %}[{{ tone }}]{% else %}[none]{% endif %}{% else %}no{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "[formal]",
+    "no",
+    "[none]"
+   ]
+  },
+  {
+   "template": "{% if polite %}{% if tone %}[{{ tone }}]{% else %}[none]{% endif %}{% else %}no{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "[formal]",
+    "no",
+    "[none]"
+   ]
+  },
+  {
+   "template": "{% if polite %}{% if tone %}[{{ tone }}]{% else %}[none]{% endif %}{% else %}no{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "[formal]",
+    "no",
+    "[none]"
+   ]
+  },
+  {
+   "template": "{% if count == 3 %}three{% endif %}{% if polite == true %}yes{% endif %}{% if count %}some{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "threeyessome",
+    "",
+    "yessome"
+   ]
+  },
+  {
+   "template": "{% if count == 3 %}three{% endif %}{% if polite == true %}yes{% endif %}{% if count %}some{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "threeyessome",
+    "",
+    "yessome"
+   ]
+  },
+  {
+   "template": "{% if count == 3 %}three{% endif %}{% if polite == true %}yes{% endif %}{% if count %}some{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "threeyessome",
+    "",
+    "yessome"
+   ]
+  },
+  {
+   "template": "{% if tone or name %}{{ name }}{% endif %}\r\n{% if (tone and polite) %}both{% endif %}\r\n",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Adaboth",
+    "Bo",
+    "Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% if tone or name %}{{ name }}{% endif %}\r\n{% if (tone and polite) %}both{% endif %}\r\n",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Adaboth",
+    "Bo",
+    "Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% if tone or name %}{{ name }}{% endif %}\r\n{% if (tone and polite) %}both{% endif %}\r\n",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Ada\nboth",
+    "Bo\n",
+    "Cy {{ x }}\n"
+   ]
+  },
+  {
+   "template": "{% for note in notes %}{{ loop.index }}. {{ note }}{% if not loop.last %}\n{% endif %}{% else %}No notes.{% endfor %} {{ name }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "1. one2. two {{ x }} Ada",
+    "No notes. Bo",
+    "1. x Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% for note in notes %}{{ loop.index }}. {{ note }}{% if not loop.last %}\n{% endif %}{% else %}No notes.{% endfor %} {{ name }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "1. one2. two {{ x }} Ada",
+    "No notes. Bo",
+    "1. x Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% for note in notes %}{{ loop.index }}. {{ note }}{% if not loop.last %}\n{% endif %}{% else %}No notes.{% endfor %} {{ name }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "1. one\n2. two {{ x }} Ada",
+    "No notes. Bo",
+    "1. x Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{%- for p in people -%}\n- {{ p.name }}{% if p.lead %} (lead){% endif %}, {{ p.age }}, {{ p.lead }}\n{% endfor %}{% if people %}{{ people.0.name }}{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "- Ada (lead), 36, True\n- Bo, 4.5, False\nAda",
+    "",
+    "- , 0, False\n"
+   ]
+  },
+  {
+   "template": "{%- for p in people -%}\n- {{ p.name }}{% if p.lead %} (lead){% endif %}, {{ p.age }}, {{ p.lead }}\n{% endfor %}{% if people %}{{ people.0.name }}{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "- Ada (lead), 36, True\n- Bo, 4.5, False\nAda",
+    "",
+    "- , 0, False\n"
+   ]
+  },
+  {
+   "template": "{%- for p in people -%}\n- {{ p.name }}{% if p.lead %} (lead){% endif %}, {{ p.age }}, {{ p.lead }}\n{% endfor %}{% if people %}{{ people.0.name }}{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "- Ada (lead), 36, True\n- Bo, 4.5, False\nAda",
+    "",
+    "- , 0, False\n"
+   ]
+  },
+  {
+   "template": "{% for a, b in pairs %}{{ a }}={{ b }}{% for note in notes %}[{{ note }}{{ a }}]{% endfor %};{% endfor %}{% for k, v in areas.items() %}{{ k }}:{{ v }} {% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "a=1[onea][two {{ x }}a];b=None[oneb][two {{ x }}b];north:Ada south:2 ",
+    "",
+    "{{ a }}=q[x{{ a }}];north:Bo "
+   ]
+  },
+  {
+   "template": "{% for a, b in pairs %}{{ a }}={{ b }}{% for note in notes %}[{{ note }}{{ a }}]{% endfor %};{% endfor %}{% for k, v in areas.items() %}{{ k }}:{{ v }} {% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "a=1[onea][two {{ x }}a];b=None[oneb][two {{ x }}b];north:Ada south:2 ",
+    "",
+    "{{ a }}=q[x{{ a }}];north:Bo "
+   ]
+  },
+  {
+   "template": "{% for a, b in pairs %}{{ a }}={{ b }}{% for note in notes %}[{{ note }}{{ a }}]{% endfor %};{% endfor %}{% for k, v in areas.items() %}{{ k }}:{{ v }} {% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "a=1[onea][two {{ x }}a];b=None[oneb][two {{ x }}b];north:Ada south:2 ",
+    "",
+    "{{ a }}=q[x{{ a }}];north:Bo "
+   ]
+  },
+  {
+   "template": "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "onetwo {{ x }}NP",
+    "",
+    "xP"
+   ]
+  },
+  {
+   "template": "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "onetwo {{ x }}NP",
+    "",
+    "xP"
+   ]
+  },
+  {
+   "template": "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "onetwo {{ x }}NP",
+    "",
+    "xP"
+   ]
+  },
+  {
+   "template": "{% if notes | length > 1 %}many{% elif notes|length == 1 %}one{% else %}none{% endif %}{% if count >= 3 and count < 12 %}!{% endif %}{% if 3 <= count %}?{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "many!?",
+    "none",
+    "one?"
+   ]
+  },
+  {
+   "template": "{% if notes | length > 1 %}many{% elif notes|length == 1 %}one{% else %}none{% endif %}{% if count >= 3 and count < 12 %}!{% endif %}{% if 3 <= count %}?{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "many!?",
+    "none",
+    "one?"
+   ]
+  },
+  {
+   "template": "{% if notes | length > 1 %}many{% elif notes|length == 1 %}one{% else %}none{% endif %}{% if count >= 3 and count < 12 %}!{% endif %}{% if 3 <= count %}?{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "many!?",
+    "none",
+    "one?"
+   ]
+  },
+  {
+   "template": "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "knownno xNd.",
+    "knownno x.",
+    "N."
+   ]
+  },
+  {
+   "template": "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "knownno xNd.",
+    "knownno x.",
+    "N."
+   ]
+  },
+  {
+   "template": "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "knownno xNd.",
+    "knownno x.",
+    "N."
+   ]
+  },
+  {
+   "template": "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "two {{ x }}|one|two {{ x }}|22",
+    "",
+    "x|x|1"
+   ]
+  },
+  {
+   "template": "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "two {{ x }}|one|two {{ x }}|22",
+    "",
+    "x|x|1"
+   ]
+  },
+  {
+   "template": "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "two {{ x }}|one|two {{ x }}|22",
+    "",
+    "x|x|1"
+   ]
+  },
+  {
+   "template": "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "nobodyTrueBosouth",
+    "nobody",
+    "nobodyTrue"
+   ]
+  },
+  {
+   "template": "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "nobodyTrueBosouth",
+    "nobody",
+    "nobodyTrue"
+   ]
+  },
+  {
+   "template": "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "nobodyTrueBosouth",
+    "nobody",
+    "nobodyTrue"
+   ]
+  },
+  {
+   "template": "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one, two {{ x }}/onetwo {{ x }}/2/ADA/ada/none/Ada",
+    "//0/BO/bo/none/Bo",
+    "x/x/1/CY {{ X }}/cy {{ x }}/none/Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one, two {{ x }}/onetwo {{ x }}/2/ADA/ada/none/Ada",
+    "//0/BO/bo/none/Bo",
+    "x/x/1/CY {{ X }}/cy {{ x }}/none/Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one, two {{ x }}/onetwo {{ x }}/2/ADA/ada/none/Ada",
+    "//0/BO/bo/none/Bo",
+    "x/x/1/CY {{ X }}/cy {{ x }}/none/Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "[{\"age\": 36, \"lead\": true, \"name\": \"Ada\"}, {\"age\": 4.5, \"lead\": false, \"name\": \"Bo\"}] [[\"a\", 1], [\"b\", null]] {\"north\": \"Ada\", \"south\": 2} \"Ada\" \"It\\u0027s \\u003cb\\u003e\\u00e9\\u003c/b\\u003e \\u0026 \\\"so\\\"\\nline two\\n\\n  three\\n\" It&#39;s &lt;b&gt;\u00e9&lt;/b&gt; &amp; &#34;so&#34;\nline two\n\n  three\n It's <b>\u00e9</b> & \"so\"\n   line two\n\n     three\n It's <b>\u00e9</b> & \"so\"\n    line two\n\n      three\n",
+    "[] [] {} \"Bo\" \"\"   ",
+    "[{\"age\": 0, \"lead\": false, \"name\": \"\"}] [[\"{{ a }}\", \"q\"]] {\"north\": \"Bo\"} \"Cy {{ x }}\" \"\\ud83d\\ude00 ok\\u2028\" \ud83d\ude00 ok\u2028 \ud83d\ude00 ok\n \ud83d\ude00 ok\n"
+   ]
+  },
+  {
+   "template": "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "[{\"age\": 36, \"lead\": true, \"name\": \"Ada\"}, {\"age\": 4.5, \"lead\": false, \"name\": \"Bo\"}] [[\"a\", 1], [\"b\", null]] {\"north\": \"Ada\", \"south\": 2} \"Ada\" \"It\\u0027s \\u003cb\\u003e\\u00e9\\u003c/b\\u003e \\u0026 \\\"so\\\"\\nline two\\n\\n  three\\n\" It&#39;s &lt;b&gt;\u00e9&lt;/b&gt; &amp; &#34;so&#34;\nline two\n\n  three\n It's <b>\u00e9</b> & \"so\"\n   line two\n\n     three\n It's <b>\u00e9</b> & \"so\"\n    line two\n\n      three\n",
+    "[] [] {} \"Bo\" \"\"   ",
+    "[{\"age\": 0, \"lead\": false, \"name\": \"\"}] [[\"{{ a }}\", \"q\"]] {\"north\": \"Bo\"} \"Cy {{ x }}\" \"\\ud83d\\ude00 ok\\u2028\" \ud83d\ude00 ok\u2028 \ud83d\ude00 ok\n \ud83d\ude00 ok\n"
+   ]
+  },
+  {
+   "template": "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "[{\"age\": 36, \"lead\": true, \"name\": \"Ada\"}, {\"age\": 4.5, \"lead\": false, \"name\": \"Bo\"}] [[\"a\", 1], [\"b\", null]] {\"north\": \"Ada\", \"south\": 2} \"Ada\" \"It\\u0027s \\u003cb\\u003e\\u00e9\\u003c/b\\u003e \\u0026 \\\"so\\\"\\nline two\\n\\n  three\\n\" It&#39;s &lt;b&gt;\u00e9&lt;/b&gt; &amp; &#34;so&#34;\nline two\n\n  three\n It's <b>\u00e9</b> & \"so\"\n   line two\n\n     three\n It's <b>\u00e9</b> & \"so\"\n    line two\n\n      three\n",
+    "[] [] {} \"Bo\" \"\"   ",
+    "[{\"age\": 0, \"lead\": false, \"name\": \"\"}] [[\"{{ a }}\", \"q\"]] {\"north\": \"Bo\"} \"Cy {{ x }}\" \"\\ud83d\\ude00 ok\\u2028\" \ud83d\ude00 ok\u2028 \ud83d\ude00 ok\n \ud83d\ude00 ok\n"
+   ]
+  },
+  {
+   "template": "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "AONETWO {{ X }}",
+    "",
+    "AX"
+   ]
+  },
+  {
+   "template": "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "AONETWO {{ X }}",
+    "",
+    "AX"
+   ]
+  },
+  {
+   "template": "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "AONETWO {{ X }}",
+    "",
+    "AX"
+   ]
+  },
+  {
+   "template": "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "formal/a PR/s/3/A",
+    "warm/this PR/s/0/C",
+    "calm/a PR//12/A"
+   ]
+  },
+  {
+   "template": "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "formal/a PR/s/3/A",
+    "warm/this PR/s/0/C",
+    "calm/a PR//12/A"
+   ]
+  },
+  {
+   "template": "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "formal/a PR/s/3/A",
+    "warm/this PR/s/0/C",
+    "calm/a PR//12/A"
+   ]
+  },
+  {
+   "template": "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ADA!Ada-",
+    "NOBODY",
+    "CY {{ X }}!-Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ADA!Ada-",
+    "NOBODY",
+    "CY {{ X }}!-Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ADA!Ada-",
+    "NOBODY",
+    "CY {{ X }}!-Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% set who = name | upper %}{% set line = 'Hi ' ~ who ~ ', ' ~ count ~ '!' %}{{ line }}{% if polite %}{% set who = 'P' %}{% endif %}{{ who }}{% for n in notes %}{% set who = n %}{{ who }}{% endfor %}{{ who }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Hi ADA, 3!Ponetwo {{ x }}P",
+    "Hi BO, 0!BOBO",
+    "Hi CY {{ X }}, 12!PxP"
+   ]
+  },
+  {
+   "template": "{% set who = name | upper %}{% set line = 'Hi ' ~ who ~ ', ' ~ count ~ '!' %}{{ line }}{% if polite %}{% set who = 'P' %}{% endif %}{{ who }}{% for n in notes %}{% set who = n %}{{ who }}{% endfor %}{{ who }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Hi ADA, 3!Ponetwo {{ x }}P",
+    "Hi BO, 0!BOBO",
+    "Hi CY {{ X }}, 12!PxP"
+   ]
+  },
+  {
+   "template": "{% set who = name | upper %}{% set line = 'Hi ' ~ who ~ ', ' ~ count ~ '!' %}{{ line }}{% if polite %}{% set who = 'P' %}{% endif %}{{ who }}{% for n in notes %}{% set who = n %}{{ who }}{% endfor %}{{ who }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Hi ADA, 3!Ponetwo {{ x }}P",
+    "Hi BO, 0!BOBO",
+    "Hi CY {{ X }}, 12!PxP"
+   ]
+  },
+  {
+   "template": "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Dear Ada/Ada/Hello/Dear Ada/None/!",
+    "Hello/Bo/Hello/Dear Bo/None/!",
+    "Hey/Cy {{ x }}/Hello/Dear Cy {{ x }}/None/"
+   ]
+  },
+  {
+   "template": "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Dear Ada/Ada/Hello/Dear Ada/None/!",
+    "Hello/Bo/Hello/Dear Bo/None/!",
+    "Hey/Cy {{ x }}/Hello/Dear Cy {{ x }}/None/"
+   ]
+  },
+  {
+   "template": "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Dear Ada/Ada/Hello/Dear Ada/None/!",
+    "Hello/Bo/Hello/Dear Bo/None/!",
+    "Hey/Cy {{ x }}/Hello/Dear Cy {{ x }}/None/"
+   ]
+  },
+  {
+   "template": "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "1.read 2.Ada 3.write readwriteread+Ada+write:Ada",
+    "1.read 2.Bo 3.write readwriteread+Bo+write:",
+    "1.read 2.Cy {{ x }} 3.write readwriteread+Cy {{ x }}+write:Bo"
+   ]
+  },
+  {
+   "template": "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "1.read 2.Ada 3.write readwriteread+Ada+write:Ada",
+    "1.read 2.Bo 3.write readwriteread+Bo+write:",
+    "1.read 2.Cy {{ x }} 3.write readwriteread+Cy {{ x }}+write:Bo"
+   ]
+  },
+  {
+   "template": "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "1.read 2.Ada 3.write readwriteread+Ada+write:Ada",
+    "1.read 2.Bo 3.write readwriteread+Bo+write:",
+    "1.read 2.Cy {{ x }} 3.write readwriteread+Cy {{ x }}+write:Bo"
+   ]
+  },
+  {
+   "template": "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "x3",
+    "x3",
+    "ymore3"
+   ]
+  },
+  {
+   "template": "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "x3",
+    "x3",
+    "ymore3"
+   ]
+  },
+  {
+   "template": "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "x3",
+    "x3",
+    "ymore3"
+   ]
+  }
  ]
 }

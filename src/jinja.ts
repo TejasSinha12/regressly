@@ -55,25 +55,47 @@ interface Piece {
   text: string;
 }
 
-/** The text between the tags, with the white space that {%- and -%} take away gone. */
-function piecesOf(template: string): Piece[] {
+/** Settings of the app's Jinja Environment that change its text. Both are off by default, as in Jinja. */
+export interface Blocks {
+  /** trim_blocks: the line break after a {% tag %} goes. */
+  trim?: boolean;
+  /** lstrip_blocks: the spaces before a {% tag %} that starts its line go. */
+  lstrip?: boolean;
+}
+
+/** The text between the tags, with the white space that {%- and -%} and the app's settings take away gone. */
+function piecesOf(template: string, blocks: Blocks): Piece[] {
   // Jinja drops one line break at the end of a file
   const source = template.replace(/\r\n/g, "\n").replace(/\n$/, "");
   const pieces: Piece[] = [];
   let from = 0;
   let trimNext = false;
-  const text = (to: number, trimEnd: boolean) => {
+  // whether what comes next is the first thing on its line
+  let starts = true;
+  const text = (to: number, trimEnd: boolean, lstrip = false) => {
     let part = source.slice(from, to);
-    if (trimNext) part = part.trimStart();
+    if (trimNext) {
+      const rest = part.trimStart();
+      starts = part === rest ? starts : part[part.length - rest.length - 1] === "\n";
+      part = rest;
+    }
+    const line = part.lastIndexOf("\n") + 1;
     if (trimEnd) part = part.trimEnd();
+    else if (lstrip && (line > 0 || starts) && !part.slice(line).trim()) part = part.slice(0, line);
     if (part) pieces.push({ kind: "text", text: part });
   };
   for (const m of source.matchAll(TAG)) {
-    text(m.index, [m[1], m[4], m[6]].includes("-"));
+    const isTag = m[7] === undefined;
+    text(m.index, [m[1], m[4], m[6]].includes("-"), !!blocks.lstrip && isTag && m[1] !== "+");
     if (m[2] !== undefined) pieces.push({ kind: "tag", text: m[2].trim() });
     if (m[7] !== undefined) pieces.push({ kind: "value", text: m[7].trim() });
     from = m.index + m[0].length;
     trimNext = [m[3], m[5], m[8]].includes("-");
+    starts = false;
+    if (blocks.trim && isTag && !trimNext && m[3] !== "+" && source[from] === "\n") {
+      from++;
+      starts = true;
+    }
   }
   text(source.length, false);
   return pieces;
@@ -235,8 +257,8 @@ const IF_ENDS = /^(?:elif|else|endif)$/;
 const FOR_ENDS = /^(?:else|endfor)$/;
 
 /** `files` are the templates that are being read, from the first to this one: one that includes itself would never end. */
-function parse(template: string, include?: Include, files: string[] = []): Node[] {
-  const pieces = piecesOf(template);
+function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}): Node[] {
+  const pieces = piecesOf(template, blocks);
   let at = 0;
   const refuse = (tag: string): never => {
     const shown = `{% ${tag.replace(/\s+/g, " ")} %}`;
@@ -277,7 +299,7 @@ function parse(template: string, include?: Include, files: string[] = []): Node[
     const file = include(path[1] ?? path[2], files.at(-1));
     if (!file) throw new JinjaError(`a template that includes ${path[1] ?? path[2]}, which could not be found next to it or in a folder above it`);
     if (files.includes(file.at)) throw new JinjaError(`a template that includes itself, through ${path[1] ?? path[2]}`);
-    return parse(file.text, include, [...files, file.at]);
+    return parse(file.text, include, [...files, file.at], blocks);
   };
   const choice = (): Node => {
     const branches: { when?: Expression; body: Node[] }[] = [];
@@ -351,8 +373,8 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
 }
 
 /** The template as a suite keeps it. Its tags are checked now, so a mistake shows before any case runs. */
-export function asJinja(template: string, include?: Include, at?: string): string {
-  return MARK + JSON.stringify(parse(template, include, at ? [at] : []));
+export function asJinja(template: string, include?: Include, at?: string, blocks?: Blocks): string {
+  return MARK + JSON.stringify(parse(template, include, at ? [at] : [], blocks));
 }
 
 /**

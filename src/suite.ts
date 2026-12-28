@@ -10,7 +10,7 @@ import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
 import { fromFormat } from "./format.js";
 import { ConfigTextError, configText, isConfigFile } from "./config-prompts.js";
-import { asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
+import { type Blocks, asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
@@ -602,8 +602,9 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
     if (keys.includes("format") && (typeof format !== "boolean" || (keys.includes("name") && typeof ref === "string" && languageOf(ref) === "python"))) {
       throw new SuiteError(`${file}: "${field}": "format" is true for a prompt whose {placeholders} the app fills with .format() or .replace(). A prompt in Python code is read that way already`);
     }
-    if (keys.includes("jinja") && (typeof jinja !== "boolean" || (keys.includes("name") && !(typeof ref === "string" && isConfigFile(ref))) || (jinja && format))) {
-      throw new SuiteError(`${file}: "${field}": "jinja" is true for a prompt file, or a prompt in a YAML or JSON file, that the app fills in with Jinja, without "format"`);
+    const blocks = jinjaBlocks(jinja);
+    if (keys.includes("jinja") && (blocks === undefined || (keys.includes("name") && !(typeof ref === "string" && isConfigFile(ref))) || (jinja && format))) {
+      throw new SuiteError(`${file}: "${field}": "jinja" is true for a prompt file, or a prompt in a YAML or JSON file, that the app fills in with Jinja, without "format". When the app's Jinja has them on: jinja: { trim-blocks: true, lstrip-blocks: true }`);
     }
     if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
       throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
@@ -630,10 +631,10 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       if (!named || inConfig) {
         if (!jinja) return format ? fromFormat(text) : text;
         try {
-          return asJinja(text, includeFrom(read), path);
+          return asJinja(text, includeFrom(read), path, blocks);
         } catch (error) {
           if (!(error instanceof JinjaError)) throw error;
-          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif, else, for and include; put the finished text in the test file instead`);
+          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif, else, for, set and include; put the finished text in the test file instead`);
         }
       }
       // a prompt kept in the app's code: read the string that function or variable holds
@@ -670,6 +671,16 @@ function partsOf(parts: unknown[], field: string, file: string, read: ReadText, 
 interface RawCase {
   entry: unknown;
   from: string;
+}
+
+/** What `jinja:` says: true or false, or the settings of the app's Jinja. Undefined when it is something else. */
+function jinjaBlocks(value: unknown): Blocks | undefined {
+  if (typeof value === "boolean") return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value);
+  if (!entries.length || !entries.every(([k, v]) => (k === "trim-blocks" || k === "lstrip-blocks") && typeof v === "boolean")) return undefined;
+  const { "trim-blocks": trim, "lstrip-blocks": lstrip } = value as Record<string, boolean>;
+  return { trim, lstrip };
 }
 
 /**

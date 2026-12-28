@@ -21,6 +21,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
 - A case whose prompt is empty is refused before a model is called.
+- `jinja: { trim-blocks: true, lstrip-blocks: true }` for apps whose Jinja has those settings on.
 - `jinja: true` fills in `{{ a if b else c }}`, `{% set name = ... %}` with texts, lists and maps, `~`, and `map[key]` or
   `map.get(key, other)`.
 - `regressly import promptfooconfig.yaml` writes test files from a promptfoo config, and says what it could not bring over.

@@ -5,7 +5,7 @@ import { requestOf } from "../src/run.js";
 import { parseSuite } from "../src/suite.js";
 
 // made by the real Jinja: scripts/jinja-texts.py
-const real = JSON.parse(readFileSync(new URL("fixtures/jinja/texts.json", import.meta.url), "utf8")) as { vars: Record<string, unknown>[]; texts: { template: string; filled: string[] }[] };
+const real = JSON.parse(readFileSync(new URL("fixtures/jinja/texts.json", import.meta.url), "utf8")) as { vars: Record<string, unknown>[]; texts: { template: string; filled: string[] }[]; blocks: { template: string; trim: boolean; lstrip: boolean; filled: string[] }[] };
 /** Vars as a suite holds them: all text. */
 const asText = (vars: Record<string, unknown>) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, typeof v === "string" ? v : v === null ? "" : JSON.stringify(v)]));
 
@@ -18,6 +18,15 @@ describe("a prompt file in Jinja", () => {
       expect(real.vars.map((vars) => fillJinja(asJinja(template), asText(vars)).text)).toEqual(filled);
     });
   }
+
+  it("loses the lines of its tags as it does with the app's trim_blocks and lstrip_blocks", () => {
+    for (const { template, trim, lstrip, filled } of real.blocks) {
+      expect(real.vars.map((vars) => fillJinja(asJinja(template, undefined, undefined, { trim, lstrip }), asText(vars)).text), JSON.stringify({ template, trim, lstrip })).toEqual(filled);
+    }
+    const s = suite("A\n  {% if x %}\nB\n  {% endif %}\nC", "{ x: 1 }", "{ file: ../prompts/a.j2, jinja: { trim-blocks: true, lstrip-blocks: true } }");
+    expect(requestOf(s, s.cases[0]).prompt).toBe("A\nB\nC");
+    expect(() => suite("A", "{ x: 1 }", "{ file: ../prompts/a.j2, jinja: { trim: true } }")).toThrow("jinja: { trim-blocks: true, lstrip-blocks: true }");
+  });
 
   it("is sent with the parts a case's vars choose", () => {
     const text = "Sort the ticket.\n{% if vip %}\nAnswer {{ name }} first.\n{% endif %}\nOne word.\n";
