@@ -318,7 +318,8 @@ Found 20 prompts regressly can read from the code:
 
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
 their `{{placeholders}}` or `{placeholders}`. Code, SQL, error messages and stand-ins of the tests that sit in strings are
-left out. For a template with `{% if %}` or loops it says that a test needs the finished text.
+left out. Jinja templates get `jinja: true` in their line; for one with macros or `{% set %}` it says that a test needs the
+finished text.
 
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
 system prompt the app builds from its parts:
