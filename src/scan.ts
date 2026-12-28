@@ -5,7 +5,7 @@ import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, placesOfWord, returnedTool, languageOf } from "./code.js";
 import { configPrompts, isConfigFile } from "./config-prompts.js";
-import { includeFrom } from "./jinja.js";
+import { type Blocks, includeFrom } from "./jinja.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { isPromptFile, readPromptFile } from "./promptfiles.js";
 import { pythonDefinition, pythonLine } from "./pytools.js";
@@ -52,8 +52,8 @@ export interface FoundPrompt {
   config?: true;
   /** The {topic} placeholders of such a file, or of a constant in JS, that the app fills itself: vars with format: true. */
   single?: string[];
-  /** A prompt file in Jinja: a test says jinja: true. */
-  jinja?: true;
+  /** A prompt file in Jinja: a test says jinja: true, or the settings the app's Jinja has on. */
+  jinja?: true | Blocks;
   /** The test files that point at it, or at a prompt it is a part of. */
   tested?: string[];
 }
@@ -344,6 +344,29 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   return found.sort((a, b) => a.line - b.line);
 }
 
+const jinjaSetting = (on: true | Blocks) => (on === true ? "true" : `{ ${[...(on.trim ? ["trim-blocks: true"] : []), ...(on.lstrip ? ["lstrip-blocks: true"] : [])].join(", ")} }`);
+
+/**
+ * The white space settings of the app's Jinja: Environment(loader=..., trim_blocks=True). When the app makes several that
+ * differ, nobody can tell from here which one fills in a file, so then it is the default.
+ */
+export function jinjaSettings(sources: Iterable<string>): true | Blocks {
+  const seen = new Set<string>();
+  for (const source of sources) {
+    if (!/\bjinja2\b/.test(source)) continue;
+    for (const m of source.matchAll(/(?<![\w])(?:Sandboxed|ImmutableSandboxed|Native)?Environment\(/g)) {
+      let depth = 1;
+      let end = m.index + m[0].length;
+      for (; end < source.length && depth; end++) depth += source[end] === "(" ? 1 : source[end] === ")" ? -1 : 0;
+      const args = source.slice(m.index, end);
+      const on = (name: string) => new RegExp(`\\b${name}\\s*=\\s*True\\b`).test(args);
+      seen.add(JSON.stringify({ trim: on("trim_blocks"), lstrip: on("lstrip_blocks") }));
+    }
+  }
+  const [only] = seen.size === 1 ? [...seen].map((s) => JSON.parse(s) as Blocks) : [];
+  return only && (only.trim || only.lstrip) ? only : true;
+}
+
 /** Walk folders for Python and JS/TS files, skipping dependencies, builds and hidden folders. */
 export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   const files: string[] = [];
@@ -381,18 +404,19 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
     found.push(...scanSource(source, rel, uses, answers[languageOf(file)!]));
   }
   markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
+  const blocks = jinjaSettings([...sources].filter(([file]) => languageOf(file) === "python").map(([, source]) => source));
   for (const file of [...new Set(texts)].sort()) {
     const text = await readFile(file, "utf8");
     const { vars, single, jinja, unreadable } = readPromptFile(text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
     if (!looksLikePrompt(text, "prompt", vars)) continue;
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });
+    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja: blocks } : {}), ...(unreadable ? { unreadable } : {}) });
   }
   for (const file of [...new Set(configs)].sort()) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
     for (const p of configPrompts(await readFile(file, "utf8"), rel, (text, key) => looksLikePrompt(text, key, []))) {
       const { vars, single, jinja, unreadable } = readPromptFile(p.text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
-      found.push({ file: rel, line: p.line, name: p.name, config: true, vars, preview: preview(p.text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });
+      found.push({ file: rel, line: p.line, name: p.name, config: true, vars, preview: preview(p.text), ...(single ? { single } : {}), ...(jinja ? { jinja: blocks } : {}), ...(unreadable ? { unreadable } : {}) });
     }
   }
   return withoutRepeats(found);
@@ -400,7 +424,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
 
 /** What a test file in a folder that is `up` from here says to test this prompt. */
 export function promptRef(p: FoundPrompt, up: string): string {
-  return `{ file: ${up}/${p.file}${p.name ? `, name: ${p.name}` : ""}${p.single ? ", format: true" : p.jinja ? ", jinja: true" : ""} }`;
+  return `{ file: ${up}/${p.file}${p.name ? `, name: ${p.name}` : ""}${p.single ? ", format: true" : p.jinja ? `, jinja: ${jinjaSetting(p.jinja)}` : ""} }`;
 }
 
 /** The report: each prompt with the line to put in a test file in ./regressly. */

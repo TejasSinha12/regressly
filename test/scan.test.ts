@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
-import { answerUses, formatScan, looksLikePrompt, scan, scanSource, toolUses } from "../src/scan.js";
+import { answerUses, formatScan, jinjaSettings, looksLikePrompt, promptRef, scan, scanSource, toolUses } from "../src/scan.js";
 
 const python = `
 import logging
@@ -477,5 +477,17 @@ const issuePrompt = "Fix " + (await load());
     expect(names).not.toContain("isBracketedMessage");
     expect(names).not.toContain("handlePrompt");
     expect(names).toContain("issuePrompt");
+  });
+});
+
+describe("the settings of the app's Jinja", () => {
+  const env = (args: string) => `from jinja2 import Environment, FileSystemLoader\nenv = Environment(\n    loader=FileSystemLoader(str(ROOT)),\n    ${args}\n)\n`;
+  it("are read from the code when every Environment has the same", () => {
+    expect(jinjaSettings([env("trim_blocks=True,\n    lstrip_blocks=True,"), "x = 1"])).toEqual({ trim: true, lstrip: true });
+    expect(jinjaSettings([env("trim_blocks=True")])).toEqual({ trim: true, lstrip: false });
+    expect(jinjaSettings([env("autoescape=False"), env("trim_blocks=False")])).toBe(true);
+    expect(jinjaSettings([env("trim_blocks=True"), env("autoescape=False")])).toBe(true);
+    expect(jinjaSettings(["class Environment(Base):\n    pass  # trim_blocks=True\n"])).toBe(true);
+    expect(promptRef({ file: "p/a.j2", line: 1, name: "", vars: [], preview: "", jinja: { trim: true, lstrip: true } }, "..")).toBe("{ file: ../p/a.j2, jinja: { trim-blocks: true, lstrip-blocks: true } }");
   });
 });
