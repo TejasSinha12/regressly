@@ -185,6 +185,22 @@
     "",
     "xP"
    ]
+  },
+  {
+   "template": "{% if notes | length > 1 %}many{% elif notes|length == 1 %}one{% else %}none{% endif %}{% if count >= 3 and count < 12 %}!{% endif %}{% if 3 <= count %}?{% endif %}",
+   "filled": [
+    "many!?",
+    "none",
+    "one?"
+   ]
+  },
+  {
+   "template": "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
+   "filled": [
+    "knownno xNd.",
+    "knownno x.",
+    "N."
+   ]
   }
  ]
 }

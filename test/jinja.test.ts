@@ -83,8 +83,10 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template that includes itself, through b.j2");
     expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
-      ["{% if a > 2 %}A{% endif %}", "{% if a > 2 %}"],
-      ["{% if a | length %}A{% endif %}", "{% if a | length %}"],
+      ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
+      ["{% if a | upper == 'X' %}A{% endif %}", "{% if a | upper == 'X' %}"],
+      ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
+      ["{% if a not %}A{% endif %}", "{% if a not %}"],
       ["{% if a %}A{% else %}B{% elif b %}C{% endif %}", "{% elif b %}"],
       ["{% if a %}A", "no {% endif %}"],
       ["{% for a in b %}A", "no {% endfor %}"],

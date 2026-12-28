@@ -15,7 +15,11 @@ type Expression =
   | { kind: "name"; name: string }
   | { kind: "text"; text: string }
   | { kind: "not"; of: Expression }
-  | { kind: "and" | "or" | "same" | "differs"; left: Expression; right: Expression }
+  | { kind: "and" | "or" | "same" | "differs" | "<" | ">" | "<=" | ">="; left: Expression; right: Expression }
+  /** x in ["a", "b"], or x in list, where the list or text is a var. */
+  | { kind: "in"; of: Expression; list: Expression | Expression[]; not: boolean }
+  /** notes | length */
+  | { kind: "length"; of: Expression }
   | { kind: "is"; of: Expression; test: "defined" | "none"; not: boolean };
 
 type Node =
@@ -60,9 +64,9 @@ function piecesOf(template: string): Piece[] {
   return pieces;
 }
 
-const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|[()])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
-/** What an if asks, or undefined when it asks more than names, texts, ==, not, and, or. */
+/** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, | length, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
   const words: { kind: "text" | "sign" | "number" | "name"; text: string }[] = [];
   WORD.lastIndex = 0;
@@ -109,12 +113,32 @@ function expressionOf(text: string): Expression | undefined {
       if (!test || (test === "defined" && left.kind !== "name")) return undefined;
       return { kind: "is", of: left, test: test === "defined" ? "defined" : "none", not };
     }
-    const sign = take("==", "!=");
+    const without = words[at]?.text === "not" && words[at + 1]?.text === "in" && !!take("not");
+    if (take("in")) {
+      const list = take("[") ? listed() : value();
+      return list && { kind: "in", of: left, list, not: without };
+    }
+    const sign = take("==", "!=", "<", ">", "<=", ">=");
     if (!sign) return left;
     const right = value();
-    return right && { kind: sign === "==" ? "same" : "differs", left, right };
+    return right && { kind: sign === "==" ? "same" : sign === "!=" ? "differs" : (sign as "<"), left, right };
+  };
+  /** The items of ["a", "b"], after its bracket. */
+  const listed = (): Expression[] | undefined => {
+    const items: Expression[] = [];
+    while (!take("]")) {
+      const item = value();
+      if (!item || (!take(",") && words[at]?.text !== "]")) return undefined;
+      items.push(item);
+    }
+    return items;
   };
   const value = (): Expression | undefined => {
+    let of = single();
+    while (of && take("|")) of = take("length", "count") ? { kind: "length", of } : undefined;
+    return of;
+  };
+  const single = (): Expression | undefined => {
     if (take("(")) {
       const inside = either();
       return inside && take(")") ? inside : undefined;
@@ -201,7 +225,8 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
   const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || names.add(name);
   const asked = (e: Expression, own: string[]): void => {
     if (e.kind === "name") add(e.name, own);
-    else if (e.kind === "not" || e.kind === "is") asked(e.of, own);
+    else if (e.kind === "not" || e.kind === "is" || e.kind === "length") asked(e.of, own);
+    else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
     else if (e.kind !== "text") for (const side of [e.left, e.right]) asked(side, own);
   };
   const walk = (nodes: Node[], own: string[]): void => {
@@ -318,6 +343,23 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         return plain(read(e.left, scope)) === plain(read(e.right, scope));
       case "differs":
         return plain(read(e.left, scope)) !== plain(read(e.right, scope));
+      case "<":
+      case ">":
+      case "<=":
+      case ">=": {
+        const [left, right] = [e.left, e.right].map((side) => Number(plain(read(side, scope)) || NaN));
+        return e.kind === "<" ? left < right : e.kind === ">" ? left > right : e.kind === "<=" ? left <= right : left >= right;
+      }
+      case "length": {
+        const value = parsed(read(e.of, scope));
+        return value && typeof value === "object" ? Object.keys(value).length : [...plain(value)].length;
+      }
+      case "in": {
+        const wanted = plain(read(e.of, scope));
+        const list = Array.isArray(e.list) ? e.list.map((item) => read(item, scope)) : parsed(read(e.list, scope));
+        const has = Array.isArray(list) ? list.some((item) => plain(item) === wanted) : list && typeof list === "object" ? Object.hasOwn(list, wanted) : plain(list).includes(wanted);
+        return has !== e.not;
+      }
       case "is":
         return (e.test === "defined" ? find((e.of as { name: string }).name, scope) !== undefined : plain(read(e.of, scope)) === "") !== e.not;
     }
