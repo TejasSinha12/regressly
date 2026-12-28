@@ -90,6 +90,15 @@ const systemPrompt = ["You must", ...items].join("\\n");
   });
 });
 
+it("a line that fills in a constant or a text is read with that text", () => {
+  const python = 'ROLE = "You sort {what}."\nP = " ".join((ROLE.format(what=kind), "Answer in {lang}.".format(lang=lang), "Be kind."))\nQ = " ".join([ROLE.format(what=kind) if kind else "", "Be kind."])\n';
+  expect(extractPrompt(python, "P", "a.py")).toMatchObject({ template: "You sort {{what}}. Answer in {{lang}}. Be kind.", vars: ["what", "lang"], inlined: ["ROLE"] });
+  // a choice stays one value the test sets
+  expect(extractPrompt(python, "Q", "a.py").vars).toHaveLength(1);
+  const js = 'const ROLE = "You sort {what}.";\nconst P = [ROLE.replace("{what}", kind), "Be kind."].join(" ");\n';
+  expect(extractPrompt(js, "P", "a.ts")).toMatchObject({ template: "You sort {{what}}. Be kind.", vars: ["what"], inlined: ["ROLE"] });
+});
+
 it("scan leaves out variables that are joined, unless the name says prompt", () => {
   const code = 'message = "\\n".join(parts)\nerror_message = "; ".join(e.text for e in errors)\nsystem_prompt = "\\n\\n".join(parts)\ndef messages_to_prompt(messages):\n    return "\\n".join(m["content"] for m in messages)\n';
   expect(scanSource(code, "a.py").map((p) => p.name)).toEqual(["system_prompt"]);

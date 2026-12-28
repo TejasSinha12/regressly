@@ -473,7 +473,7 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
  * "\n".join(["You are a baker.", RULES]) in Python. Undefined when the list isn't written out item by item, since then
  * only the running app knows what is in it.
  */
-function joinedLines(source: string, tokens: Token[], at: number, where: string, language: Language): { literal: Literal; next: number } | undefined {
+function joinedLines(source: string, tokens: Token[], at: number, where: string, language: Language, filledIn?: (item: Token[]) => Literal | undefined): { literal: Literal; next: number } | undefined {
   const is = (n: number, text: string) => (tokens[n] as Other | undefined)?.text === text;
   let open = at;
   let between = "\n";
@@ -494,7 +494,10 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
     // ...rules and *rules are any number of lines, and so is f(x) for x in xs
     if (is(i, ".") || is(i, "*") || (language === "python" && hasLoop(tokens, i, end))) return undefined;
     const item = t.kind === "string" ? wholeItem(() => joinLiterals(source, tokens, i, where, language, true), end) : undefined;
-    if (item) items.push(item);
+    // RULES.format(topic=topic) or "About {topic}.".format(...): the text is known, so the line is not one value
+    const filled = !item && isFilledIn(tokens, i, end) ? filledIn?.(tokens.slice(i, end)) : undefined;
+    if (filled) items.push(filled);
+    else if (item) items.push(item);
     else {
       // a name, a call or a choice is one line whatever it holds: a value the test sets, or another prompt that is filled in
       const more: Literal = { kind: "string", start: t.start, end: tokens[end - 1].end, template: "", vars: [], filled: {} };
@@ -532,6 +535,20 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
     literal.filled = { ...more.filled, ...literal.filled };
   }
   return { literal, next };
+}
+
+/** Is a text or constant filled in here, and nothing else done with it: RULES.format(topic=topic), not RULES.format() if x else y? */
+function isFilledIn(tokens: Token[], from: number, to: number): boolean {
+  let depth = 0;
+  let calls = false;
+  for (let i = from; i < to; i++) {
+    const text = (tokens[i] as Other).text ?? "";
+    if ("([{".includes(text || " ")) depth++;
+    else if (")]}".includes(text || " ")) depth--;
+    else if (depth === 0 && /^(?:if|or|and|[?&|+%])$/.test(text)) return false;
+    else if (depth === 0 && /^(?:format|replace|replaceAll)$/.test(text) && (tokens[i - 1] as Other | undefined)?.text === ".") calls = true;
+  }
+  return calls;
 }
 
 /** Where the item of a list that starts at `at` ends: its comma, or the bracket that closes the list. */
@@ -968,7 +985,18 @@ function readAt(source: string, name: string, path: string, language: Language, 
     i++;
   }
   const t = tokens[i];
-  const joined = constant ?? joinedLines(source, tokens, i, where, language);
+  const usedInLines: string[] = [];
+  const line = (item: Token[]): Literal | undefined => {
+    try {
+      const { prompt } = readAt(source, name, path, language, where, { index: item[0].start, isFunction: false }, item, seen, 1, imports);
+      usedInLines.push(...prompt.inlined.filter((n) => !usedInLines.includes(n)));
+      return { kind: "string", start: item[0].start, end: item.at(-1)!.end, template: prompt.template, vars: prompt.vars, filled: prompt.filled };
+    } catch (error) {
+      if (error instanceof CodeError) return undefined;
+      throw error;
+    }
+  };
+  const joined = constant ?? joinedLines(source, tokens, i, where, language, line);
   if (!joined && t?.kind !== "string") {
     if ((t as Other | undefined)?.text === "[" && isJoined(tokens, i)) throw new CodeError(`${where}: the prompt is built with code (a list with code in it, joined). regressly can read a prompt written as one string; copy this one into the test file.`);
     const what = isFunction ? "returns" : "is set to";
@@ -1037,7 +1065,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: constant ? constant.inlined : [], ...(returns > 1 ? { returns } : {}) };
+  const prompt: CodePrompt = { name, line: lineOf(source, literal.start), template, vars: literal.vars, filled: literal.filled, inlined: constant ? constant.inlined : usedInLines, ...(returns > 1 ? { returns } : {}) };
   // the code before the prompt, without its strings: a name used inside an earlier return's text is not a local
   let before = "";
   let at = anchor.index;
