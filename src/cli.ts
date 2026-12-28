@@ -17,6 +17,7 @@ import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
+import { formatCoverage, markTested, untested } from "./coverage.js";
 import { formatScan, promptRef, scan } from "./scan.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
 import { filterSuites, loadSuites, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
@@ -61,6 +62,7 @@ Usage
       --max-cost-increase, --max-slower, --markdown, --junit, --html, --json   as for test
   regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code
                                         (default: .), each with the line that points a test at it
+      --untested                 only the prompts no test file points at
       --json                     print JSON, for scripts and agents
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)
@@ -499,7 +501,7 @@ async function writeReports(files: { markdown?: string; junit?: string; html?: s
 }
 
 async function scanCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, untested: { type: "boolean" } } });
   const config = await loadConfig();
   let found;
   try {
@@ -507,8 +509,17 @@ async function scanCommand(args: string[]) {
   } catch (error) {
     throw new UsageError((error as Error).message);
   }
-  if (values.json) console.log(JSON.stringify(found, null, 2));
-  else console.log(formatScan(found, config.tests?.[0] ?? DEFAULT_DIR));
+  const folders: string[] = [];
+  for (const folder of config.tests ?? [DEFAULT_DIR]) if (await exists(folder)) folders.push(folder);
+  const marked = await markTested(found, folders);
+  for (const file of marked.skipped) console.error(`${file} is not valid YAML, so the prompts it tests are not counted.`);
+  const shown = values.untested ? untested(marked.found) : marked.found;
+  if (values.json) return console.log(JSON.stringify(shown, null, 2));
+  const coverage = formatCoverage(marked.found);
+  if (values.untested && !shown.length) return console.log(coverage || formatScan([]));
+  console.log(formatScan(shown, config.tests?.[0] ?? DEFAULT_DIR));
+  // before the first test there is nothing to count
+  if (coverage && folders.length) console.log(`\n${coverage}`);
 }
 
 /** regressly init --prompt answer_prompt: a test file for a prompt of the app, with its vars to fill in. */

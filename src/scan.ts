@@ -51,6 +51,8 @@ export interface FoundPrompt {
   single?: string[];
   /** A prompt file in Jinja: a test says jinja: true. */
   jinja?: true;
+  /** The test files that point at it, or at a prompt it is a part of. */
+  tested?: string[];
 }
 
 /** Names that hold tool lists: tools, TOOLS, agentTools, functions. Not one tool (updateTool) or a config (..._TOOL). */
@@ -401,7 +403,8 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     for (const p of readable) {
       const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${shortCode(p.filled[v])}` : v));
       const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : []),
-        ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : [])];
+        ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : []),
+        ...(p.tested ? [`tested in ${p.tested.join(", ")}`] : [])];
       lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
       lines.push(`    prompt: ${promptRef(p, up)}`, "");
@@ -417,7 +420,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   if (files.length) {
     lines.push(`Found ${files.length} prompt${files.length === 1 ? " in a file of its" : "s in files of their"} own:`, "");
     for (const p of files) {
-      const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : [])];
+      const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : []), ...(p.tested ? [`tested in ${p.tested.join(", ")}`] : [])];
       lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: ${promptRef(p, up)}`, "");
     }
   }

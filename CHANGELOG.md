@@ -14,6 +14,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   reached the model are listed apart.
 - `regressly init --prompt answer_prompt` writes a test file for a prompt already in the app: where to read it, every
   var it needs, and the tools and answer schema beside it.
+- `regressly scan` says which test file points at each prompt, and `scan --untested` lists the prompts without one.
 - `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their
   full answers to each case are next to each other.
 - `--list --verbose` prints the full text each case sends, without calling a model.

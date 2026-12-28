@@ -14,6 +14,7 @@ every prompt or model change against it. Never claim a change is safe without ru
   prompts kept in files (`prompts/triage.md`), prompts it found but can't read because code builds them, and the tool lists the app gives the model (with the
   `tools:` line to paste, or the reason it can't read one, such as an enum imported from a package), and the Pydantic
   models and zod schemas the app asks its answers in (with the `output-schema:` line).
+- When the project has tests already, `npx regressly scan --untested` lists only the prompts none of them points at.
 - Then search the code for LLM calls scan can't see: `messages.create`, `chat.completions.create`, `generateText`, `invoke(`, prompt
   template files, and strings sent as `system` or `user` content.
 - For each prompt, note what it's for, what varies (the user's question, a document, a language), and what a good
