@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fromFormat, isPromptFile, readPromptFile } from "../src/promptfiles.js";
+import { fromFormat } from "../src/format.js";
+import { isPromptFile, readPromptFile } from "../src/promptfiles.js";
 import { formatScan, scan } from "../src/scan.js";
 import { parseSuite } from "../src/suite.js";
 
@@ -31,8 +32,8 @@ describe("prompts in files of their own", () => {
     const suite = (ref: string) => parseSuite(`model: anthropic:claude-haiku-5-5\nprompt: ${ref}\ncases: [{ vars: { topic: tides }, expect: [{ contains: tide }] }]\n`, "regressly/a.yaml", { read: () => "Write about {topic}." } as never);
     expect(suite("{ file: ../p.txt, format: true }").prompt).toBe("Write about {{topic}}.");
     expect(suite("{ file: ../p.txt, format: false }").prompt).toBe("Write about {topic}.");
-    expect(() => suite("{ file: ../p.txt, format: yes please }")).toThrow('"format" is true for a prompt file');
-    expect(() => suite("{ file: ../p.py, name: P, format: true }")).toThrow("It doesn't go with \"name\"");
+    expect(() => suite("{ file: ../p.txt, format: yes please }")).toThrow('"format" is true for a prompt whose {placeholders}');
+    expect(() => suite("{ file: ../p.py, name: P, format: true }")).toThrow("A prompt in Python code is read that way already");
   });
 
   it("are listed by scan with the line for a test", async () => {
@@ -66,6 +67,25 @@ describe("prompts in files of their own", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+it("scan says format: true for a constant in JS that the app fills in, also in another file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "regressly-js-"));
+  const cwd = process.cwd();
+  try {
+    const text = (name: string) => `You are a clerk. Sort this ticket about {${name}} into one group, for \${team}.`;
+    await writeFile(join(dir, "prompts.ts"), `export const SORT_PROMPT = \`${text("topic")}\`;\nexport const CHAIN_PROMPT = \`${text("what")}\`;\nexport const PLAIN_PROMPT = \`${text("other")}\`;\n`);
+    await writeFile(join(dir, "app.ts"), 'import { SORT_PROMPT, CHAIN_PROMPT } from "./prompts";\nsend(SORT_PROMPT.replace("{topic}", topic));\nconst chain = PromptTemplate.fromTemplate(CHAIN_PROMPT);\n');
+    process.chdir(dir);
+    const found = await scan(["."]);
+    expect(found.map((p) => [p.name, p.vars, p.single])).toEqual([["SORT_PROMPT", ["team"], ["topic"]], ["CHAIN_PROMPT", ["team"], ["what"]], ["PLAIN_PROMPT", ["team"], undefined]]);
+    expect(formatScan(found)).toContain("prompt: { file: ../prompts.ts, name: SORT_PROMPT, format: true }");
+    const suite = parseSuite("model: anthropic:claude-haiku-5-5\nprompt: { file: ../prompts.ts, name: SORT_PROMPT, format: true }\ncases: [{ vars: { topic: tides, team: A }, expect: [{ contains: x }] }]\n", "regressly/a.yaml");
+    expect(suite.prompt).toContain("about {{topic}} into one group, for {{team}}.");
+  } finally {
+    process.chdir(cwd);
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 it("a constant that is only filled in is listed once, and a new text made of it is listed too", async () => {

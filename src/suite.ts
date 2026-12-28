@@ -8,7 +8,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
-import { fromFormat } from "./promptfiles.js";
+import { fromFormat } from "./format.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
 import { closest } from "./typo.js";
 
@@ -567,8 +567,8 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
     const keys = Object.keys(value);
     const { file: ref, name, return: nth, format } = value as Record<string, unknown>;
     const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format");
-    if (keys.includes("format") && (typeof format !== "boolean" || keys.includes("name"))) {
-      throw new SuiteError(`${file}: "${field}": "format" is true for a prompt file whose {placeholders} the app fills with Python's .format() or .replace(). It doesn't go with "name": a prompt in code is read that way already`);
+    if (keys.includes("format") && (typeof format !== "boolean" || (keys.includes("name") && typeof ref === "string" && languageOf(ref) === "python"))) {
+      throw new SuiteError(`${file}: "${field}": "format" is true for a prompt whose {placeholders} the app fills with .format() or .replace(). A prompt in Python code is read that way already`);
     }
     if (keys.includes("return") && !(Number.isInteger(nth) && (nth as number) >= 1 && keys.includes("name"))) {
       throw new SuiteError(`${file}: "${field}": "return" picks which return of the function "name" to read, as a number from 1, e.g. return: 2`);
@@ -587,7 +587,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       try {
         const found = extractPrompt(text, name as string, ref, (nth as number | undefined) ?? 1, importsOf(appFiles(path, read)));
         Object.assign(filled, found.filled);
-        return found.template;
+        return format ? fromFormat(found.template, found.vars) : found.template;
       } catch (error) {
         if (error instanceof CodeError) throw new SuiteError(`${file}: "${field}": ${error.message}`);
         throw error;

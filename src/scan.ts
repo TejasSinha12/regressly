@@ -46,7 +46,7 @@ export interface FoundPrompt {
   answer?: true;
   /** Set when the file itself is the prompt, prompts/system.md: a test names no constant in it. */
   whole?: true;
-  /** For such a file: the {topic} placeholders the app fills with .format(): vars with format: true. */
+  /** The {topic} placeholders of such a file, or of a constant in JS, that the app fills itself: vars with format: true. */
   single?: string[];
 }
 
@@ -246,6 +246,24 @@ function preview(text: string): string {
 /** The whole text of each prompt found, to tell when two are the same. */
 const wholeText = new WeakMap<FoundPrompt, string>();
 
+/**
+ * A constant in JS with {topic} in it, which the app fills in some file: RULES.replace("{topic}", topic) or LangChain's
+ * fromTemplate(RULES). In JS nothing but that tells {topic} from any other text, so a test says format: true.
+ */
+function markFormat(found: FoundPrompt[], sources: string[]): void {
+  const replaced = new Set(sources.flatMap((s) => [...s.matchAll(/\.replace(?:All)?\(\s*(?:(["'`])\{(\w+)\}\1|\/\\?\{(\w+)\\?\}\/g?)\s*,/g)].map((m) => m[2] ?? m[3])));
+  const templates = new Set(sources.flatMap((s) => [...s.matchAll(/\bfromTemplate\(\s*(?:\w+\.)*(\w+)\s*[,)]/g)].map((m) => m[1])));
+  for (const p of found) {
+    if (languageOf(p.file) !== "js" || !wholeText.has(p)) continue;
+    const names = [...new Set([...wholeText.get(p)!.matchAll(/(?<!\{)\{([A-Za-z_]\w*)\}(?!\})/g)].map((m) => m[1]))];
+    const all = templates.has(p.name.split(".").at(-1)!);
+    if (names.some((n) => all || replaced.has(n))) p.single = names;
+  }
+  // what is still {topic} after the app filled the constant is sent that way
+  const marked = new Set(found.filter((p) => p.single).map((p) => p.name));
+  for (const p of found) if (p.single && p.uses?.some((u) => marked.has(u) && p.vars.length)) delete p.single;
+}
+
 /** RULES.format(topic=topic) sends the text of RULES, which is listed already. */
 function withoutRepeats(found: FoundPrompt[]): FoundPrompt[] {
   const listed = new Map(found.filter((p) => !p.uses?.length && wholeText.has(p)).map((p) => [`${p.name}\n${wholeText.get(p)}`, p]));
@@ -348,6 +366,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
     found.push(...scanSource(source, rel, uses, answers[languageOf(file)!]));
   }
+  markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
   for (const file of [...new Set(texts)].sort()) {
     const text = await readFile(file, "utf8");
     const { vars, single, unreadable } = readPromptFile(text);
@@ -373,11 +392,11 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`Found ${readable.length} prompt${readable.length === 1 ? "" : "s"} regressly can read from the code:`, "");
     for (const p of readable) {
       const vars = p.vars.map((v) => (p.filled?.[v] ? `${v} = ${shortCode(p.filled[v])}` : v));
-      const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : []),
+      const notes = [...(vars.length ? [`vars: ${vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : []), ...(p.uses?.length ? [`built from: ${p.uses.join(", ")}`] : []),
         ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : [])];
       lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
-      lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name} }`, "");
+      lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name}${p.single ? ", format: true" : ""} }`, "");
     }
   }
   if (unreadable.length) {

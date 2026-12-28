@@ -37,14 +37,3 @@ export function readPromptFile(text: string): PromptFile {
   const single = [...new Set([...text.matchAll(/(?<![{$\\])\{([A-Za-z_]\w*)\}(?!\})/g)].map((m) => m[1]))];
   return { vars, ...(single.length ? { single } : {}) };
 }
-
-/**
- * A file the app fills with Python's .format() or .replace("{topic}", ...), with its {topic} as a var: {{topic}}.
- * .format() reads {{ and }} as one brace. A file with other braces in it, {"answer": 1}, would make .format() fail, so
- * such an app replaces the names itself and every other brace stays.
- */
-export function fromFormat(text: string): string {
-  const parts = /\{\{|\}\}|\{([A-Za-z_]\w*)(?:![rsa])?(?::[^{}]*)?\}|[{}]/g;
-  const replaced = [...text.matchAll(parts)].some((m) => m[0] === "{" || m[0] === "}");
-  return replaced ? text.replace(/(?<!\{)\{([A-Za-z_]\w*)\}(?!\})/g, "{{$1}}") : text.replace(parts, (whole, name?: string) => (name ? `{{${name}}}` : whole[0]));
-}

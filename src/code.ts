@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import { fromFormat } from "./format.js";
 import { inlinePlaces } from "./inline.js";
 
 /**
@@ -867,6 +868,8 @@ function withTemplateVars(literal: Literal, language: Language, where: string, f
     if (block) throw new CodeError(`${where}: the prompt is built with code (a template with ${block}, which only the app fills in). Put the finished text in the test file.`);
   }
   const vars = [...literal.vars];
+  // LangChain's PromptTemplate.fromTemplate("Hi {name}") in JS
+  if (language === "js" && format) template = fromFormat(template, vars);
   template = template.replace(/\{\{\s*([A-Za-z_][\w.]*)\s*\}\}/g, (_, name: string) => {
     if (!vars.includes(name)) vars.push(name);
     return `{{${name}}}`;
@@ -979,7 +982,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
   const { literal: first, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
-  let literal = constant ? first : withTemplateVars(first, language, where, wrappers.some((w) => /^from_template$|PromptTemplate$/.test(w)) || (tokens[next + 1] as Other | undefined)?.text === "format");
+  let literal = constant ? first : withTemplateVars(first, language, where, wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;

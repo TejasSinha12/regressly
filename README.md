@@ -182,7 +182,8 @@ cases:
 Edit `prompts/summarize.md` and the next run tests the new text; `--compare main` reads the prompt file as it is on
 `main`, so you see what the edit changed. `{{placeholders}}` in a prompt file work like inline ones. If the app fills
 `{topic}` with Python's `.format()` or `.replace()`, write `{ file: ../prompts/answer.md, format: true }` and `topic` is a
-var. Paths must stay
+var. The same goes for a constant in JS or TS that the app fills with `.replace("{topic}", topic)`:
+`{ file: ../lib/prompts.ts, name: SORT_PROMPT, format: true }`. Paths must stay
 inside the folder you run regressly from. A runnable version is in
 [examples/summarize-prompt-file](examples/summarize-prompt-file).
 

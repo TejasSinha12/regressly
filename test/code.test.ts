@@ -483,6 +483,8 @@ describe("prompts joined to a value", () => {
     expect(read('P = "Set {{a}}.".format()\n').template).toBe("Set {a}.");
     expect(read('P = PromptTemplate.from_template("Set {{a}}.")\n').template).toBe("Set {a}.");
     expect(read('P = f"Set {{a}}."\n').template).toBe("Set {a}.");
+    // LangChain in JS reads {name}, and {{ as one brace; ${x} is the code's own
+    expect(read('const P = PromptTemplate.fromTemplate(`Hi {name} of ${x}, as {{a}}.`);', "p.ts")).toMatchObject({ template: "Hi {{name}} of {{x}}, as {a}.", vars: ["x", "name"] });
     expect(() => read('P = """Hi {{ name }}.{% if x %} Be kind.{% endif %}"""\n')).toThrow("a template with {% if x %}, which only the app fills in");
   });
 
