@@ -339,7 +339,7 @@ describe("scan tells prompts of the same name apart", () => {
   it("Python: two classes with the same method, and a function outside them", () => {
     const source = `class Base:\n    def ask(self, q):\n        return f"${long} {q}"\n\n    def only(self):\n        return "Only one. ${long}"\n\nclass Short(Base):\n    def ask(self, q):\n        return f"Be short. ${long} {q}"\n\ndef ask_all():\n    ask = f"${long} local"\n    return ask\n`;
     const found = scanSource(source, "p.py");
-    expect(found.map((f) => [f.name, f.line])).toEqual([["Base.ask", 3], ["only", 6], ["Short.ask", 10]]);
+    expect(found.map((f) => [f.name, f.line])).toEqual([["Base.ask", 3], ["only", 6], ["Short.ask", 10], ["ask_all", 13]]);
     expect(formatScan(found)).toContain("prompt: { file: ../p.py, name: Short.ask }");
   });
 

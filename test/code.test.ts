@@ -151,7 +151,7 @@ describe("prompts in Python code", () => {
   it("explains prompts it can't read, instead of guessing", () => {
     expect(() => read("joins")).toThrow(/built with code \(a string, then \.join\(\)\)/);
     expect(() => read("no_return")).toThrow(/has no return/);
-    expect(() => read("returns_variable")).toThrow(/returns prompt, not a string/);
+    expect(read("returns_variable").template).toBe("x");
     expect(() => read("LATER")).toThrow(/is not set to a string on the same line/);
     expect(() => read("missing")).toThrow(/no function, variable or field called "missing"/);
     expect(() => extractPrompt("X = 1", "X", "prompt.md")).toThrow(CodeError);

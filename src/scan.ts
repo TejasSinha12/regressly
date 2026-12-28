@@ -286,6 +286,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   const tools = scanTools(source, path, candidates(source, path), descriptions, uses);
   const found: FoundPrompt[] = [];
   const imports = importsOf({ path, read: readOther });
+  const locals = new Map<number, string>();
   for (const name of candidates(source, path).flatMap((n) => placesOf(source, n, path))) {
     // pick_tools = PromptTemplate(...) is a prompt about tools, not a list of them
     if (tools.some((t) => t.name === name && !t.unreadable)) continue;
@@ -296,6 +297,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
         const at: FoundPrompt = { file: path, line: p.line, name, vars: p.vars, ...(Object.keys(p.filled).length ? { filled: p.filled } : {}), ...(p.inlined.length ? { uses: p.inlined } : {}), ...(p.returns ? { returns: p.returns } : {}), preview: preview(p.template) };
         wholeText.set(at, p.template);
         found.push(at);
+        if (p.local) locals.set(p.line, p.local);
       }
     } catch (error) {
       if (!(error instanceof CodeError)) throw error;
@@ -311,6 +313,8 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       }
     }
   }
+  // def ask(): prompt = "..."; return prompt: the function is the prompt, its variable isn't a second one
+  for (const [line, local] of locals) for (let i = found.length - 1; i >= 0; i--) if (found[i].line === line && found[i].name.split(".").at(-1) === local) found.splice(i, 1);
   // prompts written straight into a call inside a function, in places the names above don't reach: plan.system
   const seen = new Set(found.map((p) => p.line));
   const inlined = new Map<string, FoundPrompt>();

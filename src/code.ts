@@ -17,6 +17,8 @@ export type Language = "python" | "js";
 export class CodeError extends Error {
   /** The string the code starts from, when a method is called on it: "\\n" in "\\n".join(parts). */
   text?: string;
+  /** The variable of the function that holds the text, for `return prompt`, and where it is set. */
+  local?: { name: string; index: number };
 }
 
 const LANGUAGES: Record<string, Language> = {
@@ -367,6 +369,8 @@ export interface CodePrompt {
   filled: Record<string, string>;
   /** Other prompts, of this file or imported from another one, that this one uses by name and that were filled in, e.g. ["BASE_RULES"]. */
   inlined: string[];
+  /** Set when the function puts its text in a variable first: that variable's name. */
+  local?: string;
   /** Set when the function returns a string in more than one place (if/else): how many. The first is read unless asked otherwise. */
   returns?: number;
 }
@@ -731,7 +735,21 @@ export function extractPrompt(source: string, name: string, path: string, which 
     if (from.name === WHOLE_FILE) continue;
     if (anchorOf(from.source, from.name, languageOf(from.path)!) || from.imports(from.source, from.name).length) return extractPrompt(from.source, from.name, from.path, which, from.imports);
   }
-  return read(source, name, path, new Set(), which, imports).prompt;
+  try {
+    return read(source, name, path, new Set(), which, imports).prompt;
+  } catch (error) {
+    if (!(error instanceof CodeError) || !error.local || which > 1) throw error;
+    try {
+      const { name: local, index } = error.local;
+      const language = languageOf(path)!;
+      const set = { index, isFunction: false };
+      const { prompt } = withTokens(source, language, index, (tokens) => readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, set, tokens, new Set([name]), 1, imports));
+      return { ...prompt, name, local };
+    } catch (inner) {
+      // the reason that text can't be read says more than "returns prompt, not a string"
+      throw inner instanceof CodeError && inner.message.includes("built with code") ? inner : error;
+    }
+  }
 }
 
 /**
@@ -1000,7 +1018,15 @@ function readAt(source: string, name: string, path: string, language: Language, 
   if (!joined && t?.kind !== "string") {
     if ((t as Other | undefined)?.text === "[" && isJoined(tokens, i)) throw new CodeError(`${where}: the prompt is built with code (a list with code in it, joined). regressly can read a prompt written as one string; copy this one into the test file.`);
     const what = isFunction ? "returns" : "is set to";
-    throw new CodeError(`${where} ${what} ${tokenText(t)}, not a string. regressly can read a prompt written as one string; copy this one into the test file.`);
+    const error = new CodeError(`${where} ${what} ${tokenText(t)}, not a string. regressly can read a prompt written as one string; copy this one into the test file.`);
+    if (isFunction && t?.kind === "word") {
+      const body = source.slice(anchor.index, tokens[bodyEnd(source, tokens, anchor.index, language) - 1]?.end ?? source.length);
+      // return prompt: the text is where the function sets it, when it sets it once, and changes it nowhere
+      const uses = body.match(new RegExp(`(?<![\\w.$])${t.text}(?![\\w$])[ \\t]*(?::[^=\\n]+)?(?:[-+*%|]|\\|\\||\\?\\?)?=(?![=>])`, "g")) ?? [];
+      const returned = body.match(/(?<![\w.$])return(?![\w$])/g) ?? [];
+      if (uses.length === 1 && !/[-+*%|?]=$/.test(uses[0]) && returned.length === 1 && new RegExp(`return[ \\t]+${t.text}[ \\t]*(?:;|#|//|\\n|\\}|$)`).test(body)) error.local = { name: t.text, index: anchor.index + body.indexOf(uses[0]) + uses[0].length };
+    }
+    throw error;
   }
   // state.get("messages"), os.getenv("PROMPT"): the string says where the value is kept, it isn't the prompt
   const lookup = wrappers.at(-1);
