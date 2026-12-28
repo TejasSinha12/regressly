@@ -30,7 +30,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
 2. Commit the test files. Without git, save a baseline: `npx regressly test --out .regressly/baseline.json`.
 3. After each change: `npx regressly test --compare main` (or `--compare .regressly/baseline.json`). Exit code 1
    means something that passed now fails: fix or undo the change instead of editing or deleting the test (cases that are gone
-   are named). "Not compared, the model could not be called" is an outage or a rate limit: run it again. "Every case is new" means the baseline has no tests yet, which passes. While fixing one
+   are named). "Not compared, the model could not be called" is an outage or a rate limit: run it again. "Every case is new" means the baseline has no tests yet, which passes. "3 answers changed" are cases that still pass with another answer: read them with `--verbose`. While fixing one
    case, `--filter <part of its name>` reruns only matching cases, and `--failed` only what failed in the last run; run everything before calling it done. Don't use `--watch`: it never ends. Add
    `--max-cost-increase 20` when cost matters: the same tests costing over 20% more then fails too. Add
    `--max-slower 50 --no-cache` when speed matters (median answer time of the same cases). `--html report.html`

@@ -10,6 +10,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 - `model: exec:python app/answer.py` tests the whole app: the prompt is the command's standard input, what it prints is the
   answer. The app can also report the tools it called and what the answer cost.
+- A comparison counts the answers that changed though their case still passes. `--verbose`, the pull request comment and the HTML
+  report show them before and after.
 - `attach: fixtures/receipt.jpg` sends images and PDFs with the prompt, to Claude and OpenAI-compatible models.
 - Checks `icontains-all` and `icontains-any`: a list of texts, in any case.
 - `regressly test` runs YAML test files against Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama or any

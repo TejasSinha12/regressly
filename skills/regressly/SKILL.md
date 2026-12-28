@@ -242,6 +242,9 @@ Good cases:
 - Exit code 1 means a case that used to pass now fails, or quality dropped. The report shows what each broken case
   answered before and what it answers now: tell the user which cases broke and what changed in the answer, then fix the change or undo it. Don't edit a test just to make it pass, and don't delete or rename one to hide a
   failure: the comparison names every case that is no longer tested.
+- "3 answers changed" means those cases still pass, with another answer. After a prompt change, rerun with `--verbose` (the answers
+  are saved, so it is free), read the before and now of each, and tell the user about any that got worse in a way no check
+  sees. Then add the check that would have seen it.
 - "Not compared, the model could not be called" is not a prompt problem (a rate limit, an outage, a missing key). The
   run fails because those cases weren't checked: run it again, with a lower `--concurrency` for rate limits.
 - "Every case is new" means the baseline has no tests yet (the branch that adds the first ones). It passes; check that

@@ -38,12 +38,13 @@ pre { background: var(--code); border: 1px solid var(--line); border-radius: 4px
 .tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 `;
 
-function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added", answers?: { before: string; after: string }): string {
+function caseBlock(c: CaseResult, change?: "broke" | "fixed" | "known" | "added" | "changed", answers?: { before: string; after: string }): string {
   const mark = c.pass ? `<span class="pass">✓</span>` : `<span class="fail">✗</span>`;
   const tags = [
     change === "broke" && `<span class="tag fail">passed before, fails now</span>`,
     change === "fixed" && `<span class="tag pass">fixed</span>`,
     change === "known" && `<span class="tag">failed before too</span>`,
+    change === "changed" && `<span class="tag">another answer than before</span>`,
     change === "added" && `<span class="tag">new</span>`,
     c.flaky && `<span class="tag warn">flaky: passed ${c.passes} of ${c.runs} runs</span>`,
     c.cached && `<span class="tag">saved answer</span>`,
@@ -129,7 +130,7 @@ export function formatHtml(result: RunResult, comparison?: Comparison, label?: s
   const sections = result.suites
     .map((s) => {
       const c = changes.get(s.name);
-      const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : c?.added.includes(name) ? "added" : undefined);
+      const kind = (name: string) => (c?.broke.includes(name) ? "broke" : c?.fixed.includes(name) ? "fixed" : c?.stillFailing.includes(name) ? "known" : c?.added.includes(name) ? "added" : c?.changed.includes(name) ? "changed" : undefined);
       // failing cases first: they are what the reader came for
       const cases = [...s.cases.filter((x) => !x.pass), ...s.cases.filter((x) => x.pass)].map((x) => caseBlock(x, kind(x.name), c?.answers[x.name])).join("");
       return `<h2>${esc(s.name)} <span class="muted">${esc(s.file)}</span></h2>${cases}`;

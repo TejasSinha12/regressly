@@ -57,7 +57,8 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   the change. Don't edit tests just to make them pass, or delete or rename one to hide a failure (the comparison
   names cases that are no longer tested). A new failing case doesn't fail the comparison. "Not compared, the model
   could not be called" is a rate limit or an outage, not a prompt problem: run it again. "Every case is new" means the
-  baseline has no tests yet, which passes.
+  baseline has no tests yet, which passes. "3 answers changed" are cases that still pass with another answer: read them with
+  `--verbose`, and add a check for any that got worse.
 - The report shows what a broken case answered before and what it answers now; use that to explain the change.
 - While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
   same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe. Don't use `--watch`: it is for

@@ -12,7 +12,9 @@ export interface SuiteChange {
   msAfter: number;
   /** Cases that passed before and fail now. These are the regressions. */
   broke: string[];
-  /** The answers of each case in `broke`, tool calls included: what it said when it passed, and what it says now. */
+  /** Cases that pass in both runs, with another answer: nothing a check minds, but worth a look before a prompt change ships. */
+  changed: string[];
+  /** The answers of each case in `broke` and `changed`, tool calls included: what it said before, and what it says now. */
   answers: Record<string, { before: string; after: string }>;
   /** Cases that failed before and pass now. */
   fixed: string[];
@@ -166,6 +168,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     const broke: string[] = [];
     const answers: SuiteChange["answers"] = Object.create(null);
     const fixed: string[] = [];
+    const changed: string[] = [];
     const stillFailing: string[] = [];
     const notCompared: string[] = [];
     const added = b ? s.cases.filter((c) => !was.has(c.name)) : [];
@@ -174,13 +177,20 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
     const comparable = b !== undefined && s.cases.some((c) => !c.error && was.has(c.name) && !was.get(c.name)!.error);
     for (const c of s.cases) {
       const prev = was.get(c.name);
+      const keepAnswers = (before: CaseResult) => {
+        answers[c.name] = { before: answerWithCalls(before.output, before.toolCalls), after: answerWithCalls(c.output, c.toolCalls) };
+        return answers[c.name].before.trim() !== answers[c.name].after.trim();
+      };
       // the model could not be called in either run: a known problem, e.g. an input too long for the model
       if (prev?.error && c.error) stillFailing.push(c.name);
       else if (c.error || (prev?.error && !c.pass)) notCompared.push(c.name);
       else if (prev?.error) continue;
       else if (prev?.pass && !c.pass) {
         broke.push(c.name);
-        answers[c.name] = { before: answerWithCalls(prev.output, prev.toolCalls), after: answerWithCalls(c.output, c.toolCalls) };
+        keepAnswers(prev);
+      } else if (prev?.pass && c.pass) {
+        if (keepAnswers(prev)) changed.push(c.name);
+        else delete answers[c.name];
       }
       else if (prev && !prev.pass && c.pass) fixed.push(c.name);
       else if (prev && !c.pass) stillFailing.push(c.name);
@@ -194,6 +204,7 @@ export function compare(before: RunResult, after: RunResult, options: CompareOpt
       msBefore: b?.ms,
       msAfter: s.ms,
       broke,
+      changed,
       answers: { ...answers },
       fixed,
       stillFailing,

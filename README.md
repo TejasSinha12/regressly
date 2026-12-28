@@ -866,6 +866,16 @@ regressly cache clear               delete them; --unused <days> only those no r
 **Comparing with a branch.** `--compare main` reads your test files, and the prompt and input files they point to,
 as they are on `main` (with `git show`, without touching your working tree), runs them, runs the current ones, and compares. No baseline file to keep up to date.
 
+**Answers that changed and still pass.** Checks can't see everything, so a comparison also counts the cases that pass in both
+runs with another answer. `--verbose` shows them, the pull request comment has them folded away, and `--html` has them in full:
+
+```
+  support-bot  quality 100 -> 100  1 answer changed
+    ✓ refund still passes, with another answer
+      before: Hi! Refunds are possible within 30 days. Bring the receipt.
+      now:    You can return it within 30 days. Bring the receipt.
+```
+
 **New and deleted tests.** A comparison scores the cases both runs have. A new case that fails (say, one you wrote for
 a known bug) is listed as "new and failing" and doesn't fail the run, and an easy new one can't hide a drop
 elsewhere. Cases that are gone are named too, so a failing test that was deleted instead of fixed doesn't go

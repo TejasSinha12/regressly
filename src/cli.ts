@@ -65,10 +65,11 @@ Usage
       --junit <file>             also write a JUnit XML report, for GitLab, Jenkins, CircleCI and other CI tools
       --html <file>              also write a one-file HTML report with every case, its checks and full answer
       --json                     print JSON instead of the summary
-      --verbose                  show passing cases and each answer
+      --verbose                  show passing cases and each answer; with --compare, also how the answers of
+                                 cases that still pass have changed
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
-      --max-cost-increase, --max-slower, --markdown, --junit, --html, --json   as for test
+      --max-cost-increase, --max-slower, --markdown, --junit, --html, --json, --verbose   as for test
   regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code, and
                                         prompts in files of their own or in YAML and JSON files
                                         (default: .), each with the line that points a test at it
@@ -463,7 +464,7 @@ async function test(args: string[], session?: Watching) {
   if (values.json) console.log(JSON.stringify(comparison ? { run: result, comparison } : result, null, 2));
   else {
     console.log(formatRun(result, { verbose: values.verbose }));
-    if (comparison) console.log(bold("Compared with " + label) + formatComparison(comparison));
+    if (comparison) console.log(bold("Compared with " + label) + formatComparison(comparison, { verbose: values.verbose }));
     else if (result.passed === result.total) console.log(green("All cases passed.\n"));
     else console.log(red(`${result.total - result.passed} case${result.total - result.passed === 1 ? "" : "s"} failed.\n`));
   }
@@ -549,6 +550,7 @@ async function compareCommand(args: string[]) {
     allowPositionals: true,
     options: {
       json: { type: "boolean" },
+      verbose: { type: "boolean" },
       "max-cost-increase": { type: "string" },
       "max-slower": { type: "string" },
       markdown: { type: "string" },
@@ -564,7 +566,7 @@ async function compareCommand(args: string[]) {
   const result = compare(await load(positionals[0]), after, { maxCostIncrease, maxSlower });
   await writeReports(values, after, result, positionals[0]);
   if (values.json) console.log(JSON.stringify(result, null, 2));
-  else console.log(formatComparison(result));
+  else console.log(formatComparison(result, { verbose: values.verbose }));
   if (result.regressed) process.exitCode = 1;
 }
 

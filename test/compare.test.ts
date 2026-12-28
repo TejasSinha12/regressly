@@ -46,6 +46,42 @@ describe("compare", () => {
     expect(text).toContain("Quality dropped. Failing.");
   });
 
+  it("counts answers that changed and still pass, and shows them on request", () => {
+    const run = (answers: Record<string, string>) => {
+      const s = suite("support", 100, Object.fromEntries(Object.keys(answers).map((n) => [n, true])));
+      s.cases.forEach((c) => (c.output = answers[c.name]));
+      return result([s]);
+    };
+    const after = run({ refund: "Yes, 30 days.", hours: "9 to 5\n", tone: "Hi", list: "a\nb" });
+    const c = compare(run({ refund: "Sure, 30 days.", hours: "9 to 5", tone: "Hi", list: "a b" }), after);
+    // a line break at the end is no other answer
+    expect(c.suites[0].changed).toEqual(["refund", "list"]);
+    expect(Object.keys(c.suites[0].answers)).toEqual(["refund", "list"]);
+    expect(c.regressed).toBe(false);
+    const short = formatComparison(c);
+    expect(short).toContain("support  quality 100 -> 100  2 answers changed\n    still passing, with another answer: refund, list (--verbose shows them)");
+    expect(short).not.toContain("before:");
+    const long = formatComparison(c, { verbose: true });
+    expect(long).toContain("refund still passes, with another answer\n      before: Sure, 30 days.\n      now:    Yes, 30 days.");
+    expect(long).toContain("list still passes, with another answer\n      only spaces or line breaks changed");
+    const markdown = formatMarkdown(after, c);
+    expect(markdown).toContain("| support | 4/4 | 100 | `echo` | 2 answers changed |");
+    expect(markdown).toContain("<details><summary>2 answers changed and still pass</summary>\n\n- **support: refund**\n  - before: `Sure, 30 days.`\n  - now: `Yes, 30 days.`");
+    expect(formatHtml(after, c).match(/another answer than before/g)).toHaveLength(2);
+    expect(formatMarkdown(after, compare(after, after))).not.toContain("changed");
+  });
+
+  it("keeps a comment with many changed answers short", () => {
+    const run = (text: string) => {
+      const s = suite("support", 100, Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`case ${i}`, true])));
+      s.cases.forEach((c) => (c.output = `${text} ${"long answer ".repeat(60)}`));
+      return result([s]);
+    };
+    const text = formatMarkdown(run("new"), compare(run("old"), run("new")));
+    expect(text).toContain("- and 470 more; the HTML report (`--html`) has every case");
+    expect(text.length).toBeLessThan(65_536);
+  });
+
   it("shows what a broken case answered before and what it answers now", () => {
     const with_ = (pass: boolean, output: string) => {
       const s = suite("support", pass ? 100 : 0, { refund: pass });

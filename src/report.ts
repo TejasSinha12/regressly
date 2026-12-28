@@ -121,14 +121,14 @@ function verdict(c: Comparison): string {
 
 const NOT_COMPARED = "not compared, the model could not be called (run again)";
 
-/** "2 new cases, 1 removed", or undefined when both runs have the same cases. */
+/** "2 new cases, 1 removed, 3 answers changed", or undefined when both runs have the same cases and answers. */
 export function caseChanges(s: SuiteChange): string | undefined {
-  const parts = [s.notCompared.length && `${s.notCompared.length} not compared`, s.added.length && `${s.added.length} new case${s.added.length === 1 ? "" : "s"}`, s.removed.length && `${s.removed.length} removed`];
+  const parts = [s.notCompared.length && `${s.notCompared.length} not compared`, s.added.length && `${s.added.length} new case${s.added.length === 1 ? "" : "s"}`, s.removed.length && `${s.removed.length} removed`, s.changed.length && `${s.changed.length} answer${s.changed.length === 1 ? "" : "s"} changed`];
   return parts.filter(Boolean).join(", ") || undefined;
 }
 
 /** The terminal summary of a comparison: what broke, what got fixed, and how quality and cost moved. */
-export function formatComparison(c: Comparison): string {
+export function formatComparison(c: Comparison, options: { verbose?: boolean } = {}): string {
   const lines: string[] = [""];
   if (c.qualityBefore === undefined) lines.push(`  Quality  ${bold(c.qualityAfter)}  ${dim("(no earlier tests to compare with)")}`);
   else {
@@ -154,6 +154,13 @@ export function formatComparison(c: Comparison): string {
       else if (answers) lines.push(dim(`      ${SAME_ANSWER}`));
     }
     for (const name of s.fixed) lines.push(green(`    ✓ ${name} failed before, passes now`));
+    if (s.changed.length && !options.verbose) lines.push(dim(`    still passing, with another answer: ${s.changed.join(", ")} (--verbose shows them)`));
+    for (const name of options.verbose ? s.changed : []) {
+      lines.push(`    ${green("✓")} ${name} still passes, with another answer`);
+      const change = answerChange(s.answers[name].before, s.answers[name].after);
+      if (change) lines.push(dim(`      before: ${change.before}`), `      now:    ${change.after}`);
+      else lines.push(dim("      only spaces or line breaks changed"));
+    }
     if (s.notCompared.length) lines.push(red(`    ${NOT_COMPARED}: ${s.notCompared.join(", ")}`));
     if (s.stillFailing.length) lines.push(dim(`    still failing (not a regression): ${s.stillFailing.join(", ")}`));
     if (s.addedFailing.length) lines.push(yellow(`    new and failing (not a regression): ${s.addedFailing.join(", ")}`));
@@ -181,6 +188,9 @@ export function cell(text: string): string {
 
 /** GitHub refuses a comment over 65,536 characters, and then nobody sees any result. Some room is left for the action's own line. */
 const MAX_COMMENT = 60_000;
+
+/** More changed answers than this in a comment and nobody reads them. */
+const MAX_CHANGED = 30;
 
 /**
  * The same results as Markdown, for a pull request comment or a GitHub Actions job summary. No colors, short
@@ -265,5 +275,21 @@ export function formatMarkdown(result: RunResult, comparison?: Comparison, label
     }
     lines.push("", "</details>");
   }
+
+  // what a reviewer would ask after "no regressions": so what does it say now?
+  const changed = comparison?.suites.flatMap((s) => s.changed.map((name) => ({ suite: s, name }))) ?? [];
+  let room = MAX_COMMENT - lines.join("\n").length - 200;
+  const shown: string[] = [];
+  for (const [i, { suite, name }] of changed.entries()) {
+    const change = answerChange(suite.answers[name].before, suite.answers[name].after, 300);
+    const entry = [`- **${cell(suite.name)}: ${cell(name)}**`, ...(change ? [`  - before: ${code(change.before)}`, `  - now: ${code(change.after)}`] : ["  - only spaces or line breaks changed"])].join("\n");
+    room -= entry.length + 1;
+    if (room < 0 || i >= MAX_CHANGED) {
+      shown.push(`- and ${changed.length - i} more; the HTML report (\`--html\`) has every case`);
+      break;
+    }
+    shown.push(entry);
+  }
+  if (shown.length) lines.push("", `<details><summary>${changed.length} answer${changed.length === 1 ? "" : "s"} changed and still pass${changed.length === 1 ? "es" : ""}</summary>`, "", ...shown, "", "</details>");
   return lines.join("\n") + "\n";
 }
