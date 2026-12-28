@@ -380,6 +380,11 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   return withoutRepeats(found);
 }
 
+/** What a test file in a folder that is `up` from here says to test this prompt. */
+export function promptRef(p: FoundPrompt, up: string): string {
+  return `{ file: ${up}/${p.file}${p.name ? `, name: ${p.name}` : ""}${p.single ? ", format: true" : p.jinja ? ", jinja: true" : ""} }`;
+}
+
 /** The report: each prompt with the line to put in a test file in ./regressly. */
 export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string {
   const up = testsDir.split("/").filter(Boolean).map(() => "..").join("/");
@@ -399,7 +404,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
         ...(p.returns ? [`returns a prompt in ${p.returns} places; this is the first, add return: 2 (and so on) to test another`] : [])];
       lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`);
       lines.push(`    "${p.preview}"`);
-      lines.push(`    prompt: { file: ${up}/${p.file}, name: ${p.name}${p.single ? ", format: true" : ""} }`, "");
+      lines.push(`    prompt: ${promptRef(p, up)}`, "");
     }
   }
   if (unreadable.length) {
@@ -413,7 +418,7 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     lines.push(`Found ${files.length} prompt${files.length === 1 ? " in a file of its" : "s in files of their"} own:`, "");
     for (const p of files) {
       const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : [])];
-      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: { file: ${up}/${p.file}${p.single ? ", format: true" : p.jinja ? ", jinja: true" : ""} }`, "");
+      lines.push(`  ${p.file}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: ${promptRef(p, up)}`, "");
     }
   }
   const templates = whole.filter((p) => p.unreadable);

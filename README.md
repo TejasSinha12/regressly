@@ -58,6 +58,13 @@ npx github:TejasSinha12/regressly init      # creates regressly/example.yaml and
 npx github:TejasSinha12/regressly test      # runs it (free: the example uses the echo model)
 ```
 
+In your own app, start from a prompt it already has:
+
+```bash
+npx github:TejasSinha12/regressly scan                          # lists the prompts in the code
+npx github:TejasSinha12/regressly init --prompt answer_prompt   # writes a test file for one, with every var it needs
+```
+
 To watch it work first, `scripts/demo.sh` in a clone runs a one-minute demo on the echo model (no API key): it saves
 a baseline, rewords a question, and shows regressly catching the case that broke.
 
@@ -760,6 +767,7 @@ regressly test [files or folders]   run tests (default ./regressly)
 regressly compare <before.json> <after.json>   the same limits and report files as test
 regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code and prompt files, with the line to paste (--json)
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
+    --prompt <name>           instead write a test file for a prompt scan found: answer_prompt, app/b.py:greet, prompts/reply.md
     --agent <name>            also install the instructions for claude, codex or cursor
 regressly cache                     show the space saved answers take
 regressly cache clear               delete them; --unused <days> only those no run has used for that long

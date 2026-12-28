@@ -17,7 +17,8 @@ import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
 import { resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
-import { formatScan, scan } from "./scan.js";
+import { formatScan, promptRef, scan } from "./scan.js";
+import { findPrompt, starterFile, starterName } from "./starter.js";
 import { filterSuites, loadSuites, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
 
@@ -63,6 +64,8 @@ Usage
       --json                     print JSON, for scripts and agents
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)
+      --prompt <name>            instead write a test file for a prompt of the app that scan found, with every
+                                 var it needs, e.g. answer_prompt or prompts/reply.md (more than once for several)
       --agent <name>             also teach your coding agent to write the tests: claude, codex or cursor
                                  (several with commas). Run it again to update its instructions
   regressly cache                       Show how many answers are saved and the space they take
@@ -84,6 +87,7 @@ Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not 
 
 Examples
   regressly init && regressly test
+  regressly init --prompt answer_prompt       start tests for a prompt that is in the app's code
   regressly test --out .regressly/baseline.json
   regressly test --compare .regressly/baseline.json
   regressly test --compare main               did this branch make any answer worse?
@@ -507,11 +511,38 @@ async function scanCommand(args: string[]) {
   else console.log(formatScan(found, config.tests?.[0] ?? DEFAULT_DIR));
 }
 
+/** regressly init --prompt answer_prompt: a test file for a prompt of the app, with its vars to fill in. */
+async function startTests(wanted: string[], agents: string[]) {
+  const config = await loadConfig();
+  const folder = config.tests?.[0] ?? DEFAULT_DIR;
+  const up = folder.split("/").filter((part) => part && part !== ".").map(() => "..").join("/") || ".";
+  const found = await scan(["."]);
+  // every name is checked before a file is written
+  const files: { file: string; text: string }[] = [];
+  for (const name of new Set(wanted)) {
+    const { prompt, problem } = findPrompt(found, name);
+    if (!prompt) throw new UsageError(problem!);
+    const text = starterFile(prompt, found, { up, first: editorLine("test-file").trimEnd(), model: config.model });
+    // another prompt of the same name may have the short file name already; a file for this very prompt is not made twice
+    let file = join(folder, starterName(prompt));
+    if (files.some((f) => f.file === file) || ((await exists(file)) && !(await readFile(file, "utf8")).includes(promptRef(prompt, up)))) file = join(folder, starterName(prompt, true));
+    if (await exists(file)) throw new UsageError(`${file} already exists. Add cases to it, or delete it first.`);
+    files.push({ file, text });
+  }
+  for (const { file, text } of files) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  }
+  console.log(`Created ${files.map((f) => f.file).join(", ")}. Fill in the vars, add what a good answer must have, then run: regressly test`);
+  for (const agent of agents) console.log(await installAgent(agent, ROOT));
+}
+
 async function init(args: string[]) {
-  const { values } = parseArgs({ args, options: { agent: { type: "string", multiple: true } } });
+  const { values } = parseArgs({ args, options: { agent: { type: "string", multiple: true }, prompt: { type: "string", multiple: true } } });
   const agents = [...new Set((values.agent ?? []).flatMap((a) => a.split(",")).map((a) => a.trim().toLowerCase()))];
   const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
   if (unknown !== undefined) throw new UsageError(`--agent takes ${AGENT_NAMES.join(", ")}, not "${unknown}". For another agent that reads AGENTS.md, use codex.`);
+  if (values.prompt) return startTests(values.prompt, agents);
   const files: [string, string][] = [
     [join(DEFAULT_DIR, "example.yaml"), EXAMPLE],
     [".regressly.yaml", CONFIG],

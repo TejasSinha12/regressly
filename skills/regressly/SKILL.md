@@ -22,6 +22,9 @@ every prompt or model change against it. Never claim a change is safe without ru
 
 ## 2. Write the test files
 One YAML file per prompt in `regressly/`, named after what the prompt does (`regressly/summarize-ticket.yaml`).
+`npx regressly init --prompt summarize_ticket` (a name or file from scan; `file:name` when two share a name) writes one
+with the reference, every var the prompt needs and the tools beside it. Then fill in real values and add cases and checks:
+its one check only limits the length, so it proves nothing yet.
 
 - **If the app keeps the prompt in its own file** (`prompts/summarize.md`, a `system.md`, a template), point at it
   instead of copying it: `system: { file: ../prompts/summarize.md }` or `prompt: { file: ... }`, relative to the
