@@ -328,7 +328,8 @@ Each prompt a test points at says `tested in regressly/report.yaml`, and `regres
 a new prompt without a test doesn't go unnoticed. A test that holds a copy of the text doesn't count: it can't see the app change.
 
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
-their `{{placeholders}}` or `{placeholders}`. Code, SQL, error messages and stand-ins of the tests that sit in strings are
+their `{{placeholders}}` or `{placeholders}`, and prompts in YAML and JSON config files, such as the tasks and agents of a
+CrewAI app. Code, SQL, error messages and stand-ins of the tests that sit in strings are
 left out. Jinja templates get `jinja: true` in their line; for one with macros or `{% set %}` it says that a test needs the
 finished text.
 
@@ -777,7 +778,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>   the same limits and report files as test
-regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code and prompt files, with the line to paste (--json)
+regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, prompt files and YAML/JSON files, with the line to paste (--json)
     --untested                only the prompts no test file points at
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
     --prompt <name>           instead write a test file for a prompt scan found: answer_prompt, app/b.py:greet, prompts/reply.md

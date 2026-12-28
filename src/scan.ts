@@ -4,6 +4,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, placesOfWord, returnedTool, languageOf } from "./code.js";
+import { configPrompts, isConfigFile } from "./config-prompts.js";
 import { includeFrom } from "./jinja.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { isPromptFile, readPromptFile } from "./promptfiles.js";
@@ -47,6 +48,8 @@ export interface FoundPrompt {
   answer?: true;
   /** Set when the file itself is the prompt, prompts/system.md: a test names no constant in it. */
   whole?: true;
+  /** Set when the prompt is a value in a YAML or JSON file; its name is the keys that lead to it. */
+  config?: true;
   /** The {topic} placeholders of such a file, or of a constant in JS, that the app fills itself: vars with format: true. */
   single?: string[];
   /** A prompt file in Jinja: a test says jinja: true. */
@@ -341,6 +344,7 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
 export async function scan(paths: string[]): Promise<FoundPrompt[]> {
   const files: string[] = [];
   const texts: string[] = [];
+  const configs: string[] = [];
   let root = "";
   async function walk(path: string, inTests = false) {
     const info = await stat(path).catch(() => null);
@@ -356,6 +360,7 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
       else if (entry.isFile() && languageOf(child) && !/\.(d\.ts|min\.js)$/.test(entry.name) && !TEST_FILE.test(entry.name)) {
         if ((await stat(child)).size <= MAX_FILE) files.push(child);
       } else if (entry.isFile() && isPromptFile(relative(root, child)) && (await stat(child)).size <= MAX_FILE) texts.push(child);
+      else if (entry.isFile() && isConfigFile(child) && !inTests && (await stat(child)).size <= MAX_FILE) configs.push(child);
     }
   }
   for (const p of paths) await walk((root = p));
@@ -379,6 +384,13 @@ export async function scan(paths: string[]): Promise<FoundPrompt[]> {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
     found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });
   }
+  for (const file of [...new Set(configs)].sort()) {
+    const rel = relative(process.cwd(), file).split(sep).join("/") || file;
+    for (const p of configPrompts(await readFile(file, "utf8"), rel, (text, key) => looksLikePrompt(text, key, []))) {
+      const { vars, single, jinja, unreadable } = readPromptFile(p.text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
+      found.push({ file: rel, line: p.line, name: p.name, config: true, vars, preview: preview(p.text), ...(single ? { single } : {}), ...(jinja ? { jinja } : {}), ...(unreadable ? { unreadable } : {}) });
+    }
+  }
   return withoutRepeats(found);
 }
 
@@ -393,8 +405,9 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   const toolLists = found.filter((p) => p.tools);
   const answers = found.filter((p) => p.answer);
   const whole = found.filter((p) => p.whole);
-  found = found.filter((p) => !p.tools && !p.answer && !p.whole);
-  if (!found.length && !toolLists.length && !answers.length && !whole.length) return "No prompts found in Python or JS/TS code, or in files whose name or folder says prompt. If the app keeps one elsewhere, point a test at it with prompt: { file: path }.";
+  const config = found.filter((p) => p.config);
+  found = found.filter((p) => !p.tools && !p.answer && !p.whole && !p.config);
+  if (!found.length && !toolLists.length && !answers.length && !whole.length && !config.length) return "No prompts found in Python or JS/TS code, in YAML or JSON files, or in files whose name or folder says prompt. If the app keeps one elsewhere, point a test at it with prompt: { file: path }.";
   const readable = found.filter((p) => !p.unreadable);
   const unreadable = found.filter((p) => p.unreadable);
   const lines: string[] = [];
@@ -430,7 +443,21 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
     for (const p of templates) lines.push(`  ${p.file}: ${p.unreadable}`);
     lines.push("");
   }
-  if (!found.length && !whole.length) lines.push("No prompts found in Python or JS/TS code.", "");
+  const inConfig = config.filter((p) => !p.unreadable);
+  if (inConfig.length) {
+    lines.push(`Found ${inConfig.length} prompt${inConfig.length === 1 ? "" : "s"} in YAML or JSON files:`, "");
+    for (const p of inConfig) {
+      const notes = [...(p.vars.length ? [`vars: ${p.vars.join(", ")}`] : []), ...(p.single ? [`with format: true: ${p.single.join(", ")}`] : []), ...(p.tested ? [`tested in ${p.tested.join(", ")}`] : [])];
+      lines.push(`  ${p.file}:${p.line}  ${p.name}${notes.length ? `  (${notes.join("; ")})` : ""}`, `    "${p.preview}"`, `    prompt: ${promptRef(p, up)}`, "");
+    }
+  }
+  const configTemplates = config.filter((p) => p.unreadable);
+  if (configTemplates.length) {
+    lines.push(`${configTemplates.length} more in YAML or JSON files ${configTemplates.length === 1 ? "needs" : "need"} the app's template language, so a test needs the finished text:`, "");
+    for (const p of configTemplates) lines.push(`  ${p.file}:${p.line}  ${p.name}: ${p.unreadable}`);
+    lines.push("");
+  }
+  if (!found.length && !whole.length && !config.length) lines.push("No prompts found in Python or JS/TS code.", "");
   const readableTools = toolLists.filter((t) => !t.unreadable);
   if (readableTools.length) {
     lines.push(`Found ${readableTools.length} tool list${readableTools.length === 1 ? "" : "s"} the app gives the model:`, "");

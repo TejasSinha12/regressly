@@ -3,7 +3,7 @@ import { type FoundPrompt, promptRef } from "./scan.js";
 import { closest } from "./typo.js";
 
 /** Prompts that go in system: by their name; the test then needs a question to ask. */
-const SYSTEM = /system|instruction|persona/i;
+const SYSTEM = /system|instruction|persona|backstory/i;
 
 /** The prompts a person can mean: by name, by file, or by both, app/prompts.py:answer_prompt. */
 export function findPrompt(found: FoundPrompt[], wanted: string): { prompt?: FoundPrompt; problem?: string } {

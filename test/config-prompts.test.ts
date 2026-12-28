@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configTexts } from "../src/config-prompts.js";
+import { formatScan, scan } from "../src/scan.js";
+import { starterFile } from "../src/starter.js";
 import { parseSuite } from "../src/suite.js";
 
 // written the way CrewAI's config/tasks.yaml and SWE-agent's config/default.yaml are
@@ -63,5 +68,61 @@ describe("a prompt in a YAML or JSON file of the app", () => {
   it("is found under every key, however deep", () => {
     expect([...configTexts(TASKS, "tasks.yaml").keys()]).toEqual(["shared.tone", "review_task.tone", "review_task.description", "review_task.expected_output", "agent.templates.system_template", "agent.steps.0.prompt"]);
     expect(configTexts("", "a.yaml").size).toBe(0);
+  });
+});
+
+describe("scan in YAML and JSON files", () => {
+  const home = process.cwd();
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "regressly-config-"));
+    const long = "You are a careful reviewer. Answer in one paragraph and only use the notes below.";
+    const all: Record<string, string> = {
+      // CrewAI: the parts of an agent, and a task
+      "config/agents.yaml": "reviewer:\n  role: >\n    Reviewer\n  goal: >\n    Review things about {topic}\n  backstory: >\n    You have reviewed {topic} for years.\n",
+      "config/tasks.yaml": "# tasks\nreview_task:\n  description: >\n    Review the file at {filename}.\n  expected_output: A list\n",
+      "config/agent.yml": `agent:\n  system_template: "${long}"\n  note: "${long}"\n  steps:\n    - prompt: "${long} {{question}}{% if x %} Be brief.{% endif %}"\n`,
+      "config/settings.json": JSON.stringify({ triage: { instructions: long }, rows: [{ prompt: long }], description: long }, null, 2),
+      // none of the app's prompts
+      "openapi.yaml": `paths:\n  a:\n    description: ${long}\n    prompt: ${long}\n`,
+      "regressly/t.yaml": `system: ${long}\ncases: [{ name: a }]\n`,
+      "src/locales/en.json": JSON.stringify({ systemPrompt: long }),
+      "results/run.json": JSON.stringify({ system: long }),
+      "tests/agents.yaml": `system: ${long}\n`,
+      "config/broken.yaml": "prompt: [",
+      "mkdocs.yml": `system_prompt: ${long}\nplugins: !!python/name:material.x\n`,
+    };
+    for (const [file, text] of Object.entries(all)) {
+      await mkdir(dirname(join(dir, file)), { recursive: true });
+      await writeFile(join(dir, file), text);
+    }
+    process.chdir(dir);
+  });
+  afterAll(async () => {
+    process.chdir(home);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("finds the prompts by their keys, with the line to paste", async () => {
+    const found = await scan(["."]);
+    expect(found.map((p) => `${p.file}:${p.line} ${p.name}`)).toEqual([
+      "config/agent.yml:2 agent.system_template",
+      "config/agent.yml:5 agent.steps.0.prompt",
+      "config/agents.yaml:6 reviewer.backstory",
+      "config/settings.json:3 triage.instructions",
+      "config/tasks.yaml:3 review_task.description",
+      "mkdocs.yml:1 system_prompt",
+    ]);
+    const text = formatScan(found);
+    expect(text).toContain("Found 6 prompts in YAML or JSON files:");
+    expect(text).toContain("  config/tasks.yaml:3  review_task.description  (with format: true: filename)\n");
+    expect(text).toContain("    prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }\n");
+    expect(text).toContain("    prompt: { file: ../config/agent.yml, name: agent.steps.0.prompt, jinja: true }");
+    expect(text).not.toContain("No prompts found");
+  });
+
+  it("starts a test file for each that loads", async () => {
+    const found = await scan(["."]);
+    for (const p of found) expect(parseSuite(starterFile(p, found, { up: "..", first: "# x" }), "regressly/new.yaml").cases, p.name).toHaveLength(1);
   });
 });

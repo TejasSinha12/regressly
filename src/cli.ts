@@ -60,7 +60,8 @@ Usage
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
       --max-cost-increase, --max-slower, --markdown, --junit, --html, --json   as for test
-  regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code
+  regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code, and
+                                        prompts in files of their own or in YAML and JSON files
                                         (default: .), each with the line that points a test at it
       --untested                 only the prompts no test file points at
       --json                     print JSON, for scripts and agents

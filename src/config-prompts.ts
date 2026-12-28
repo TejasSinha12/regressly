@@ -1,4 +1,4 @@
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 import { closest } from "./typo.js";
 
 /**
@@ -15,7 +15,7 @@ export function configTexts(text: string, path: string): Map<string, string> {
   let data: unknown;
   try {
     // merge: "<<: *shared" is common in such files
-    data = /\.json$/i.test(path) ? JSON.parse(text) : parse(text, { merge: true });
+    data = /\.json$/i.test(path) ? JSON.parse(text) : parse(text, { merge: true, logLevel: "error" });
   } catch (error) {
     throw new ConfigTextError(`${path} is not valid ${/\.json$/i.test(path) ? "JSON" : "YAML"}: ${(error as Error).message.split("\n")[0]}`);
   }
@@ -37,4 +37,50 @@ export function configText(text: string, name: string, path: string): string {
   if (inside.length) throw new ConfigTextError(`"${name}" in ${path} holds several values, not one text. Name one of them, e.g. ${inside[0]}`);
   const meant = closest(name, [...texts.keys()]);
   throw new ConfigTextError(`no text called "${name}" in ${path}${meant ? `. Did you mean ${meant}?` : ". Name it by its keys, e.g. review_task.description"}`);
+}
+
+/** The last key of a prompt: system, instructions, reply_prompt, plannerInstructions, instance_template. */
+const PROMPT_KEY = /(?:^|_)(?:system|instructions?|prompt|persona|system_message)$|[a-z](?:Prompt|Instructions?|Persona|SystemMessage)$|(?:prompt|system|instance|user)_?template$/i;
+/** Translations of the app's own screens, saved runs and data. A prompt in there is one that was sent, not one the app sends. */
+const NOT_CONFIG = /(?:^|[\\/])(?:locales?|i18n|lang|translations?|logs?|results?|trajector(?:y|ies)|datasets?|benchmark[\w-]*|evals?|cassettes|snapshots|openapi)[\\/]|(?:^|[\\/])(?:package(?:-lock)?|tsconfig[\w.-]*|pnpm-lock|composer|openapi|swagger)\.\w+$/i;
+
+export interface ConfigPrompt {
+  name: string;
+  line: number;
+  text: string;
+}
+
+/**
+ * The prompts in a config file of the app. A CrewAI agent is told by its backstory beside a goal, and a task by its description
+ * beside an expected_output: "description" alone is mostly a text for people. `fits` says if a text reads like a prompt.
+ */
+export function configPrompts(source: string, path: string, fits: (text: string, key: string) => boolean): ConfigPrompt[] {
+  // reading a big file only to find no such key in it takes long
+  if (NOT_CONFIG.test(path) || !/system|instruction|prompt|persona|template|backstory|expected_output/i.test(source)) return [];
+  let texts: Map<string, string>;
+  try {
+    texts = configTexts(source, path);
+  } catch {
+    return [];
+  }
+  // a test file of regressly has prompts too, and they are not the app's
+  if ([...texts.keys()].some((key) => /^cases\./.test(key)) && [...texts.keys()].some((key) => /^(?:prompt|system)(?:\.|$)/.test(key))) return [];
+  const json = /\.json$/i.test(path);
+  const out: ConfigPrompt[] = [];
+  for (const [name, text] of texts) {
+    const key = name.split(".").at(-1)!;
+    const beside = (other: string) => texts.has(name.slice(0, name.length - key.length) + other);
+    const crew = (key === "backstory" && beside("goal")) || (key === "description" && beside("expected_output"));
+    // a list in JSON is mostly data: rows, records, messages
+    if (!crew && (!PROMPT_KEY.test(key) || !fits(text, key) || (json && /\.\d+\./.test(name)))) continue;
+    out.push({ name, line: 1, text });
+  }
+  if (out.length) {
+    const doc = parseDocument(source, { logLevel: "silent" });
+    for (const p of out) {
+      const start = (doc.getIn(p.name.split(".").map((k) => (/^\d+$/.test(k) ? Number(k) : k)), true) as { range?: number[] } | undefined)?.range?.[0];
+      if (start !== undefined) p.line = source.slice(0, start).split("\n").length;
+    }
+  }
+  return out;
 }
