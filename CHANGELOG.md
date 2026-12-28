@@ -19,6 +19,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   `prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }`. `regressly scan` finds them.
   A var can be one as well, or a constant in the code.
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
+- Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
 - `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their
   full answers to each case are next to each other.
 - `--list --verbose` prints the full text each case sends, without calling a model.

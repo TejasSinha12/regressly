@@ -59,7 +59,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, without
   calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it
   after editing tests and before a paid run.
-- Use exact checks first (`contains`, `regex`, `json`, `max-words`...). `contains-all: [...]` for required
+- Use exact checks first (`contains`, `regex`, `json`, `max-words`, `max-sentences`...). `contains-all: [...]` for required
   sections or labels, `contains-any: [...]` for several acceptable phrasings, `not-regex:` for forbidden shapes
   (e.g. `/^\s*[-*] /m` for "no bullet points"). For prompts that answer with one label (classifiers, routers), use
   `one-of: [positive, negative, neutral]` (ignores case, quotes and a final period); `starts-with: [Yes, No]` when

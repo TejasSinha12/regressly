@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countChars, countWords, describe, formatToolCall, parseCheck, runCheck, runToolCheck, similarity } from "../src/checks.js";
+import { CheckError, countChars, countWords, describe, formatToolCall, parseCheck, runCheck, runToolCheck, similarity, sentences } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -156,6 +156,9 @@ group("checks", () => {
     expect(countWords("")).toBe(0);
     expect(run({ "max-words": 2 }, "one two three").reason).toBe("answer has 3 words (max 2)");
     expect(run({ "min-words": 2 }, "one two three").pass).toBe(true);
+    expect(run({ "max-sentences": 1 }, "One. Two is long. Three.").reason).toBe('answer has 3 sentences (max 1); the first one too many: "Two is long."');
+    expect(run({ "max-sentences": 3 }, "One. Two is long. Three.").pass).toBe(true);
+    expect(run({ "min-sentences": 2 }, "Only one").reason).toBe("answer has 1 sentence (min 2)");
   });
 
   it("json, fenced json and required keys", () => {
@@ -379,5 +382,27 @@ group("json-field over every item of a list", () => {
 
   it('["*"] is still a key called *', () => {
     expect(field('["*"]', { equals: 1 }, { "*": 1 }).pass).toBe(true);
+  });
+});
+
+describe("sentences", () => {
+  it("are counted as a person would", () => {
+    for (const [n, text] of [
+      [3, "Dr. Smith is in. Call him at 5 p.m. today, e.g. by phone. OK?"],
+      [2, "We open at 9.30. Prices from $3.50!"],
+      [1, 'He asked: "Why?" and left.'],
+      [2, "Wait... what?! No."],
+      [1, "The U.S. Army vs. Mr. T."],
+      [3, "Here it is:\n- item one\n- item two"],
+      [3, "## Title\n\n1. First thing.\n2. Second thing."],
+      [2, "**1. Bold.**\n**2. Bold too.**"],
+      [1, "One sentence that is wrapped\nover two lines."],
+      [3, "आप कैसे हैं? मैं ठीक हूँ। धन्यवाद।"],
+      [2, "你好。你好吗？"],
+      [2, "Hi 😀! Great. 👍"],
+      [0, "---\n"],
+      [0, ""],
+    ] as const)
+      expect(sentences(text), text).toHaveLength(n);
   });
 });

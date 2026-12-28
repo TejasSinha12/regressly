@@ -23,6 +23,8 @@ export type Check =
   /** Fails when the pattern matches anywhere, e.g. no bullet points: `not-regex: /^\s*[-*] /m`. */
   | { type: "not-regex"; value: string; flags: string }
   | { type: "max-words"; value: number }
+  | { type: "max-sentences"; value: number }
+  | { type: "min-sentences"; value: number }
   | { type: "min-words"; value: number }
   /** Length limits in characters, e.g. an SMS, a tweet or a title field. Counts letters, not bytes; ends trimmed. */
   | { type: "max-chars"; value: number }
@@ -71,7 +73,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -135,6 +137,8 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, value: pattern, flags };
     }
+    case "max-sentences":
+    case "min-sentences":
     case "max-words":
     case "min-words":
     case "max-chars":
@@ -252,6 +256,8 @@ export function describe(check: Check): string {
     case "regex":
     case "not-regex":
       return `${check.type} /${check.value}/${check.flags}`;
+    case "max-sentences":
+    case "min-sentences":
     case "max-words":
     case "min-words":
     case "max-chars":
@@ -453,6 +459,26 @@ export function countWords(text: string): number {
   return count;
 }
 
+/** What ends in a dot without ending the sentence: Dr. e.g. U.S. J. and the number of a list, "2." or "**2." */
+const NO_END = /(?:(?:^|[\s(])(?:Dr|Mrs?|Ms|Mx|Prof|St|Sr|Jr|vs|No|Nr|approx|incl|Inc|Ltd|Co|Fig|Eq|Ch|e\.?g|i\.?e|cf|ca|resp|(?:\p{L}\.)*\p{L})\.|^[\s*_#>-]*\d+[.)])[*_]*\s*$/iu;
+
+/** The sentences of an answer. Each item of a list and each heading is one, though no dot ends it. */
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  let open = false;
+  let tail = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text)) {
+    // "Why?" and left: goes on in lower case
+    const goesOn = out.length > 0 && (open || /^["'”’)\]*_]*\p{Ll}/u.test(segment));
+    if (goesOn) out[out.length - 1] += segment;
+    else out.push(segment);
+    // only the end counts, and looking at a whole long sentence each time would be slow
+    tail = ((goesOn ? tail : "") + segment).slice(-24);
+    open = NO_END.test(tail);
+  }
+  return out.map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+}
+
 /** Models often wrap JSON in a ```json fence. Accept that, since apps usually strip it too. */
 export function extractJson(text: string): unknown {
   const fenced = /^\s*(```+|~~~+)[ \t]*(?:json[5c]?)?[ \t]*\r?\n([\s\S]*?)\r?\n?\1\s*$/i.exec(text);
@@ -598,6 +624,15 @@ export function runCheck(check: Check, output: string): CheckResult {
       const end = output.indexOf("\n", match.index + Math.max(match[0].length, 1) - 1);
       const line = output.slice(start, end === -1 ? undefined : end);
       return fail(`answer matches /${check.value}/${check.flags} in "${shorten(line, 50)}"`);
+    }
+    case "max-sentences": {
+      const all = sentences(output);
+      if (all.length <= check.value) return { check: name, pass: true };
+      return fail(`answer has ${all.length} sentence${all.length === 1 ? "" : "s"} (max ${check.value})${check.value ? `; the first one too many: "${shorten(all[check.value], 50)}"` : ""}`);
+    }
+    case "min-sentences": {
+      const n = sentences(output).length;
+      return n >= check.value ? { check: name, pass: true } : fail(`answer has ${n} sentence${n === 1 ? "" : "s"} (min ${check.value})`);
     }
     case "max-words": {
       const n = countWords(output);

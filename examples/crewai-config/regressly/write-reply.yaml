@@ -1,6 +1,7 @@
 # Tests the write_reply task with the agent it is given to. All texts come from the app's config files, and the sentences
 # around them are CrewAI's own (role_playing, task_no_tools and expected_output in its translations/en.json).
-# "echo" only repeats the prompt and can't judge, so the second case fails. Set a real model to test the reply, e.g. anthropic:claude-haiku-5-5 or ollama:<model>.
+# "echo" only repeats the prompt, so both cases fail until you set a real model, e.g. anthropic:claude-haiku-5-5 or
+# ollama:<model>.
 model: echo
 
 system: |-
@@ -25,7 +26,7 @@ vars:
   notes: "Returns within 30 days with the receipt. Repairs take 2 to 4 days. Closed on Mondays."
 
 expect:
-  - max-words: 90
+  - max-sentences: 4
   - not-icontains: "subject:"
 
 cases:

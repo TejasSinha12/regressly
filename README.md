@@ -113,6 +113,7 @@ cases:
 | `starts-with: text` / `starts-with: [a, b]` | begins with the text (or one of them) |
 | `regex: /pattern/flags` | matches the pattern |
 | `not-regex: /pattern/flags` | doesn't match it anywhere (the failure shows the line that did) |
+| `max-sentences: n` / `min-sentences: n` | has at most / at least n sentences; a list item or a heading counts as one, and "Dr." or "e.g." ends none |
 | `max-words: n` / `min-words: n` | has at most / at least n words |
 | `max-chars: n` / `min-chars: n` | has at most / at least n characters (an emoji counts as one) |
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |

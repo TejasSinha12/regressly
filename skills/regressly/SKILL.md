@@ -131,7 +131,7 @@ cases:
 ```
 
 Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
-`not-regex` (`/pattern/flags`), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
+`not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
 `json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names

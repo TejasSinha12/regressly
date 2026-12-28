@@ -513,6 +513,30 @@
           "description": "The answer doesn't match this pattern anywhere.",
           "type": "string"
         },
+        "max-sentences": {
+          "description": "At most this many sentences. A list item or a heading counts as one.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
+        "min-sentences": {
+          "description": "At least this many sentences.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
         "max-words": {
           "description": "At most this many words.",
           "anyOf": [
