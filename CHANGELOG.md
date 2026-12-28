@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Checks `icontains-all` and `icontains-any`: a list of texts, in any case.
 - `regressly test` runs YAML test files against Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama or any
   OpenAI-compatible server, and reports quality, cost and speed.
 - `--compare main` (or a saved run) fails only when something got worse. New cases, removed cases and calls that never

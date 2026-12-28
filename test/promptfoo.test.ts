@@ -20,8 +20,8 @@ describe("a promptfoo assertion", () => {
   it("becomes the check with the same meaning", () => {
     expect(checks({ type: "contains", value: "a" })).toEqual([{ contains: "a" }]);
     expect(checks({ type: "not-icontains-any", value: ["as an AI", "sorry"] })).toEqual([{ "not-icontains": ["as an AI", "sorry"] }]);
-    expect(checks({ type: "icontains-any", value: ["30 days", "a/b (c)"] })).toEqual([{ regex: "/30 days|a\\/b \\(c\\)/i" }]);
-    expect(checks({ type: "icontains-all", value: ["a", "b"] })).toEqual([{ icontains: "a" }, { icontains: "b" }]);
+    expect(checks({ type: "icontains-any", value: ["30 days", "a/b (c)"] })).toEqual([{ "icontains-any": ["30 days", "a/b (c)"] }]);
+    expect(checks({ type: "icontains-all", value: ["a", "b"] })).toEqual([{ "icontains-all": ["a", "b"] }]);
     expect(checks({ type: "contains-all", value: '"1,000", in stock' })).toEqual([{ "contains-all": ["1,000", "in stock"] }]);
     expect(checks({ type: "is-json" })).toEqual([{ json: true }]);
     expect(checks({ type: "is-json", value: { type: "object" } })).toEqual([{ "json-schema": { type: "object" } }]);

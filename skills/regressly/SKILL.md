@@ -132,12 +132,13 @@ cases:
       - icontains: 30 days
 ```
 
-Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all` and `contains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
+Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
 `json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
-  every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`).
+  every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`);
+  `icontains-any:` and `icontains-all:` when upper and lower case don't matter.
 - `one-of: [positive, negative, neutral]` when the prompt asks for a single label (classifiers, routers, yes/no
   graders): the whole answer must be one of them. Case, quotes and a final period are ignored, so `"Positive."`
   passes, but `The sentiment is positive` fails, as it would in code that compares the label.

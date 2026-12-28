@@ -49,7 +49,6 @@ export function expectedCell(cell: string): Dict {
 const KNOWN = new Set(
   "equals contains icontains contains-any contains-all icontains-any icontains-all regex starts-with is-json contains-json is-html contains-html is-xml contains-xml is-sql contains-sql is-refusal cost latency levenshtein word-count similar llm-rubric factuality rouge-n bleu classifier g-eval answer-relevance".split(" "),
 );
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /** One promptfoo assertion as regressly checks, or why it can't be one. */
 export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string } {
@@ -86,11 +85,9 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
       return { checks: [{ [kind]: textOf(value) }] };
     case "contains-any":
     case "contains-all":
-      return { checks: [{ [kind]: many() }] };
     case "icontains-any":
-      return { checks: [{ regex: `/${many().map(escape).join("|")}/i` }] };
     case "icontains-all":
-      return { checks: many().map((v) => ({ icontains: v })) };
+      return { checks: [{ [kind]: many() }] };
     case "is-json":
       if (value === false) return left("it can never pass");
       return { checks: [isMap(value) ? { "json-schema": value } : { json: true }] };

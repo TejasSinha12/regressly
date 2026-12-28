@@ -28,6 +28,17 @@ group("checks", () => {
     expect(() => parseCheck({ "not-icontains": [""] }, "t")).toThrow(/needs text or a list/);
   });
 
+  it("icontains-all and icontains-any are contains-all and contains-any in any case", () => {
+    const all = { "icontains-all": ["Refund", "30 DAYS"] };
+    expect(run(all, "A refund takes 30 days.")).toEqual({ check: 'icontains-all "Refund", "30 DAYS"', pass: true });
+    expect(run(all, "A refund, sure.").reason).toBe('answer is missing "30 DAYS"');
+    const any = { "icontains-any": ["can't help", "Not Able"] };
+    expect(run(any, "I CAN’T HELP with that.").pass).toBe(true);
+    expect(run(any, "Sure!").reason).toBe('answer contains none of "can\'t help", "Not Able"');
+    expect(run({ "contains-any": ["REFUND"] }, "refund").pass).toBe(false);
+    expect(() => parseCheck({ "icontains-any": "refund" }, "t")).toThrow(/"icontains-any" needs a list/);
+  });
+
   it("equals ignores surrounding whitespace", () => {
     expect(run({ equals: "positive" }, "  positive\n").pass).toBe(true);
     expect(run({ equals: "positive" }, "negative").reason).toBe('answer was "negative"');

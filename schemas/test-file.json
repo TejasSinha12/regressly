@@ -481,6 +481,22 @@
             }
           ]
         },
+        "icontains-all": {
+          "description": "The answer includes every one of these texts, in any case.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
+        "icontains-any": {
+          "description": "The answer includes at least one of these texts, in any case.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
         "equals": {
           "description": "The answer is exactly this text (spaces around it ignored).",
           "allOf": [

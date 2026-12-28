@@ -10,10 +10,10 @@ export type Check =
   | { type: "contains"; value: string; ignoreCase: boolean }
   /** None of these texts may appear, e.g. phrases the app must never say. `not-icontains` ignores case. */
   | { type: "not-contains"; values: string[]; ignoreCase: boolean }
-  /** Every one of these texts must appear, e.g. the section headings of a fixed output format. */
-  | { type: "contains-all"; values: string[] }
-  /** At least one of these must appear, e.g. the ways a model may phrase a refusal. */
-  | { type: "contains-any"; values: string[] }
+  /** Every one of these texts must appear, e.g. the section headings of a fixed output format. `icontains-all` ignores case. */
+  | { type: "contains-all"; values: string[]; ignoreCase?: true }
+  /** At least one of these must appear, e.g. the ways a model may phrase a refusal. `icontains-any` ignores case. */
+  | { type: "contains-any"; values: string[]; ignoreCase?: true }
   | { type: "equals"; value: string }
   /** The answer (after leading spaces) begins with one of these, e.g. "Yes" or "No" before the explanation. */
   | { type: "starts-with"; values: string[] }
@@ -73,7 +73,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "judge"] as const;
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -106,10 +106,12 @@ export function parseCheck(entry: unknown, where: string): Check {
     }
     case "contains-all":
     case "contains-any":
+    case "icontains-all":
+    case "icontains-any":
       if (!Array.isArray(value) || !value.length || !value.every(isText)) {
         throw new CheckError(`${where}: "${type}" needs a list of texts, e.g. "${type}: [MAIN POINTS:, TAKEAWAYS:]"`);
       }
-      return { type, values: value.map(String) };
+      return { type: type.endsWith("-all") ? "contains-all" : "contains-any", values: value.map(String), ...(type.startsWith("i") ? { ignoreCase: true as const } : {}) };
     case "equals":
       if (value !== "" && !isText(value)) throw new CheckError(`${where}: "equals" needs text`);
       return { type, value: String(value) };
@@ -246,7 +248,7 @@ export function describe(check: Check): string {
       return `${check.ignoreCase ? "not-icontains" : "not-contains"} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
     case "contains-all":
     case "contains-any":
-      return `${check.type} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
+      return `${check.ignoreCase ? "i" : ""}${check.type} ${check.values.map((v) => `"${shorten(v, 30)}"`).join(", ")}`;
     case "equals":
       return `equals "${check.value}"`;
     case "starts-with":
@@ -597,11 +599,15 @@ export function runCheck(check: Check, output: string): CheckResult {
       return found.length ? fail(`answer contains ${found.map((v) => `"${v}"`).join(", ")}`) : { check: name, pass: true };
     }
     case "contains-all": {
-      const missing = check.values.filter((v) => !output.includes(v));
+      const text = check.ignoreCase ? loose(output) : output;
+      const missing = check.values.filter((v) => !text.includes(check.ignoreCase ? loose(v) : v));
       return missing.length ? fail(`answer is missing ${missing.map((v) => `"${v}"`).join(", ")}`) : { check: name, pass: true };
     }
-    case "contains-any":
-      return check.values.some((v) => output.includes(v)) ? { check: name, pass: true } : fail(`answer contains none of ${check.values.map((v) => `"${v}"`).join(", ")}`);
+    case "contains-any": {
+      const text = check.ignoreCase ? loose(output) : output;
+      if (check.values.some((v) => text.includes(check.ignoreCase ? loose(v) : v))) return { check: name, pass: true };
+      return fail(`answer contains none of ${check.values.map((v) => `"${v}"`).join(", ")}`);
+    }
     case "equals":
       return output.trim() === check.value.trim() ? { check: name, pass: true } : fail(`answer was "${shorten(output)}"`);
     case "starts-with": {

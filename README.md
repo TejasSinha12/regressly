@@ -106,8 +106,8 @@ cases:
 |---|---|
 | `contains: text` / `icontains: text` | includes the text (`icontains` ignores case) |
 | `not-contains: text` / `not-contains: [a, b]` | includes none of them (`not-icontains` ignores case; the failure names each one found) |
-| `contains-all: [a, b]` | includes every one of them (the failure names the missing ones) |
-| `contains-any: [a, b]` | includes at least one of them |
+| `contains-all: [a, b]` | includes every one of them (`icontains-all` ignores case; the failure names the missing ones) |
+| `contains-any: [a, b]` | includes at least one of them (`icontains-any` ignores case) |
 | `equals: text` | is exactly the text (surrounding spaces ignored) |
 | `one-of: [a, b, c]` | is exactly one of these labels (ignores case, quotes and a final period) |
 | `starts-with: text` / `starts-with: [a, b]` | begins with the text (or one of them) |
@@ -137,7 +137,7 @@ cases:
   - { name: shipping, vars: { question: Do you ship abroad?, expected: Canada } }
 ```
 
-A var can also hold the whole list for `contains-all`, `contains-any`, `one-of`, `starts-with` or `not-contains`, so each
+A var can also hold the whole list for `contains-all`, `contains-any` (and their `icontains-` forms), `one-of`, `starts-with` or `not-contains`, so each
 case brings its own: `contains-all: "{{must_mention}}"` with `must_mention: [30 days, receipt]`.
 
 Vars are text, but the fields of a JSON answer and the arguments of a tool call can be numbers, true/false or lists.
