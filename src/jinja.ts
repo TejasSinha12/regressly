@@ -20,7 +20,9 @@ type Expression =
   | { kind: "in"; of: Expression; list: Expression | Expression[]; not: boolean }
   /** notes | join(", ") */
   | { kind: "filter"; name: string; of: Expression; with: Expression[] }
-  | { kind: "is"; of: Expression; test: "defined" | "none"; not: boolean };
+  | { kind: "is"; of: Expression; test: "defined" | "none"; not: boolean }
+  /** tone if tone else "calm"; without an else it is nothing */
+  | { kind: "choice"; when: Expression; yes: Expression; no?: Expression };
 
 type Node =
   | { kind: "text"; text: string }
@@ -149,7 +151,7 @@ function expressionOf(text: string): Expression | undefined {
   };
   const single = (): Expression | undefined => {
     if (take("(")) {
-      const inside = either();
+      const inside = chosen();
       return inside && take(")") ? inside : undefined;
     }
     const word = words[at++];
@@ -160,7 +162,18 @@ function expressionOf(text: string): Expression | undefined {
     if (/^[Nn]one$/.test(word.text)) return { kind: "text", text: "" };
     return { kind: "name", name: word.text };
   };
-  const whole = either();
+  /** a if b else c. A bare none or true there is refused: a test holds those as text, and Jinja prints None. */
+  const chosen = (): Expression | undefined => {
+    const word = words[at];
+    const yes = either();
+    if (!yes || !take("if")) return yes;
+    const when = either();
+    const other = take("else") ? words[at] : undefined;
+    const no = other && chosen();
+    if (!when || (other && !no) || [word, other].some((w) => w?.kind === "name" && /^(?:[Nn]one|[Tt]rue|[Ff]alse)$/.test(w.text))) return undefined;
+    return { kind: "choice", when, yes, ...(no ? { no } : {}) };
+  };
+  const whole = chosen();
   return at === words.length ? whole : undefined;
 }
 
@@ -190,7 +203,7 @@ function parse(template: string, include?: Include, files: string[] = []): Node[
         continue;
       }
       at++;
-      const of = kind === "value" && text.includes("|") ? expressionOf(text) : undefined;
+      const of = kind === "value" && /\||\sif\s/.test(text) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     if (ends) throw new JinjaError(ends === IF_ENDS ? "a template with an {% if %} that has no {% endif %}" : "a template with a {% for %} that has no {% endfor %}");
@@ -238,6 +251,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
   const asked = (e: Expression, own: string[]): void => {
     if (e.kind === "name") add(e.name, own);
     else if (e.kind === "not" || e.kind === "is") asked(e.of, own);
+    else if (e.kind === "choice") for (const each of [e.when, e.yes, ...(e.no ? [e.no] : [])]) asked(each, own);
     else if (e.kind === "filter") for (const each of [e.of, ...e.with]) asked(each, own);
     else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
     else if (e.kind !== "text") for (const side of [e.left, e.right]) asked(side, own);
@@ -409,6 +423,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         const has = Array.isArray(list) ? list.some((item) => plain(item) === wanted) : list && typeof list === "object" ? Object.hasOwn(list, wanted) : plain(list).includes(wanted);
         return has !== e.not;
       }
+      case "choice":
+        return isNo(read(e.when, scope)) ? (e.no ? read(e.no, scope) : "") : read(e.yes, scope);
       case "is":
         return (e.test === "defined" ? find((e.of as { name: string }).name, scope) !== undefined : plain(read(e.of, scope)) === "") !== e.not;
     }

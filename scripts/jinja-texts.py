@@ -30,6 +30,8 @@ TEMPLATES = [
     "{{ notes | join(', ') }}/{{ notes|join }}/{{ notes | length }}/{{ name | upper }}/{{ name | lower | trim }}/{{ missing | default('none') }}/{{ name | default(\"x\") }}",
     "{{ people | tojson }} {{ pairs | tojson }} {{ areas|tojson }} {{ name | tojson }} {{ note | tojson }} {{ note | e }} {{ note | indent(3) }} {{ note | indent }}",
     "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
+    "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
+    "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

@@ -244,6 +244,22 @@
     "",
     "AX"
    ]
+  },
+  {
+   "template": "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
+   "filled": [
+    "formal/a PR/s/3/A",
+    "warm/this PR/s/0/C",
+    "calm/a PR//12/A"
+   ]
+  },
+  {
+   "template": "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
+   "filled": [
+    "ADA!Ada-",
+    "NOBODY",
+    "CY {{ X }}!-Cy {{ x }}"
+   ]
   }
  ]
 }
