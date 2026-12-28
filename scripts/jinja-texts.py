@@ -25,6 +25,8 @@ TEMPLATES = [
     "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
     "{% if notes | length > 1 %}many{% elif notes|length == 1 %}one{% else %}none{% endif %}{% if count >= 3 and count < 12 %}!{% endif %}{% if 3 <= count %}?{% endif %}",
     "{% if name in ['Ada', \"Bo\"] %}known{% endif %}{% if 'x' not in notes %}no x{% endif %}{% if 'north' in areas %}N{% endif %}{% if 'd' in name %}d{% endif %}{% if not name in [] %}.{% endif %}",
+    "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
+    "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
 ]
 VARS = [
     {"name": "Ada", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

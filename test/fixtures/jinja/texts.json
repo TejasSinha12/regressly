@@ -201,6 +201,22 @@
     "knownno x.",
     "N."
    ]
+  },
+  {
+   "template": "{% for n in notes[-1:] %}{{ n }}|{% endfor %}{% for n in notes[:1] %}{{ n }}|{% endfor %}{% for n in notes[1:2] %}{{ n }}|{% endfor %}{% for n in notes[:] %}{{ loop.length }}{% endfor %}",
+   "filled": [
+    "two {{ x }}|one|two {{ x }}|22",
+    "",
+    "x|x|1"
+   ]
+  },
+  {
+   "template": "{% for p in people if p.lead and p.name != name %}{{ loop.index }}{{ p.name }}{% else %}nobody{% endfor %}{% for p in people if not p.lead %}{{ loop.last }}{{ p.name }}{% endfor %}{% for k, v in areas.items() if v == 2 %}{{ k }}{% endfor %}",
+   "filled": [
+    "nobodyTrueBosouth",
+    "nobody",
+    "nobodyTrue"
+   ]
   }
  ]
 }

@@ -27,8 +27,11 @@ type Node =
   /** {{ name }}. Anything longer, {{ items | join(", ") }}, is the var of that very name. */
   | { kind: "value"; name: string }
   | { kind: "if"; branches: { when?: Expression; body: Node[] }[] }
-  /** {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `none` is its {% else %}. */
-  | { kind: "for"; names: string[]; list: string; pairs: boolean; body: Node[]; none: Node[] };
+  /**
+   * {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `part` is list[-2:], `when` the items
+   * that {% for a in list if a.open %} keeps, and `none` its {% else %}.
+   */
+  | { kind: "for"; names: string[]; list: string; pairs: boolean; part?: [from?: number, to?: number]; when?: Expression; body: Node[]; none: Node[] };
 
 const TAG = /\{%([-+]?)([\s\S]*?)([-+]?)%\}|\{#(-?)[\s\S]*?(-?)#\}|\{\{(-?)([\s\S]*?)(-?)\}\}/g;
 
@@ -208,12 +211,14 @@ function parse(template: string, include?: Include, files: string[] = []): Node[
   };
   const loop = (): Node => {
     const tag = pieces[at++].text;
-    const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([A-Za-z_]\w*(?:\.\w+)*)(\.items\(\))?$/.exec(tag);
-    if (!m) return refuse(tag);
+    const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([A-Za-z_]\w*(?:\.\w+)*)(\.items\(\))?(?:\[(-?\d+)?:(-?\d+)?\])?(?:\s+if\s+([\s\S]+))?$/.exec(tag);
+    const when = m?.[6] === undefined ? undefined : expressionOf(m[6]);
+    if (!m || (m[6] !== undefined && !when) || (m[3] && /\)\s*\[/.test(tag))) return refuse(tag);
+    const part = [m[4], m[5]].map((n) => (n === undefined ? undefined : Number(n))) as [number?, number?];
     const inside = body(FOR_ENDS);
     const none = pieces[at].text === "else" ? (at++, body(/^endfor$/)) : [];
     at++;
-    return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], body: inside, none };
+    return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], ...(part.some((n) => n !== undefined) ? { part } : {}), ...(when ? { when } : {}), body: inside, none };
   };
   return body();
 }
@@ -240,6 +245,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
       }
       if (node.kind === "for") {
         add(node.list, own);
+        if (node.when) asked(node.when, [...own, ...node.names]);
         walk(node.body, [...own, ...node.names, "loop"]);
         walk(node.none, own);
       }
@@ -368,16 +374,16 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
     const value = parsed(get(node.list, scope));
     const items = node.pairs && value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : value === "" || value === null ? [] : value;
     if (!Array.isArray(items)) throw new JinjaError(`the prompt repeats a part for each of "${node.list}", so give it a ${node.pairs ? "map" : "list"}, e.g. ${node.list}: ${node.pairs ? "{ a: 1 }" : "[a, b]"}`);
-    if (!items.length) return write(node.none, scope);
-    return items
-      .map((item: unknown, i) => {
-        const own: Scope = { ...scope, loop: { index: i + 1, index0: i, first: i === 0, last: i === items.length - 1, length: items.length } };
-        if (node.names.length === 1) own[node.names[0]] = item;
-        else if (Array.isArray(item) && item.length === node.names.length) node.names.forEach((name, n) => (own[name] = item[n]));
-        else throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.list}", so give it a list of lists with ${node.names.length} values each`);
-        return write(node.body, own);
-      })
-      .join("");
+    // JSON has no undefined, so an open end is null here
+    const [from, to] = node.part ?? [];
+    const scopes = items.slice(from ?? undefined, to ?? undefined).map((item: unknown): Scope => {
+      if (node.names.length === 1) return { ...scope, [node.names[0]]: item };
+      if (Array.isArray(item) && item.length === node.names.length) return { ...scope, ...Object.fromEntries(node.names.map((name, n) => [name, item[n]])) };
+      throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.list}", so give it a list of lists with ${node.names.length} values each`);
+    });
+    const kept = scopes.filter((own) => !node.when || !isNo(read(node.when, own)));
+    if (!kept.length) return write(node.none, scope);
+    return kept.map((own, i) => write(node.body, { ...own, loop: { index: i + 1, index0: i, first: i === 0, last: i === kept.length - 1, length: kept.length } })).join("");
   };
   const write = (nodes: Node[], scope: Scope): string =>
     nodes
