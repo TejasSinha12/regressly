@@ -34,8 +34,8 @@ export async function githubWorkflow(testFolders: string[], settings: { model?: 
   const inProject = (path: string) => relative(".", resolve(path)).split(sep).join("/");
   for (const file of await findSuiteFiles(testFolders)) {
     const suite = parseSuite(await readFile(file, "utf8"), file, {
-      read: (path) => {
-        const text = readFileSync(path, "utf8");
+      read: (path, encoding = "utf8") => {
+        const text = readFileSync(path, encoding);
         read.add(inProject(path));
         return text;
       },

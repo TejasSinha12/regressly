@@ -136,6 +136,23 @@
         "$ref": "#/definitions/turn"
       }
     },
+    "attach": {
+      "description": "Images (PNG, JPEG, GIF, WebP) and PDFs sent with every prompt, as paths from this file. A case's own replace them. Can use vars: photos/{{photo}}",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "tools": {
       "description": "The tools the model may call: written out, { file: tools.json }, or { file: app/tools.py, name: TOOLS } to read them from the app's code.",
       "type": [
@@ -295,8 +312,18 @@
         },
         "jinja": {
           "description": "true when the app fills in a prompt file, or a prompt in a YAML or JSON file, with Jinja: {{ name }} and {% if %}, {% elif %}, {% else %}, {% for %}, {% set %} and {% include %} are read with each case's vars. Or the settings of the app's Jinja that change its white space: { trim-blocks: true, lstrip-blocks: true }.",
-          "type": ["boolean", "object"],
-          "properties": { "trim-blocks": { "type": "boolean" }, "lstrip-blocks": { "type": "boolean" } },
+          "type": [
+            "boolean",
+            "object"
+          ],
+          "properties": {
+            "trim-blocks": {
+              "type": "boolean"
+            },
+            "lstrip-blocks": {
+              "type": "boolean"
+            }
+          },
           "minProperties": 1,
           "additionalProperties": false
         }
@@ -386,6 +413,23 @@
           "items": {
             "$ref": "#/definitions/turn"
           }
+        },
+        "attach": {
+          "description": "Images (PNG, JPEG, GIF, WebP) and PDFs sent with this case's prompt, as paths from this file.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tool-results": {
           "description": "Tools the model already called after the prompt, with their results, to test what it does next. A list inside the list holds calls made at once.",

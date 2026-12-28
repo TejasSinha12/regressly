@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { Attachment } from "./attach.js";
 import type { Effort, Turn } from "./suite.js";
 
 /** What every model call returns, whichever provider ran it. */
@@ -65,6 +66,8 @@ export interface Request {
   /** Earlier turns of the chat, before the prompt. */
   history?: Turn[];
   prompt: string;
+  /** Images and PDFs in the same message as the prompt, before its text. */
+  attachments?: Attachment[];
   temperature: number;
   maxTokens: number;
   effort?: Effort;
@@ -138,6 +141,17 @@ const NO_EFFORT = /^claude-(haiku|sonnet)-4-5(-20\d{6})?$/;
 /** Above this many max tokens the SDK refuses to wait for the whole answer at once (it could take over 10 minutes), so it is streamed. */
 const STREAM_ABOVE = 21_000;
 
+/** An attached file as Claude takes it. */
+function claudeFile({ type, data }: Attachment): Anthropic.ImageBlockParam | Anthropic.DocumentBlockParam {
+  return type === "application/pdf" ? { type: "document", source: { type: "base64", media_type: type, data } } : { type: "image", source: { type: "base64", media_type: type, data } };
+}
+
+/** The same for OpenAI's chat API, which takes files as data: addresses. */
+function openaiFile({ name, type, data }: Attachment) {
+  const url = `data:${type};base64,${data}`;
+  return type === "application/pdf" ? { type: "file", file: { filename: name, file_data: url } } : { type: "image_url", image_url: { url } };
+}
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
 export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
@@ -162,7 +176,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
             : {}),
           messages: [
             ...(request.history ?? []),
-            { role: "user", content: request.prompt },
+            { role: "user", content: request.attachments?.length ? [...request.attachments.map(claudeFile), { type: "text", text: request.prompt }] : request.prompt },
             ...steps(request.toolResults).flatMap((step): Anthropic.MessageParam[] => [
               { role: "assistant", content: step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
               { role: "user", content: step.map((t) => ({ type: "tool_result", tool_use_id: t.id, content: t.result })) },
@@ -215,7 +229,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
         ...(request.history ?? []),
-        { role: "user", content: request.prompt },
+        { role: "user", content: request.attachments?.length ? [...request.attachments.map(openaiFile), { type: "text", text: request.prompt }] : request.prompt },
         ...steps(request.toolResults).flatMap((step) => [
           { role: "assistant", content: null, tool_calls: step.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } })) },
           ...step.map((t) => ({ role: "tool", tool_call_id: t.id, content: t.result })),

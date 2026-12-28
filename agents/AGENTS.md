@@ -13,6 +13,8 @@ prompts a prompt uses by name are filled in. A prompt written straight into a ca
 around it and what it is given as (`plan.system`, `triage_agent.instructions`). Only prompts that code assembles (loops, `if`, `%`) are copied
 exactly as the app sends them. Long inputs live in files
 too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
+For apps that read images or PDFs, `attach: fixtures/receipt.jpg` (or a list) in a case, or at the top of the file, sends the
+files with the prompt; use only files the user may share.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a

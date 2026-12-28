@@ -15,6 +15,8 @@ export interface Plan {
   saved: number;
   /** About how many tokens the model would read in the calls left to make. */
   tokens: number;
+  /** Images and PDFs in those calls. What they count for depends on their size and the model, so it isn't in `tokens`. */
+  files?: number;
   /** What reading them costs, when the price is known. */
   cost?: number;
   /** Checks a judge model grades: each is a call of its own, saved or not. */
@@ -52,7 +54,10 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
           const free = options.useSaved === false ? false : asked.has(key) || (await access(answerFile(key)).then(() => true, () => false));
           asked.add(key);
           if (free) plan.saved++;
-          else plan.tokens += aboutTokens(textOf(request));
+          else {
+            plan.tokens += aboutTokens(textOf(request));
+            if (request.attachments) plan.files = (plan.files ?? 0) + request.attachments.length;
+          }
         }
       }
     }
@@ -64,12 +69,12 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
 }
 
 /** "anthropic:x: 3 of 5 answers are saved and free. 2 calls to make, about 900 tokens to read ($0.0001) plus what the model writes." */
-export function formatPlan({ model, answers, saved, tokens, cost, judged }: Plan): string {
+export function formatPlan({ model, answers, saved, tokens, files, cost, judged }: Plan): string {
   const judge = judged ? ` ${judged} judge check${judged === 1 ? "" : "s"} can add ${judged === 1 ? "a call" : "a call each"}.` : "";
   const calls = answers - saved;
   if (!calls) return `${model}: ${answers === 1 ? "the answer is" : `all ${answers} answers are`} saved, so a run is free.${judge}`;
   const some = saved ? `${saved} of ${answers} answers ${saved === 1 ? "is" : "are"} saved and free. ` : "";
-  return `${model}: ${some}${calls} call${calls === 1 ? "" : "s"} to make, about ${rounded(tokens).toLocaleString("en-US")} tokens to read${cost ? ` (${formatCost(cost)})` : ""} plus what the model writes.${judge}`;
+  return `${model}: ${some}${calls} call${calls === 1 ? "" : "s"} to make, about ${rounded(tokens).toLocaleString("en-US")} tokens to read${cost ? ` (${formatCost(cost)})` : ""} plus ${files ? `${files} image${files === 1 ? "" : "s"} or PDF${files === 1 ? "" : "s"} and ` : ""}what the model writes.${judge}`;
 }
 
 /** An estimate with two digits that count, so it doesn't look exact. */

@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `attach: fixtures/receipt.jpg` sends images and PDFs with the prompt, to Claude and OpenAI-compatible models.
 - Checks `icontains-all` and `icontains-any`: a list of texts, in any case.
 - `regressly test` runs YAML test files against Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama or any
   OpenAI-compatible server, and reports quality, cost and speed.

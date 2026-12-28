@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
+import { bytesOf } from "./attach.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
 import { CheckError, describe, formatToolCall } from "./checks.js";
@@ -348,7 +349,7 @@ async function test(args: string[], session?: Watching) {
         ...(s.tools.length ? { tools: s.tools.map((t) => t.name) } : {}),
         cases: s.cases.map((c) => {
           const checks = [...s.expect, ...c.expect];
-          return { name: c.name, checks: checks.length, ...(values.verbose ? { expect: checks.map(describe), request: requestOf(s, c) } : {}) };
+          return { name: c.name, checks: checks.length, ...(values.verbose ? { expect: checks.map(describe), request: shownRequest(s, c) } : {}) };
         }),
       }));
       return console.log(JSON.stringify(list, null, 2));
@@ -485,6 +486,12 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
   if (cases.some((c) => !c.pass)) process.exitCode = 1;
 }
 
+/** What a case sends, for `--list --json`: an attached file by its size, not its bytes. */
+function shownRequest(suite: Suite, c: Case) {
+  const request = requestOf(suite, c);
+  return request.attachments ? { ...request, attachments: request.attachments.map((a) => ({ name: a.name, type: a.type, bytes: bytesOf(a) })) } : request;
+}
+
 /** One case as `--list --verbose` shows it: every message as the model would get it, uncut, then the checks. */
 function sentLines(suite: Suite, c: Case): string[] {
   const request = requestOf(suite, c);
@@ -492,6 +499,7 @@ function sentLines(suite: Suite, c: Case): string[] {
   const add = (who: string, text: string) => lines.push(`    ${dim(who)}`, ...text.trimEnd().split("\n").map((line) => (line ? `      ${line}` : "")));
   if (request.system) add("system", request.system);
   for (const turn of request.history ?? []) add(turn.role, turn.content);
+  for (const a of request.attachments ?? []) add("user attached", `${a.name} (${a.type}, ${formatBytes(bytesOf(a))})`);
   add("user", request.prompt);
   for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
   if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);

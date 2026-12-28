@@ -388,6 +388,24 @@ A `history:` at the top of the file applies to every case that has none of its o
 the user and end with the assistant. `judge` checks see the earlier messages too. A runnable version of both is in
 [examples/prompts-in-code](examples/prompts-in-code).
 
+### Images and PDFs
+
+For an app that reads receipts, screenshots or contracts, `attach:` sends the file with the prompt:
+
+```yaml
+prompt: What is the total on this receipt? Answer with the number only.
+cases:
+  - name: crumpled receipt
+    attach: fixtures/receipt.jpg      # or a list of files
+    expect:
+      - equals: "23.40"
+```
+
+It takes PNG, JPEG, GIF, WebP and PDF files, as paths from the test file. An `attach:` at the top of the file goes with every
+case that has none of its own, and it can use vars: `attach: "photos/{{photo}}"` with a `photo` column in a CSV. The files
+are sent before the text, and `judge` checks see them too. A changed file is a new question, so its saved answer isn't used.
+The model must be one that reads images or PDFs.
+
 ### Tool calls
 
 If your app gives the model tools (function calling, agents), test which tool it picks. Give the test the same tools

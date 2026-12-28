@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
+import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
@@ -67,6 +68,8 @@ export interface Case {
   vars: Record<string, string>;
   /** This case's own earlier turns, instead of the file's. */
   history?: Turn[];
+  /** Images and PDFs sent with the prompt: the case's own, or else the file's. */
+  attachments?: Attachment[];
   /** Tools the model already called after the prompt, with their results: the case tests what it does next. */
   toolResults?: ToolResult[];
   expect: Check[];
@@ -78,8 +81,8 @@ export type Effort = (typeof EFFORTS)[number];
 export class SuiteError extends Error {}
 
 // a new setting also goes in schemas/test-file.json, which editors read
-export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "tools", "output-schema", "expect", "cases"];
-export const CASE_KEYS = ["name", "vars", "history", "tool-results", "expect"];
+export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "output-schema", "expect", "cases"];
+export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "expect"];
 
 /**
  * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever
@@ -558,8 +561,11 @@ function varsOf(value: unknown, where: string, file: string, read: ReadText, tex
   );
 }
 
-/** Reads a file that a test file points to. `path` is already resolved against the test file's folder. */
-export type ReadText = (path: string) => string;
+/**
+ * Reads a file that a test file points to. `path` is already resolved against the test file's folder. An image or a PDF
+ * is not text, so it is asked for as base64.
+ */
+export type ReadText = (path: string, encoding?: "utf8" | "base64") => string;
 
 export interface ParseOptions {
   /** How to read `{ file: ... }` references (default: from disk). `--compare <ref>` reads them from git. */
@@ -571,7 +577,7 @@ export interface ParseOptions {
   ignoreUnknown?: boolean;
 }
 
-const readFromDisk: ReadText = (path) => readFileSync(path, "utf8");
+const readFromDisk: ReadText = (path, encoding = "utf8") => readFileSync(path, encoding);
 
 /**
  * Resolve a `{ file: path }` reference against the test file's folder, so a test can use the real prompt from the
@@ -584,6 +590,34 @@ export function resolveFileRef(ref: string, file: string): string {
   const rel = relative(process.cwd(), resolve(path));
   if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) throw new SuiteError(`${file}: "${ref}" points outside the project folder`);
   return path;
+}
+
+/**
+ * `attach:` holds the images and PDFs the app sends with the prompt: a path or a list of paths, next to the test file.
+ * A path can use the case's vars, so `attach: "photos/{{photo}}"` works for every row of a CSV. One that comes out empty
+ * is left out: a row without a photo.
+ */
+function attachmentsOf(value: unknown, vars: Record<string, string>, where: string, file: string, read: ReadText): Attachment[] {
+  if (value === undefined || value === null) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.flatMap((entry): Attachment[] => {
+    if (typeof entry !== "string") throw new SuiteError(`${where}: "attach" must be an image or PDF file, or a list of them, e.g. attach: [fixtures/receipt.jpg]`);
+    const open = placeholders(entry).find((name) => !Object.hasOwn(vars, name));
+    if (open) throw new SuiteError(`${where}: "attach" uses {{${open}}} but the case has no var called "${open}"`);
+    const ref = render(entry, vars, where).trim();
+    if (!ref) return [];
+    if (/^https?:/i.test(ref)) throw new SuiteError(`${where}: "attach" takes files, not addresses, since what is at ${ref} can change. Save it next to the test file`);
+    const path = resolveFileRef(ref, file);
+    let data: string;
+    try {
+      data = read(path, "base64");
+    } catch {
+      throw new SuiteError(`${where}: "attach" points to ${ref}, which could not be read (looked for ${path})`);
+    }
+    const type = mediaType(data);
+    if (!type) throw new SuiteError(`${where}: "attach": ${ref} is not a PNG, JPEG, GIF, WebP or PDF file. For a text file, use a var: { file: ${ref} }`);
+    return [{ name: basename(path), type, data }];
+  });
 }
 
 /**
@@ -818,10 +852,12 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const empty = placeholders(s.prompt as string);
       throw new SuiteError(`${where}: the prompt is empty, and a model needs something to answer. Give ${empty.map((key) => `"${key}"`).join(" and ")} a text`);
     }
+    const ownFiles = entry.attach !== undefined;
+    const attachments = ownFiles ? attachmentsOf(entry.attach, vars, where, from, read) : attachmentsOf(s.attach, vars, where, file, read);
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
-    return { name, vars, ...(own ? { history: own } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
+    return { name, vars, ...(own ? { history: own } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
@@ -895,9 +931,9 @@ export async function loadSuites(paths: string[], used?: Set<string>): Promise<S
   const files = await findSuiteFiles(paths);
   for (const f of files) used?.add(f);
   // added before it is read: a file that is missing now may be there the next time
-  const read = used && ((path: string) => {
+  const read: ReadText | undefined = used && ((path, encoding) => {
     used.add(path);
-    return readFileSync(path, "utf8");
+    return readFromDisk(path, encoding);
   });
   if (!files.length) throw new SuiteError(`No test files found in ${paths.join(", ")}. Test files end in .yaml`);
   const suites = await Promise.all(files.map(async (f) => parseSuite(await readFile(f, "utf8"), f, read && { read })));

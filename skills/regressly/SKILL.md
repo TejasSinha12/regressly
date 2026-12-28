@@ -64,6 +64,9 @@ the TODO check, which fails until you do, and add cases.
   add a comment naming the function it came from.
 - Values every case shares (a company name, the same shop notes) go in a file-level `vars:` block; a case's own
   vars win.
+- **Apps that read images or PDFs** (receipts, screenshots, contracts): put sample files next to the tests and send them with
+  `attach: fixtures/receipt.jpg` (or a list) in the case, or `attach: "photos/{{photo}}"` at the top of the file with a
+  `photo` var or CSV column. PNG, JPEG, GIF, WebP and PDF. Use only files the user may share: they go to the model and into git.
 - **Chat apps:** to test a reply in the middle of a conversation, give the case a `history:` of earlier messages
   (`- user: ...` / `- assistant: ...`, taking turns, starting with the user and ending with the assistant). The
   prompt is the user's next message. A `history:` at the top of the file applies to every case without its own.

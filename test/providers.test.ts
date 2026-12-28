@@ -65,6 +65,21 @@ describe("anthropic provider", () => {
     expect(lastBody).not.toHaveProperty("temperature");
   });
 
+  it("sends images and PDFs before the text", async () => {
+    reply = { status: 200, body: message("A lamp.") };
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, attachments: [{ name: "a.png", type: "image/png", data: "AAAA" }, { name: "c.pdf", type: "application/pdf", data: "BBBB" }] });
+    expect(lastBody.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+          { type: "document", source: { type: "base64", media_type: "application/pdf", data: "BBBB" } },
+          { type: "text", text: "Hi" },
+        ],
+      },
+    ]);
+  });
+
   it("streams long answers, which the SDK won't wait for in one piece", async () => {
     reply = { status: 200, body: message("A very long report.") };
     const out = await anthropicProvider("claude-opus-5-5", client).complete({ ...request, maxTokens: 64_000 });

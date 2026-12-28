@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fingerprint } from "./attach.js";
 import type { Completion, Request } from "./providers.js";
 
 /**
@@ -19,6 +20,7 @@ export function cacheKey(model: string, request: Request, round = 0, server?: st
   if (request.history?.length) parts.push(request.history);
   // same for tools: a changed tool name, description or schema is a new question for the model
   if (request.tools?.length) parts.push({ tools: request.tools });
+  if (request.attachments?.length) parts.push({ attachments: request.attachments.map(fingerprint) });
   if (request.toolResults?.length) parts.push({ toolResults: request.toolResults });
   if (request.outputSchema) parts.push({ outputSchema: request.outputSchema });
   // and for a server the user chose: "openai:local-model" may be a different model on each one
