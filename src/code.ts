@@ -758,10 +758,40 @@ function read(source: string, name: string, path: string, seen: Set<string>, whi
     anchor = { index: places[which - 1], isFunction: false };
     which = 1;
   }
+  // import prompt from "./system.md?raw"
+  const imported = language === "js" && /^[\w$]+$/.test(name) ? new RegExp(`\\bimport\\s+(?:\\*\\s+as\\s+)?${name.replace(/\$/g, "\\$")}\\s+from\\s+["']([^"'?]+)(?:\\?\\w+)?["']`).exec(source)?.[1] : undefined;
+  if (!anchor && imported && TEXT_FILE_NAME.test(imported)) throw new CodeError(`${where} is read from the file "${imported.replace(/^\.\//, "")}" when the app runs. Point the test at that file: { file: ... }`);
   if (!anchor) throw new CodeError(`${path}: no function, variable or field called "${name}"`);
   const found = withTokens(source, language, anchor.index, (tokens) => readAt(source, name, path, language, where, anchor, tokens, seen, which, imports));
   if (places.length > 1) found.prompt.returns = places.length;
   return found;
+}
+
+/** The name of a text file: prompts/system.md, triage.prompt, answer.md.jinja. A prompt has spaces in it. */
+const TEXT_FILE_NAME = /^[^\s"'`]*\.(?:md|mdx|txt|prompt|jinja2?|j2|mustache|hbs|tmpl)$/i;
+
+/**
+ * The file an expression reads its text from: Path(__file__).with_name("system.md").read_text(), (HERE / "prompts" /
+ * "system.md").read_text(), readFileSync(path.join(__dirname, "prompts", "system.md"), "utf8"), load_prompt("system.md").
+ * The strings in it are parts of a path. A file name on its own, NOTES = "notes.md", is a text like any other.
+ */
+function fileRead(source: string, tokens: Token[], from: number): string | undefined {
+  const parts: string[] = [];
+  let depth = 0;
+  for (let j = from; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (j > from && depth === 0 && source.slice(tokens[j - 1].end, t.start).includes("\n")) return undefined;
+    if (t.kind === "string") {
+      const text = /^[a-z]{0,2}(["'`])([^"'`]*)\1$/i.exec(source.slice(t.start, t.end))?.[2];
+      if (j === from || text === undefined || /\s/.test(text)) return undefined;
+      parts.push(text);
+      if (TEXT_FILE_NAME.test(text)) return parts.map((p, n) => (n < parts.length - 1 && /^\w+(?:\.\w+)+$/.test(p) ? p.replaceAll(".", "/") : p)).join("/").replace(/^(?:\.?\/)+/, "").replace(/\/{2,}/g, "/");
+    } else if (t.text === "(") depth++;
+    else if (t.text === ")") depth--;
+    else if (t.kind !== "word" && !/^[.,/]$/.test(t.text)) return undefined;
+    if (depth < 0) return undefined;
+  }
+  return undefined;
 }
 
 /** read(), for the definition whose tokens these are. */
@@ -832,6 +862,14 @@ function readAt(source: string, name: string, path: string, language: Language, 
     throw new CodeError(`${where} is not a function, so "return" doesn't apply`);
   }
   if (i < 0) throw new CodeError(`${where} is not set to a string on the same line. regressly can read a prompt written as one string; copy this one into the test file.`);
+  const start = isFunction || arrow ? i : 0;
+  let read = fileRead(source, tokens, start);
+  // with open("system.md") as f: return f.read()
+  if (!read && isFunction && (tokens[i + 1] as Other | undefined)?.text === "." && (tokens[i + 2] as Other | undefined)?.text === "read") {
+    const opened = tokens.slice(0, i).findIndex((t) => t.kind === "word" && t.text === "open");
+    if (opened >= 0) read = fileRead(source, tokens, opened);
+  }
+  if (read) throw new CodeError(`${where} is read from the file "${read}" when the app runs. Point the test at that file: { file: ... }`);
   // skip wrapping parentheses and calls: return ( "..." "..." ), return dedent("""...""")
   for (;;) {
     const w = tokens[i] as Other | undefined;

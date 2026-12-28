@@ -473,6 +473,30 @@ describe("prompts joined to a value", () => {
     expect(() => read('const P = readFileSync("prompt.md", "utf8");', "p.ts")).toThrow(/is read from the file "prompt.md"/);
     expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
   });
+
+  it("doesn't take the name of a prompt file for the prompt, however the app reads it", () => {
+    const from = (file: string) => `P is read from the file "${file}" when the app runs. Point the test at that file`;
+    for (const [code, file] of [
+      ['P = Path(__file__).with_name("system.md").read_text()', "system.md"],
+      ['P = (Path(__file__).parent / "prompts" / "system.md").read_text(encoding="utf-8")', "prompts/system.md"],
+      ['P = open(os.path.join(os.path.dirname(__file__), "prompts/system.md")).read().strip()', "prompts/system.md"],
+      ['P = load_prompt("system.prompt")', "system.prompt"],
+      ['P = env.get_template("system.md.jinja").render(x=1)', "system.md.jinja"],
+      ['P = files("app.prompts").joinpath("system.md").read_text()', "app/prompts/system.md"],
+      ['def P():\n    with open("prompts/a.txt") as f:\n        return f.read()', "prompts/a.txt"],
+      ['def P():\n    return (HERE / "a.txt").read_text()', "a.txt"],
+    ]) expect(() => read(code + "\n"), code).toThrow(from(file));
+    for (const [code, file] of [
+      ['const P = readFileSync(path.join(__dirname, "prompts", "system.md"), "utf8");', "prompts/system.md"],
+      ['const P = await readFile(new URL("./system.md", import.meta.url), "utf8");', "system.md"],
+      ['const P = () => fs.readFileSync("../system.md", "utf8");', "../system.md"],
+      ['const P = await Bun.file("system.txt").text();', "system.txt"],
+      ['import P from "./system.md?raw";', "system.md"],
+    ]) expect(() => read(code, "p.ts"), code).toThrow(from(file));
+    // a file name on its own is a text, and so is a prompt that names a file
+    expect(read('P = "notes.md"\n').template).toBe("notes.md");
+    expect(read('P = dedent("Write the plan to notes.md")\n').template).toBe("Write the plan to notes.md");
+  });
 });
 
 it("a regular expression with quotes in it opens no string", () => {
