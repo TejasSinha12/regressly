@@ -785,6 +785,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --budget <dollars>        stop calling models once this run has spent this much
     --filter <text>           run only the cases (or test files) whose name contains the text (repeat it for several)
     --failed                  run only the cases that failed in the last run
+    --watch                   stay open and run again when a test file, or a file the tests read, is saved
     --list                    show the files and cases that would run, without calling a model
                               (with --verbose, the full text each case sends)
     --repeat <n>              run every case n times; a case passes only if every run passes
@@ -882,7 +883,10 @@ No regressions.
 `--failed` does the same with the cases that failed in the last run, so while fixing several you rerun only what is left.
 After each fix the list gets shorter, until it says no case failed.
 
-Run the whole suite before you call the change done. Such a partial run can't be saved with `--out`, since a baseline
+`--watch` stays open while you work and runs again each time you save a test file, or a file the tests read their prompts
+from. Cases that didn't change cost nothing, and `--budget 0.50` is then the limit for the whole session.
+
+Run the whole suite before you call the change done. A run of only some cases can't be saved with `--out`, since a baseline
 should hold every case.
 
 **See before you spend.** `--list` loads every test file, checks every case has the vars its prompt needs, and

@@ -892,10 +892,17 @@ export async function findSuiteFiles(paths: string[]): Promise<string[]> {
   return [...new Set(out)].sort();
 }
 
-export async function loadSuites(paths: string[]): Promise<Suite[]> {
+/** Read every test file. `used` gets the test files and each file they read a prompt, tools or a var from, for --watch. */
+export async function loadSuites(paths: string[], used?: Set<string>): Promise<Suite[]> {
   const files = await findSuiteFiles(paths);
+  for (const f of files) used?.add(f);
+  // added before it is read: a file that is missing now may be there the next time
+  const read = used && ((path: string) => {
+    used.add(path);
+    return readFileSync(path, "utf8");
+  });
   if (!files.length) throw new SuiteError(`No test files found in ${paths.join(", ")}. Test files end in .yaml`);
-  const suites = await Promise.all(files.map(async (f) => parseSuite(await readFile(f, "utf8"), f)));
+  const suites = await Promise.all(files.map(async (f) => parseSuite(await readFile(f, "utf8"), f, read && { read })));
   const seen = new Map<string, string>();
   for (const s of suites) {
     const other = seen.get(s.name);

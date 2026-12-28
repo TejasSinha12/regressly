@@ -21,6 +21,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
 - A case whose prompt is empty is refused before a model is called.
+- `test --watch` stays open and runs again when a test file, or a file the tests read, is saved.
 - `init --prompt TRIAGE` finds a prompt by its exact name also when `scan` doesn't list it because it is short.
 - `scan` no longer lists paths, token counts and keys with "prompt" in their name as prompts it can't read.
 - `jinja: { trim-blocks: true, lstrip-blocks: true }` for apps whose Jinja has those settings on;

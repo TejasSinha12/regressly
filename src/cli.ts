@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
 import { CheckError, describe, formatToolCall } from "./checks.js";
-import { amountOf, ConfigError, loadConfig, percentOf } from "./config.js";
+import { amountOf, CONFIG_FILES, ConfigError, loadConfig, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
 import { providerFor, ProviderError } from "./providers.js";
@@ -24,8 +24,9 @@ import { formatScan, promptRef, scan } from "./scan.js";
 import { fromPromptfoo, ImportError } from "./promptfoo.js";
 import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
-import { filterSuites, loadSuites, parseSuite, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
+import { filterSuites, findSuiteFiles, loadSuites, parseSuite, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
+import { nextChange } from "./watch.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -47,6 +48,8 @@ Usage
       --filter <text>            run only the cases (or test files) whose name contains the text; give it
                                  more than once to run what matches any of them
       --failed                   run only the cases that failed in the last run (from .regressly/last.json)
+      --watch                    stay open and run again when a test file, or a file the tests read, is saved;
+                                 unchanged cases cost nothing, and --budget counts for the whole session
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars); with --verbose,
                                  show the full text each case sends, its placeholders filled in
@@ -247,7 +250,42 @@ async function load(file: string, missing = `Could not read ${file}. Save a run 
   return data;
 }
 
-async function test(args: string[]) {
+/** An error the user can do something about: its message is enough. */
+const isKnown = (error: unknown) => [UsageError, ConfigError, ImportError, SuiteError, CheckError, ProviderError].some((kind) => error instanceof kind);
+
+/** What one `test --watch` keeps between its runs. */
+interface Watching {
+  /** The files the last run read. */
+  used: Set<string>;
+  /** --budget is for the whole session: a new one at every save would be no limit. */
+  budget?: Budget;
+}
+
+/** regressly test --watch: run again when a test file, or a file the tests read, is saved. */
+async function watch(args: string[], paths: string[]) {
+  if (process.env.CI) throw new UsageError("--watch runs until you stop it, so it can't be used in CI");
+  const session: Watching = { used: new Set() };
+  for (;;) {
+    const started = Date.now();
+    session.used.clear();
+    try {
+      await test(args, session);
+    } catch (error) {
+      // a half-written test file is no reason to stop
+      if (!isKnown(error)) throw error;
+      console.error(red((error as Error).message));
+    }
+    process.exitCode = 0;
+    const read = [...session.used, ...CONFIG_FILES].map((file) => relative(".", file));
+    const count = new Set(read).size - CONFIG_FILES.length;
+    console.error(dim(`Watching ${count} file${count === 1 ? "" : "s"}. Save one to run again, Ctrl+C to stop.`));
+    const list = async () => [...new Set([...read, ...(await findSuiteFiles(paths).catch(() => [])).map((file) => relative(".", file))])];
+    const changed = await nextChange(list, started);
+    console.error(dim(`\n${changed.slice(0, 3).join(", ")}${changed.length > 3 ? ` and ${changed.length - 3} more` : ""} changed.`));
+  }
+}
+
+async function test(args: string[], session?: Watching) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -271,8 +309,16 @@ async function test(args: string[]) {
       failed: { type: "boolean" },
       env: { type: "string" },
       budget: { type: "string" },
+      watch: { type: "boolean" },
     },
   });
+  if (values.watch && !session) {
+    const not = (["list", "json", "failed", "out"] as const).find((name) => values[name]);
+    if (not) throw new UsageError(`--watch doesn't work with --${not}`);
+    // settings with a mistake are reported by the first run, which then waits for the fix
+    const config = await loadConfig().catch(() => undefined);
+    return watch(args, positionals.length ? positionals : (config?.tests ?? [DEFAULT_DIR]));
+  }
   const config = await loadConfig();
   const models = [...new Set(values.model ?? [])];
   // not called --env-file: node takes that option for itself, even after the script name
@@ -327,7 +373,8 @@ async function test(args: string[]) {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new UsageError("--concurrency takes a number from 1 to 64");
   const limit = values.budget === undefined ? config.budget : amountOf(values.budget);
   if (values.budget !== undefined && limit === undefined) throw new UsageError("--budget takes US dollars above 0, e.g. 0.50");
-  const budget = limit === undefined ? undefined : new Budget(limit, config.prices);
+  const budget = limit === undefined ? undefined : (session?.budget ?? new Budget(limit, config.prices));
+  if (session) session.budget = budget;
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new UsageError("--repeat takes a number from 1 to 20");
   let paths = positionals.length ? positionals : (config.tests ?? []);
@@ -346,7 +393,7 @@ async function test(args: string[]) {
     baseSuites = chosen(baseSuites);
     label = `${values.compare} (${commit})`;
   } else if (values.compare) baseline = await load(values.compare);
-  let suites = await loadSuites(paths);
+  let suites = await loadSuites(paths, session?.used);
   if (failed) {
     suites = pickCases(suites, failed);
     const names = [...failed.values()].flatMap((cases) => [...cases]);
@@ -681,7 +728,6 @@ async function main() {
 main().then(() => {
   if (notWritten) process.exitCode = 2;
 }, (error: unknown) => {
-  const known = error instanceof UsageError || error instanceof ConfigError || error instanceof ImportError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
-  console.error(known ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
+  console.error(isKnown(error) ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
   process.exitCode = 2;
 });
