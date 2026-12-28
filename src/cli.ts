@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,9 +21,10 @@ import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
 import { formatPlan, planRun } from "./plan.js";
 import { formatCoverage, markTested, untested } from "./coverage.js";
 import { formatScan, promptRef, scan } from "./scan.js";
+import { fromPromptfoo, ImportError } from "./promptfoo.js";
 import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
-import { filterSuites, loadSuites, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
+import { filterSuites, loadSuites, parseSuite, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,6 +69,9 @@ Usage
                                         (default: .), each with the line that points a test at it
       --untested                 only the prompts no test file points at
       --json                     print JSON, for scripts and agents
+  regressly import <promptfooconfig.yaml>
+                                        Write test files from a promptfoo config, one per prompt, and say what
+                                        could not be brought over
   regressly init                        Create ${DEFAULT_DIR}/example.yaml and a commented .regressly.yaml
                                         to start from (files that exist are left alone)
       --prompt <name>            instead write a test file for a prompt of the app that scan found, with every
@@ -558,6 +563,34 @@ async function startTests(wanted: string[]) {
   console.log(`Created ${files.map((f) => f.file).join(", ")}. Fill in the vars and the TODO, then run: regressly test`);
 }
 
+/** regressly import: promptfoo's tests as regressly's, one file per prompt. Nothing that exists is overwritten. */
+async function importCommand(args: string[]) {
+  const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+  if (positionals.length !== 1) throw new UsageError("Give one promptfoo config: regressly import promptfooconfig.yaml");
+  const [file] = positionals;
+  if (!(await exists(file))) throw new UsageError(`${file} does not exist`);
+  const made = fromPromptfoo(await readFile(file, "utf8"), file, DEFAULT_DIR, (path) => readFileSync(path, "utf8"));
+  for (const { name } of made) if (await exists(join(DEFAULT_DIR, name))) throw new UsageError(`${join(DEFAULT_DIR, name)} already exists. Delete or rename it first.`);
+  await mkdir(DEFAULT_DIR, { recursive: true });
+  const broken: string[] = [];
+  let cases = 0;
+  for (const { name, text } of made) {
+    const path = join(DEFAULT_DIR, name);
+    await writeFile(path, text);
+    try {
+      cases += parseSuite(text, path).cases.length;
+    } catch (error) {
+      if (!(error instanceof SuiteError)) throw error;
+      broken.push(error.message);
+    }
+  }
+  console.log(`Wrote ${made.length} test file${made.length === 1 ? "" : "s"} to ${DEFAULT_DIR}: ${made.map((m) => m.name).join(", ")}. ${cases} case${cases === 1 ? "" : "s"} ready.`);
+  const left = [...new Set(made.flatMap((m) => m.left))];
+  if (left.length) console.log(`\nNot brought over (also at the top of each file):\n${left.slice(0, 12).map((l) => `  ${l}`).join("\n")}${left.length > 12 ? `\n  and ${left.length - 12} more` : ""}`);
+  if (broken.length) console.log(`\nTo finish by hand:\n${broken.map((b) => `  ${b}`).join("\n")}`);
+  console.log("\nRead them through, then see what a run would cost: regressly test --list");
+}
+
 /** regressly init --ci: the GitHub workflow that runs the tests when a pull request changes a file they read. */
 async function writeWorkflow() {
   const config = await loadConfig();
@@ -636,15 +669,16 @@ async function main() {
   if (command === "compare") return compareCommand(rest);
   if (command === "init") return init(rest);
   if (command === "scan") return scanCommand(rest);
+  if (command === "import") return importCommand(rest);
   if (command === "cache") return cacheCommand(rest);
-  const meant = closest(command, ["test", "compare", "init", "scan", "cache", "help"]);
+  const meant = closest(command, ["test", "compare", "init", "scan", "import", "cache", "help"]);
   throw new UsageError(`Unknown command "${command}". ${meant ? `Did you mean regressly ${meant}? ` : ""}Run regressly help to see the commands.`);
 }
 
 main().then(() => {
   if (notWritten) process.exitCode = 2;
 }, (error: unknown) => {
-  const known = error instanceof UsageError || error instanceof ConfigError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
+  const known = error instanceof UsageError || error instanceof ConfigError || error instanceof ImportError || error instanceof SuiteError || error instanceof CheckError || error instanceof ProviderError;
   console.error(known ? (error as Error).message : `regressly failed: ${(error as Error).message}`);
   process.exitCode = 2;
 });

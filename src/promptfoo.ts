@@ -1,0 +1,374 @@
+import { basename, dirname, extname, relative, resolve, sep } from "node:path";
+import { parse, stringify } from "yaml";
+import { parseCheck } from "./checks.js";
+import { CodeError, extractPrompt } from "./code.js";
+import { parseCsv } from "./dataset.js";
+import { TO_FILL } from "./starter.js";
+
+/** One regressly test file made from a promptfoo config: one per prompt. */
+export interface Imported {
+  name: string;
+  text: string;
+  /** What regressly has no equal for, in plain words. It is also written at the top of the file. */
+  left: string[];
+}
+
+export class ImportError extends Error {}
+
+type Dict = Record<string, unknown>;
+type Spec = Record<string, unknown>;
+const isMap = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
+const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+const textOf = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v));
+
+const PROVIDERS: Record<string, string> = { anthropic: "anthropic", openai: "openai", google: "gemini", groq: "groq", openrouter: "openrouter", ollama: "ollama" };
+
+/** "anthropic:messages:claude-haiku-5-5" is "anthropic:claude-haiku-5-5" here. */
+function modelOf(id: string): string | undefined {
+  const [kind, ...rest] = id.split(":");
+  if (id === "echo") return id;
+  if (["messages", "chat", "responses"].includes(rest[0]) && rest.length > 1) rest.shift();
+  else if (["completion", "embedding", "embeddings", "image", "realtime", "assistant", "moderation"].includes(rest[0])) return undefined;
+  return Object.hasOwn(PROVIDERS, kind) && rest[0] ? `${PROVIDERS[kind]}:${rest.join(":")}` : undefined;
+}
+
+/** contains-any in a CSV cell: comma-separated, with quotes around a text that has a comma. */
+const commaList = (text: string) => (parseCsv(text.replace(/,\s+(?=")/g, ","))[0]?.cells ?? []).map((c) => c.trim()).filter(Boolean);
+
+/** An __expected cell, "contains: x" or "similar(0.8): x". Without a type it is the whole answer. */
+export function expectedCell(cell: string): Dict {
+  const m = /^(not-)?([a-z][a-z0-9-]*)(?:\((\d+(?:\.\d+)?)\))?(?::([\s\S]*))?$/.exec(cell.trim());
+  const alone = m && m[4] === undefined;
+  const known = m && (KNOWN.has(m[2]) || /^(?:fn|grade|javascript|python|file)$/.test(m[2]));
+  if (!m || !known || (alone && !/^(?:is|contains)-json$|^is-/.test(m[2]))) return { type: "equals", value: cell };
+  const type = m[2] === "grade" ? "llm-rubric" : m[2] === "fn" ? "javascript" : m[2];
+  return { type: (m[1] ?? "") + type, ...(m[4] !== undefined ? { value: m[4].trim() } : {}), ...(m[3] ? { threshold: Number(m[3]) } : {}) };
+}
+
+const KNOWN = new Set(
+  "equals contains icontains contains-any contains-all icontains-any icontains-all regex starts-with is-json contains-json is-html contains-html is-xml contains-xml is-sql contains-sql is-refusal cost latency levenshtein word-count similar llm-rubric factuality rouge-n bleu classifier g-eval answer-relevance".split(" "),
+);
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** One promptfoo assertion as regressly checks, or why it can't be one. */
+export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string } {
+  const type = String(assertion.type ?? "");
+  const { value, threshold } = assertion;
+  const left = (why: string) => ({ left: `${type || "an assertion without a type"}: ${why}` });
+  if (typeof value === "string" && /^file:\/\//.test(value)) return left(/^(?:python|javascript|ruby)$/.test(type) ? `it runs code, ${value.slice(7)}` : `its value is in ${value.slice(7)}`);
+  if (assertion.transform) return left("it checks a changed answer (transform)");
+  const not = type.startsWith("not-");
+  const kind = not ? type.slice(4) : type;
+  if (value === undefined && !/^(?:is-json|cost|latency)$/.test(kind)) return left("it has no value");
+  const many = () => (typeof value === "string" ? commaList(value) : listOf(value).map(textOf));
+  if (not) {
+    switch (kind) {
+      case "contains":
+      case "icontains":
+        return { checks: [{ [`not-${kind}`]: textOf(value) }] };
+      case "contains-any":
+      case "icontains-any":
+        return { checks: [{ [`not-${kind.replace("-any", "")}`]: many() }] };
+      case "regex":
+        return { checks: [{ "not-regex": textOf(value) }] };
+      default:
+        return left("regressly has no such check");
+    }
+  }
+  switch (kind) {
+    case "equals":
+      return isMap(value) || Array.isArray(value) ? left("it compares a JSON value; json-field checks its fields") : { checks: [{ equals: textOf(value) }] };
+    case "contains":
+    case "icontains":
+    case "regex":
+    case "starts-with":
+      return { checks: [{ [kind]: textOf(value) }] };
+    case "contains-any":
+    case "contains-all":
+      return { checks: [{ [kind]: many() }] };
+    case "icontains-any":
+      return { checks: [{ regex: `/${many().map(escape).join("|")}/i` }] };
+    case "icontains-all":
+      return { checks: many().map((v) => ({ icontains: v })) };
+    case "is-json":
+      if (value === false) return left("it can never pass");
+      return { checks: [isMap(value) ? { "json-schema": value } : { json: true }] };
+    case "cost":
+      return typeof threshold === "number" ? { checks: [{ "max-cost": threshold }] } : left("it has no threshold");
+    case "latency":
+      return typeof threshold === "number" ? { checks: [{ "max-ms": threshold }] } : left("it has no threshold");
+    case "word-count":
+      if (typeof value === "number") return { checks: [{ "min-words": value }, { "max-words": value }] };
+      if (!isMap(value)) return left("its value isn't a number");
+      return { checks: [...(typeof value.min === "number" ? [{ "min-words": value.min }] : []), ...(typeof value.max === "number" ? [{ "max-words": value.max }] : [])] };
+    case "llm-rubric":
+      return { checks: [{ judge: textOf(value) }] };
+    case "factuality":
+      return { checks: [{ judge: `The answer says nothing that contradicts this, which is true: ${textOf(value)}` }] };
+    case "similar":
+      return left("it compares meaning with an embedding model; similar-to compares words, and judge asks a model");
+    case "javascript":
+    case "python":
+    case "ruby":
+    case "webhook":
+      return left("it runs code");
+    default:
+      return left("regressly has no such check");
+  }
+}
+
+interface Prompt {
+  name: string;
+  /** The settings that hold it: prompt, system, history. */
+  spec: Dict;
+  left: string[];
+  /** For a prompt function: the promptfoo var each of its placeholders is filled from, when they have other names. */
+  from?: Record<string, string>;
+}
+
+/**
+ * promptfoo hands a function its vars in one argument, and the function may call them something else:
+ * query = context["vars"]["user_query"]. regressly fills in what the text calls them.
+ */
+function varNames(source: string, name: string, path: string): Record<string, string> {
+  let prompt;
+  try {
+    prompt = extractPrompt(source, name, path);
+  } catch (error) {
+    if (error instanceof CodeError) return {};
+    throw error;
+  }
+  const IN_VARS = /^(?:\w+(?:\[["']vars["']\]|\.vars|\.get\(["']vars["'](?:, *\{\})?\))|vars)(?:\[["'](\w+)["']\]|\.get\(["'](\w+)["'].*\)|\.(\w+))$/;
+  const start = source.search(new RegExp(`(?<![\\w$])${name}(?![\\w$])`));
+  const body = source.slice(start, start + source.slice(start).search(/\n(?:def|class|async def|export|function|module)\b|$(?![\s\S])/));
+  const out: Record<string, string> = {};
+  for (const v of prompt.vars) {
+    // .replace("{{ticket}}", X)
+    const put = new RegExp(`\\.replace(?:All)?\\(\\s*["'\`]\\{\\{?\\s*${v}\\s*\\}\\}?["'\`]\\s*,\\s*([\\w$]+)\\s*\\)`).exec(body)?.[1];
+    let code = (prompt.filled[v] ?? put ?? v).trim();
+    if (/^[\w$]+$/.test(code)) code = new RegExp(`(?<![\\w.$])${code.replace(/\$/g, "\\$")}[ \\t]*=[ \\t]*([^=\\n].*?);?[ \\t]*(?:\\n|$)`).exec(body)?.[1] ?? code;
+    const m = IN_VARS.exec(code.trim());
+    const key = m?.[1] ?? m?.[2] ?? m?.[3];
+    if (key && key !== v) out[v] = key;
+  }
+  return out;
+}
+
+/** Every value a var's list stands for: promptfoo runs a test once for each. */
+function spread(vars: Dict): Dict[] {
+  let out: Dict[] = [{}];
+  for (const [k, v] of Object.entries(vars)) out = (Array.isArray(v) ? v : [v]).flatMap((one) => out.map((m) => ({ ...m, [k]: one })));
+  return out;
+}
+
+const fill = (text: string, vars: Dict) => text.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (all, name) => (name in vars && !isMap(vars[name]) ? textOf(vars[name]) : all));
+const filled = (v: unknown, vars: Dict): unknown => (typeof v === "string" ? fill(v, vars) : Array.isArray(v) ? v.map((x) => filled(x, vars)) : v);
+const templated = (v: unknown) => /\{\{/.test(JSON.stringify(v) ?? "");
+
+/**
+ * A promptfooconfig.yaml as regressly test files, one per prompt. `file` is where it is and `out` the folder the tests go to:
+ * both only to write the paths between them. Prompts stay where they are, and are read from there.
+ */
+export function fromPromptfoo(text: string, file: string, out: string, read: (path: string) => string): Imported[] {
+  let config: unknown;
+  try {
+    config = parse(text, { merge: true });
+  } catch (error) {
+    throw new ImportError(`${file} is not valid YAML: ${(error as Error).message.split("\n")[0]}`);
+  }
+  if (!isMap(config) || !("prompts" in config || "tests" in config || "providers" in config || "targets" in config)) throw new ImportError(`${file} is not a promptfoo config: it has no prompts, providers or tests`);
+  const home = dirname(file);
+  const templates = isMap(config.assertionTemplates) ? config.assertionTemplates : {};
+  const refTo = (path: string) => relative(resolve(out), resolve(home, path)).split(sep).join("/");
+  const strip = (path: string) => path.replace(/^file:\/\//, "");
+  const readHere = (path: string) => {
+    try {
+      return read(resolve(home, strip(path)));
+    } catch {
+      throw new ImportError(`${file} points at ${strip(path)}, which could not be read`);
+    }
+  };
+  const left: string[] = [];
+
+  /** Assertions, those of a set too, with what a $ref points at. */
+  const assertions = (value: unknown): Dict[] =>
+    listOf(value).flatMap((a): Dict[] => {
+      if (!isMap(a)) return [];
+      const ref = typeof a.$ref === "string" ? /^#\/assertionTemplates\/(.+)$/.exec(a.$ref)?.[1] : undefined;
+      const one = ref && isMap(templates[ref]) ? { ...(templates[ref] as Dict), ...a } : a;
+      if (one.type !== "assert-set") return [one];
+      if (one.threshold !== undefined && one.threshold !== 1) return [{ type: "assert-set" }];
+      return assertions(one.assert);
+    });
+
+  /** The checks of a test. What can't be one goes to `missing`. */
+  const expectOf = (list: Dict[], vars: Dict, missing: Set<string>): Spec[] =>
+    list.flatMap((a) => {
+      if (a.weight === 0) return missing.add(`${a.type}: its weight is 0, so it never failed a test`), [];
+      const made = checksOf({ ...a, value: filled(a.value, vars) });
+      if ("left" in made) return missing.add(made.left), [];
+      return made.checks.filter((c) => {
+        try {
+          parseCheck(c, "");
+          return true;
+        } catch (error) {
+          missing.add(`${a.type}: ${(error as Error).message.replace(/^: /, "")}`);
+          return false;
+        }
+      });
+    });
+
+  const defaults = isMap(config.defaultTest) ? config.defaultTest : {};
+  if (typeof config.defaultTest === "string") left.push(`defaultTest: it is in ${strip(config.defaultTest)}`);
+  const shared = assertions(defaults.assert);
+  const optionsLeft = (options: unknown, where: string) => {
+    for (const key of ["transform", "prefix", "suffix"]) if (isMap(options) && options[key] !== undefined) left.push(`${where}options.${key}: regressly checks what the model wrote, as it wrote it`);
+  };
+  optionsLeft(defaults.options, "defaultTest.");
+
+  // the tests: written out, in files, or a mix
+  const rowTests = (path: string): Dict[] => {
+    const name = strip(path);
+    const kind = extname(name).toLowerCase();
+    if (/[*?]/.test(name) || !/^\.(?:csv|json|jsonl|ya?ml)$/.test(kind)) return left.push(`tests: ${name} isn't a CSV, JSON or YAML file regressly can read`), [];
+    const content = readHere(name);
+    if (kind === ".jsonl") return content.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Dict);
+    if (kind !== ".csv") return listOf(parse(content)).filter(isMap);
+    const [head, ...rows] = parseCsv(content);
+    return rows.map(({ cells }) => {
+      const row = Object.fromEntries(head.cells.map((h, i) => [h.trim(), cells[i] ?? ""]));
+      const special = Object.keys(row).filter((k) => /^__(?!expected\d*$|description$)/.test(k) && row[k]);
+      for (const k of special) if (!left.some((l) => l.startsWith(`${k}:`))) left.push(`${k}: a column of ${name} with settings regressly doesn't have`);
+      return {
+        ...(row.__description ? { description: row.__description } : {}),
+        vars: Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("__"))),
+        assert: Object.entries(row).filter(([k, v]) => /^__expected\d*$/.test(k) && v.trim()).map(([, v]) => expectedCell(v)),
+      };
+    });
+  };
+  const tests = listOf(config.tests).flatMap((t) => (typeof t === "string" ? rowTests(t) : isMap(t) ? [t] : []));
+  if (!tests.length) tests.push({ description: "first case" });
+  if (config.scenarios) left.push("scenarios: write their cases out, or in a CSV file");
+
+  const varFile = (v: unknown) => (typeof v === "string" && v.startsWith("file://") ? { file: refTo(strip(v)) } : v);
+  const names = new Map<string, number>();
+  const byCase = new Map<string, string[]>();
+  const cases = tests.flatMap((t) => {
+    const missing = new Set<string>();
+    const own = isMap(t.vars) ? t.vars : {};
+    if (typeof t.vars === "string") missing.add(`vars: they are in ${strip(t.vars)}`);
+    if (t.threshold !== undefined) missing.add("threshold: every check of a case has to pass");
+    optionsLeft(t.options, "");
+    const all = { ...(isMap(defaults.vars) ? defaults.vars : {}), ...own };
+    const whole = isMap(defaults.options) && defaults.options.disableVarExpansion;
+    return (whole ? [all] : spread(all)).map((vars) => {
+      const checks = expectOf([...shared.filter((a) => templated(a.value)), ...assertions(t.assert)], vars, missing);
+      const named = String(t.description ?? Object.values(vars).find((v) => typeof v === "string" && v.trim()) ?? "case").replace(/^file:\/\/(?:.*\/)?/, "").replace(/\s+/g, " ").trim();
+      const short = named.length > 70 ? `${named.slice(0, 67).trimEnd()}...` : named;
+      const seen = (names.get(short) ?? 0) + 1;
+      names.set(short, seen);
+      const name = seen > 1 ? `${short} (${seen})` : short;
+      for (const m of missing) byCase.set(m, [...(byCase.get(m) ?? []), name]);
+      return { name, ...(Object.keys(vars).length ? { vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, varFile(v)])) } : {}), ...(checks.length ? { expect: checks } : {}) };
+    });
+  });
+  for (const [m, of] of byCase) left.push(`${m} (${of.length === 1 ? `case "${of[0]}"` : of.length === cases.length ? "every case" : `${of.length} cases, the first is "${of[0]}"`})`);
+  const forAll = new Set<string>();
+  const expect = expectOf(shared.filter((a) => !templated(a.value)), {}, forAll);
+  for (const m of forAll) left.push(`${m} (defaultTest)`);
+  // a case that lost its only check would pass on anything
+  if (!expect.length) for (const c of cases as Dict[]) if (!c.expect) c.expect = [{ icontains: TO_FILL }];
+
+  const providers = listOf(config.providers ?? config.targets).map((p) => {
+    if (typeof p === "string") return { id: p, config: {} as Dict };
+    if (!isMap(p)) return { id: "", config: {} as Dict };
+    if (typeof p.id === "string") return { id: p.id, config: isMap(p.config) ? p.config : {} };
+    const [id] = Object.keys(p);
+    return { id: id ?? "", config: isMap(p[id]) && isMap((p[id] as Dict).config) ? ((p[id] as Dict).config as Dict) : {} };
+  });
+  const models = [...new Set(providers.flatMap((p) => modelOf(p.id) ?? []))];
+  for (const p of providers) if (!modelOf(p.id)) left.push(`provider ${p.id || "without an id"}: regressly has no such provider`);
+  const first = providers.find((p) => modelOf(p.id))?.config ?? {};
+  for (const key of ["tools", "response_format", "output_format", "tool_choice"]) if (first[key] !== undefined) left.push(`providers: config.${key}; see tools and output-schema in regressly's README`);
+
+  const settings: Dict = {
+    ...(models[0] ? { model: models[0] } : {}),
+    ...(typeof first.temperature === "number" ? { temperature: first.temperature } : {}),
+    ...(typeof (first.max_tokens ?? first.max_completion_tokens) === "number" ? { "max-tokens": first.max_tokens ?? first.max_completion_tokens } : {}),
+  };
+  const prompts = listOf(config.prompts ?? "{{prompt}}").flatMap((p) => promptsOf(p, readHere, refTo));
+  const taken = new Set<string>();
+  return prompts.map((p) => {
+    const words = p.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "prompt";
+    let name = words;
+    for (let n = 2; taken.has(name); n++) name = `${words}-${n}`;
+    taken.add(name);
+    const missing = [...new Set([...left, ...p.left])];
+    const head = [`# Made from ${file.split(sep).join("/")} by: regressly import`];
+    if (models.length > 1) head.push(`# It ran on more models. To compare them: regressly test ${models.map((m) => `--model ${m}`).join(" ")}`);
+    if (missing.length) head.push("# Not brought over:", ...missing.map((m) => `#   ${m.replace(/\s+/g, " ")}`));
+    const from = Object.entries(p.from ?? {});
+    const own = from.length ? cases.map((c) => ({ ...c, ...("vars" in c ? { vars: renamed(c.vars as Dict, from) } : {}) })) : cases;
+    const body = { name: p.name, ...settings, ...p.spec, ...(expect.length ? { expect } : {}), cases: own };
+    return { name: `${name}.yaml`, text: `${head.join("\n")}\n${stringify(body, { lineWidth: 0, aliasDuplicateObjects: false })}`, left: missing };
+  });
+}
+
+/** The vars under the names the prompt has for them; the others stay as they are. */
+function renamed(vars: Dict, from: [string, string][]): Dict {
+  const moved = Object.fromEntries(from.filter(([to, key]) => key in vars && !(to in vars)).map(([to, key]) => [to, vars[key]]));
+  const gone = new Set(from.filter(([to]) => to in moved).map(([, key]) => key));
+  return { ...moved, ...Object.fromEntries(Object.entries(vars).filter(([k]) => !gone.has(k))) };
+}
+
+/** The prompts an entry stands for: text, a file, a function in one, or several texts in a file with --- between them. */
+function promptsOf(entry: unknown, read: (path: string) => string, refTo: (path: string) => string): Prompt[] {
+  const label = isMap(entry) && typeof entry.label === "string" ? entry.label : undefined;
+  const raw = isMap(entry) ? (entry.raw ?? entry.id) : entry;
+  if (typeof raw !== "string") return [{ name: label ?? "prompt", spec: { prompt: "TODO the prompt" }, left: ["a prompt without text"] }];
+  const path = raw.replace(/^file:\/\//, "");
+  const isFile = raw !== path || (/^[^\n{}]+$/.test(raw) && /\.(?:txt|md|j2|jinja2?|json|ya?ml|csv|py|[cm]?[jt]s)(?::\w+)?$/.test(raw));
+  if (!isFile) return chatOr(raw, label ?? (raw.trim().split(/\s+/).slice(0, 5).join(" ") || "prompt"));
+  const code = /^(.*\.(?:py|[cm]?[jt]s)):(\w+)$/.exec(path);
+  if (code) return [{ name: label ?? code[2], spec: { prompt: { file: refTo(code[1]), name: code[2] } }, left: [], from: varNames(read(code[1]), code[2], code[1]) }];
+  const name = label ?? basename(path).replace(/\..*$/, "");
+  const todo = (why: string): Prompt[] => [{ name, spec: { prompt: "TODO the prompt" }, left: [`prompt ${path}: ${why}`] }];
+  if (/[*?]/.test(path)) return todo("name its files one by one, as regressly reads one prompt per test file");
+  if (/\.(?:py|[cm]?[jt]s|csv)$/.test(path)) return todo("regressly can't read a prompt from it; see regressly scan");
+  const text = read(path);
+  if (/\.(?:json|ya?ml)$/.test(path)) return chatOr(text, name);
+  const parts = text.split(/^---[ \t]*\r?\n/m);
+  if (parts.length > 1 && parts.every((x) => x.trim()) && !/\.md$/.test(path)) return parts.flatMap((x, i) => chatOr(x.trim(), `${name} ${i + 1}`));
+  return [{ name, spec: { prompt: { file: refTo(path), ...(/\{%/.test(text) ? { format: true } : {}) } }, left: [] }];
+}
+
+/** A prompt written as a chat, [{ role: system, content: ... }], in its parts. */
+function chatOr(text: string, name: string): Prompt[] {
+  let turns: unknown;
+  if (/^\s*(?:\[|- )/.test(text)) {
+    try {
+      turns = parse(text);
+    } catch {
+      // Nunjucks between the braces: not a list until it is filled in
+    }
+  }
+  const left: string[] = [];
+  if (!Array.isArray(turns) || !turns.length || !turns.every((t) => isMap(t) && typeof t.role === "string" && typeof t.content === "string")) {
+    if (/\{%/.test(text)) left.push('the prompt has {% ... %} in it: put it in a .j2 file and use prompt: { file: ..., format: true }');
+    return [{ name, spec: { prompt: text }, left }];
+  }
+  const chat = turns as { role: string; content: string }[];
+  const system = chat.filter((t) => /^(?:system|developer)$/.test(t.role)).map((t) => t.content);
+  const rest = chat.filter((t) => /^(?:user|assistant)$/.test(t.role));
+  const last = rest.at(-1);
+  if (!last || last.role !== "user") left.push("the chat doesn't end with the user's message");
+  return [{
+    name,
+    spec: {
+      ...(system.length ? { system: system.join("\n\n") } : {}),
+      ...(rest.length > 1 ? { history: rest.slice(0, -1).map(({ role, content }) => ({ [role]: content })) } : {}),
+      prompt: last?.content ?? "TODO the question",
+    },
+    left,
+  }];
+}

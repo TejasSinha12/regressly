@@ -795,6 +795,7 @@ regressly test [files or folders]   run tests (default ./regressly)
 regressly compare <before.json> <after.json>   the same limits and report files as test
 regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, prompt files and YAML/JSON files, with the line to paste (--json)
     --untested                only the prompts no test file points at
+regressly import <promptfooconfig.yaml>        write test files from a promptfoo config, one per prompt
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
     --prompt <name>           instead write a test file for a prompt scan found: answer_prompt, app/b.py:greet, prompts/reply.md
     --ci                      instead write the GitHub workflow that runs the tests on pull requests
@@ -1029,6 +1030,12 @@ push.
 
 [promptfoo](https://github.com/promptfoo/promptfoo) and [DeepEval](https://github.com/confident-ai/deepeval) are
 bigger, more mature eval frameworks with many more providers and metrics. If you need those, use them.
+
+Coming from promptfoo, `regressly import promptfooconfig.yaml` writes a test file for each of its prompts: the prompts are read
+from where they are, tests from the YAML and from CSV files become cases, and assertions the checks with the same meaning
+(`icontains-any`, `is-json`, `llm-rubric`, `latency` and so on). What regressly has no equal for, such as Python assertions,
+is listed when it runs and at the top of each file. A case that loses its only assertion gets a check that fails until you
+write one, so nothing passes by accident.
 
 regressly is narrower on purpose. It is one small CLI with no account or server, and it is built around three
 choices:

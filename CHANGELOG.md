@@ -21,6 +21,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - Checks `max-sentences` and `min-sentences`, for prompts that ask for "two sentences".
 - A case whose prompt is empty is refused before a model is called.
+- `regressly import promptfooconfig.yaml` writes test files from a promptfoo config, and says what it could not bring over.
 - A function that puts its prompt in a variable and returns that (`prompt = f"..."; return prompt`) is read by its own name.
 - Models with `Field(discriminator="kind")` can be read; they are sent as each SDK sends them. Also `max_digits` and `decimal_places`.
 - `regressly test --list` says how many answers are already saved, how many calls a run would make, and about what reading the
