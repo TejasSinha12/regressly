@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { isExec } from "./exec.js";
+import { HOSTED } from "./providers.js";
 import { findSuiteFiles, parseSuite } from "./suite.js";
 
 /** The secret each provider's key is kept in. A local Ollama has none, and can't be reached from GitHub's machines. */
-const KEYS: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
+const KEYS: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", ...Object.fromEntries(Object.entries(HOSTED).map(([kind, { key }]) => [kind, key])) };
 
 /** The line that says a workflow is ours to write again. */
 export const WRITTEN_BY = "# Written by: regressly init --ci.";

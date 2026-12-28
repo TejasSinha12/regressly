@@ -403,9 +403,13 @@ export function ollamaUrl(host = ""): string {
 }
 
 /** Hosted models that speak OpenAI's chat API, each with its own address and key. */
-const HOSTED: Record<string, { url: string; key: string }> = {
+export const HOSTED: Record<string, { url: string; key: string }> = {
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY" },
   groq: { url: "https://api.groq.com/openai/v1", key: "GROQ_API_KEY" },
+  mistral: { url: "https://api.mistral.ai/v1", key: "MISTRAL_API_KEY" },
+  deepseek: { url: "https://api.deepseek.com/v1", key: "DEEPSEEK_API_KEY" },
+  xai: { url: "https://api.x.ai/v1", key: "XAI_API_KEY" },
+  together: { url: "https://api.together.xyz/v1", key: "TOGETHER_API_KEY" },
   openrouter: { url: "https://openrouter.ai/api/v1", key: "OPENROUTER_API_KEY" },
 };
 
@@ -415,7 +419,7 @@ const HOSTED: Record<string, { url: string; key: string }> = {
  *   echo                         no model, returns the prompt (free, for trying out checks)
  *   anthropic:claude-opus-5-5    Claude (ANTHROPIC_API_KEY)
  *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
- *   gemini: / groq: / openrouter:<model>   their OpenAI-compatible APIs (GEMINI_API_KEY and so on)
+ *   gemini: / groq: / mistral: ...   the other hosted ones in HOSTED, through their OpenAI-compatible APIs (GEMINI_API_KEY and so on)
  *   ollama:<model>               a local Ollama (OLLAMA_HOST, default http://127.0.0.1:11434)
  */
 export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Provider {

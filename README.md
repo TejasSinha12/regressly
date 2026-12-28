@@ -48,7 +48,7 @@ regressly is the test suite for that:
 - **Pay once per answer.** Unchanged cases are cached, so rerunning the suite after a one-line prompt edit only
   calls the model for the cases that edit touched.
 - **Cost and speed** on every run, so "the cheaper model saved 40% but broke two cases" is one command.
-- **Any model**: Claude, OpenAI, Gemini, Groq, OpenRouter, local models through Ollama, or anything OpenAI-compatible.
+- **Any model**: Claude, OpenAI, Gemini, Groq, Mistral, DeepSeek, xAI, Together AI, OpenRouter, local models through Ollama, or anything OpenAI-compatible.
 - **Your agent writes the tests.** The included skill teaches Claude Code, Cursor and Codex how.
 
 ## Quick start
@@ -734,6 +734,10 @@ them). A refused or cut-off answer fails its case with that reason.
 | `openai:<model>` | OpenAI, or any compatible server | `OPENAI_API_KEY`, optional `OPENAI_BASE_URL` |
 | `gemini:<model>` | Google Gemini | `GEMINI_API_KEY` |
 | `groq:<model>` | models hosted by Groq | `GROQ_API_KEY` |
+| `mistral:<model>` | Mistral | `MISTRAL_API_KEY` |
+| `deepseek:<model>` | DeepSeek | `DEEPSEEK_API_KEY` |
+| `xai:<model>` | xAI's Grok | `XAI_API_KEY` |
+| `together:<vendor/model>` | open models hosted by Together AI | `TOGETHER_API_KEY` |
 | `openrouter:<vendor/model>` | any model on OpenRouter | `OPENROUTER_API_KEY` |
 | `ollama:llama3.2` | a local Ollama | Ollama running (`OLLAMA_HOST` if not on 127.0.0.1:11434) |
 | `exec:<command>` | your whole app, see [below](#your-whole-app) | nothing |

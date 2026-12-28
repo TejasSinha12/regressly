@@ -385,19 +385,19 @@ describe("choosing a provider", () => {
     expect(providerFor("anthropic:claude-opus-5-5", {}).id).toBe("anthropic:claude-opus-5-5");
     expect(providerFor("ollama:llama3.2", {}).id).toBe("ollama:llama3.2");
     expect(() => providerFor("gpt", {})).toThrow(/provider:model/);
-    expect(() => providerFor("mistral:large", {})).toThrow(/Unknown provider "mistral"/);
+    expect(() => providerFor("cohere:large", {})).toThrow(/Unknown provider "cohere"/);
     expect(() => providerFor("openai:gpt-x", {})).toThrow(ProviderError);
   });
 
-  it("sends gemini, groq and openrouter models to their own address with their own key", async () => {
+  it("sends models of the hosted providers to their own address with their own key", async () => {
     const seen: string[] = [];
     const fake = (async (url: string, init: RequestInit) => {
       seen.push(`${url} ${(init.headers as Record<string, string>).authorization} ${JSON.parse(init.body as string).model}`);
       return Response.json({ choices: [{ message: { content: "ok" } }] });
     }) as unknown as typeof fetch;
-    const env = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "r" };
+    const env = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", MISTRAL_API_KEY: "m", DEEPSEEK_API_KEY: "d", XAI_API_KEY: "x", TOGETHER_API_KEY: "t", OPENROUTER_API_KEY: "r" };
     // a model name may hold slashes and colons of its own
-    for (const spec of ["gemini:some-model", "groq:some-model", "openrouter:vendor/some-model:free"]) {
+    for (const spec of ["gemini:some-model", "groq:some-model", "mistral:some-model", "deepseek:some-model", "xai:some-model", "together:vendor/some-model", "openrouter:vendor/some-model:free"]) {
       const provider = providerFor(spec, env, fake);
       expect(provider.id).toBe(spec);
       await provider.complete(request);
@@ -405,6 +405,10 @@ describe("choosing a provider", () => {
     expect(seen).toEqual([
       "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions Bearer g some-model",
       "https://api.groq.com/openai/v1/chat/completions Bearer q some-model",
+      "https://api.mistral.ai/v1/chat/completions Bearer m some-model",
+      "https://api.deepseek.com/v1/chat/completions Bearer d some-model",
+      "https://api.x.ai/v1/chat/completions Bearer x some-model",
+      "https://api.together.xyz/v1/chat/completions Bearer t vendor/some-model",
       "https://openrouter.ai/api/v1/chat/completions Bearer r vendor/some-model:free",
     ]);
     // never falls back to another provider's key

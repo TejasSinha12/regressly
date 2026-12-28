@@ -93,6 +93,8 @@ Usage
 Models
   anthropic:<model>   Claude (ANTHROPIC_API_KEY)       openai:<model>   OpenAI (OPENAI_API_KEY)
   gemini:<model>      Gemini (GEMINI_API_KEY)          groq:<model>     Groq (GROQ_API_KEY)
+  mistral:<model>     Mistral (MISTRAL_API_KEY)        deepseek:<model> DeepSeek (DEEPSEEK_API_KEY)
+  xai:<model>         xAI (XAI_API_KEY)                together:<model> Together AI (TOGETHER_API_KEY)
   openrouter:<model>  OpenRouter (OPENROUTER_API_KEY)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
   exec:<command>      your app: gets the prompt as standard input, and what it prints is the answer

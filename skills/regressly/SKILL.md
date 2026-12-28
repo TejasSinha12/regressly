@@ -123,7 +123,7 @@ the TODO check, which fails until you do, and add cases.
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
 
 ```yaml
-model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, gemini:, groq:, openrouter:, ollama:)
+model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, gemini:, groq:, mistral:, deepseek:, xai:, together:, openrouter:, ollama:)
 system: You are the support assistant for Acme...
 prompt: "Customer question: {{question}}"
 expect:                            # checks for every case
@@ -312,7 +312,7 @@ for the current price (or read it from the provider's pricing page) before addin
 
 ## Rules
 - Never put API keys in test files. regressly reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
-  `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment. If the app keeps them in a `.env`,
+  `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `TOGETHER_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment. If the app keeps them in a `.env`,
   add `--env .env` (or `env: .env` in `.regressly.yaml`) instead of opening that file or copying a key out of it.
 - Keep the prompts in the test files in sync with the app. If the app's prompt changes, change the test file too.
 - `model: exec:python app/answer.py` tests the whole app (its search, tools and code) instead of one prompt: the case's prompt
