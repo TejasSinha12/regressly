@@ -474,6 +474,14 @@ describe("prompts joined to a value", () => {
     expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
   });
 
+  it("reads the text added after .format() or .strip()", () => {
+    expect(read('P = "Hi {x}. ".format(x=1) + "More {y}."\n')).toMatchObject({ template: "Hi {{x}}. More {{y}}.", vars: ["x", "y"] });
+    expect(read('R = "Be kind."\nP = ("Hi {x}. ".format(x=1) + R).strip()\n').template).toBe("Hi {{x}}. Be kind.");
+    expect(read('P = "Hi {x}. ".format(x=1)\nQ = 1 + "no"\n').template).toBe("Hi {{x}}. ");
+    expect(read('const P = `Hi ${x}. `.trim() + "\\nBye.";', "p.ts").template).toBe("Hi {{x}}.\nBye.");
+    expect(() => read('P = "a".strip() + " b ".strip()\n')).toThrow("a string, then .strip()");
+  });
+
   it("doesn't take the name of a prompt file for the prompt, however the app reads it", () => {
     const from = (file: string) => `P is read from the file "${file}" when the app runs. Point the test at that file`;
     for (const [code, file] of [

@@ -892,7 +892,8 @@ function readAt(source: string, name: string, path: string, language: Language, 
     if (/^(?:open|read)/.test(lookup)) throw new CodeError(`${where} is read from the file ${text} when the app runs. Point the test at that file: { file: ... }`);
     throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
-  const { literal, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
+  const { literal: first, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
+  let literal = first;
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
@@ -906,17 +907,30 @@ function readAt(source: string, name: string, path: string, language: Language, 
   if (sameStatement && (language === "python" ? /^(?:if|or|and|[+*])$/ : /^[+*?|&]$/).test(after.text) && !(after.text === "if" && wholeChoice(source, tokens, k, open))) {
     throw new CodeError(`${where}: the prompt is built with code (a string, then "${after.text}"). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
-  for (; (tokens[k] as Other | undefined)?.text === "."; k += 4) {
+  // true once more text was added after a call: "Hi {x}. ".format(x=1) + "Bye."
+  let added = false;
+  for (;;) {
+    const at = tokens[k] as Other | undefined;
+    if (at?.text === "+" && (language === "js" || open > 0 || !source.slice(tokens[k - 1].end, at.start).includes("\n"))) {
+      const more = joinLiterals(source, [{ ...literal, template, end: tokens[k - 1].end }, ...tokens.slice(k)], 0, where, language, open > 0);
+      literal = more.literal;
+      template = literal.template;
+      k += more.next - 1;
+      added = true;
+      for (; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--, added = false) k++;
+      continue;
+    }
+    if (at?.text !== ".") break;
     const method = (tokens[k + 1] as Other | undefined)?.text ?? "";
     const trim = TRIMS[method];
-    if (trim) template = trim(template);
+    // "a ".strip() + " b ".strip(): the second one is for its own text only
+    if (trim && !added) template = trim(template);
     else if (method !== "format") {
       const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
       error.text = literal.template;
       throw error;
     }
-    // only "...".strip() and friends chain; .format(...) has arguments and ends the prompt
-    if (method === "format" || (tokens[k + 3] as Other | undefined)?.text !== ")") break;
+    k = matching(tokens, k + 2) + 1;
   }
   if ((tokens[k] as Other | undefined)?.text === "%") {
     throw new CodeError(`${where}: the prompt is built with code (a string, then %). regressly can read a prompt written as one string; copy this one into the test file.`);
