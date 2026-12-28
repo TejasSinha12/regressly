@@ -275,7 +275,7 @@ Good cases:
   `--no-cache` only when you need fresh answers. Don't delete `.regressly/cache` by hand: `npx regressly cache clear
   --unused 30` removes answers no run has used for 30 days, and the user pays again for whatever is deleted.
 - In CI, `--markdown summary.md` writes the results for a pull request comment or `$GITHUB_STEP_SUMMARY`. On
-  GitHub, the action does all of it: `uses: TejasSinha12/regressly@main` in a pull request job compares with the
+  GitHub, `npx regressly init --ci` writes the workflow. The action does all of it: `uses: TejasSinha12/regressly@main` in a pull request job compares with the
   target branch and posts one comment that it updates on each push. Its `report` output is the HTML report's
   path, for `actions/upload-artifact`. `regressly compare a.json b.json` writes the same `--markdown`, `--junit`
   and `--html` files when CI saves runs instead.

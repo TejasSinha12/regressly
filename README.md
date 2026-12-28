@@ -797,6 +797,7 @@ regressly scan [folders]            list the prompts and tool lists in Python an
     --untested                only the prompts no test file points at
 regressly init                      create regressly/example.yaml and a commented .regressly.yaml
     --prompt <name>           instead write a test file for a prompt scan found: answer_prompt, app/b.py:greet, prompts/reply.md
+    --ci                      instead write the GitHub workflow that runs the tests on pull requests
     --agent <name>            also install the instructions for claude, codex or cursor
 regressly cache                     show the space saved answers take
 regressly cache clear               delete them; --unused <days> only those no run has used for that long
@@ -943,7 +944,9 @@ check that nothing broke.
 ## In CI
 
 On GitHub, use the action. On every pull request it runs your tests against the branch the PR merges into, fails
-only if an answer got worse, and posts the results as one comment that it updates on each push:
+only if an answer got worse, and posts the results as one comment that it updates on each push. `regressly init --ci` writes the
+workflow for your project: with the files your tests read their prompts from (also ones those import) under `paths`, and the
+secrets your models need. Run it again when a test points at a new file.
 
 ```yaml
 # .github/workflows/prompts.yml

@@ -21,6 +21,16 @@ export async function resolveRef(ref: string, cwd?: string): Promise<string | un
   }
 }
 
+/** The repo's top folder from here ("../../", or "" at the top), and this folder's path in it ("apps/bot/"). Both "" outside a repo. */
+export async function repoOf(cwd?: string): Promise<{ top: string; prefix: string }> {
+  try {
+    const [top, prefix] = (await git(["rev-parse", "--show-cdup", "--show-prefix"], cwd)).split("\n");
+    return { top, prefix };
+  } catch {
+    return { top: "", prefix: "" };
+  }
+}
+
 /**
  * Read the test files as they were at another commit, e.g. main, without touching the working tree. Paths are
  * relative to `cwd`, like the ones given to `regressly test`. A path that didn't exist yet at `ref` is skipped.

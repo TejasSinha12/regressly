@@ -15,10 +15,11 @@ import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, gre
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
-import { resolveRef, suitesAtRef } from "./git.js";
+import { repoOf, resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
 import { formatCoverage, markTested, untested } from "./coverage.js";
 import { formatScan, promptRef, scan } from "./scan.js";
+import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
 import { filterSuites, loadSuites, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
@@ -69,6 +70,8 @@ Usage
                                         to start from (files that exist are left alone)
       --prompt <name>            instead write a test file for a prompt of the app that scan found, with every
                                  var it needs, e.g. answer_prompt or prompts/reply.md (more than once for several)
+      --ci                       instead write a GitHub workflow that runs the tests on pull requests that change
+                                 them or a file they read a prompt from
       --agent <name>             also teach your coding agent to write the tests: claude, codex or cursor
                                  (several with commas). Run it again to update its instructions
   regressly cache                       Show how many answers are saved and the space they take
@@ -524,7 +527,7 @@ async function scanCommand(args: string[]) {
 }
 
 /** regressly init --prompt answer_prompt: a test file for a prompt of the app, with its vars to fill in. */
-async function startTests(wanted: string[], agents: string[]) {
+async function startTests(wanted: string[]) {
   const config = await loadConfig();
   const folder = config.tests?.[0] ?? DEFAULT_DIR;
   const up = folder.split("/").filter((part) => part && part !== ".").map(() => "..").join("/") || ".";
@@ -546,15 +549,36 @@ async function startTests(wanted: string[], agents: string[]) {
     await writeFile(file, text);
   }
   console.log(`Created ${files.map((f) => f.file).join(", ")}. Fill in the vars and the TODO, then run: regressly test`);
-  for (const agent of agents) console.log(await installAgent(agent, ROOT));
+}
+
+/** regressly init --ci: the GitHub workflow that runs the tests when a pull request changes a file they read. */
+async function writeWorkflow() {
+  const config = await loadConfig();
+  const folders = config.tests ?? [DEFAULT_DIR];
+  for (const folder of folders) if (!(await exists(folder))) throw new UsageError(`No ${folder} here, and a workflow needs tests to run. Start with: regressly init`);
+  // the project may be a folder of a bigger repo, whose workflows are all at its top
+  const { top, prefix } = await repoOf();
+  const { text, files, secrets, local } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
+  const file = join(top, ".github/workflows/prompts.yml");
+  if ((await exists(file)) && !(await readFile(file, "utf8")).includes(WRITTEN_BY)) throw new UsageError(`${file} already exists and was not written by regressly. Rename it first.`);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, text);
+  console.log(`Wrote ${file}. It runs when a pull request changes the tests${files.length ? ` or one of the ${files.length} file${files.length === 1 ? "" : "s"} they read: ${files.slice(0, 8).join(", ")}${files.length > 8 ? ", ..." : ""}` : ""}.`);
+  if (secrets.length) console.log(`Add ${secrets.join(" and ")} to the repo's secrets on GitHub: Settings, Secrets and variables, Actions.`);
+  if (local.length) console.log(`${local.join(" and ")} runs on your own machine, which GitHub can't reach: set a hosted model for the workflow with "args: --model <provider:model>".`);
 }
 
 async function init(args: string[]) {
-  const { values } = parseArgs({ args, options: { agent: { type: "string", multiple: true }, prompt: { type: "string", multiple: true } } });
+  const { values } = parseArgs({ args, options: { agent: { type: "string", multiple: true }, prompt: { type: "string", multiple: true }, ci: { type: "boolean" } } });
   const agents = [...new Set((values.agent ?? []).flatMap((a) => a.split(",")).map((a) => a.trim().toLowerCase()))];
   const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
   if (unknown !== undefined) throw new UsageError(`--agent takes ${AGENT_NAMES.join(", ")}, not "${unknown}". For another agent that reads AGENTS.md, use codex.`);
-  if (values.prompt) return startTests(values.prompt, agents);
+  if (values.prompt) await startTests(values.prompt);
+  if (values.ci) await writeWorkflow();
+  if (values.prompt || values.ci) {
+    for (const agent of agents) console.log(await installAgent(agent, ROOT));
+    return;
+  }
   const files: [string, string][] = [
     [join(DEFAULT_DIR, "example.yaml"), EXAMPLE],
     [".regressly.yaml", CONFIG],
