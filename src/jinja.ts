@@ -1,7 +1,7 @@
 /**
  * Prompt files written in Jinja, for a test that says jinja: true. Most of the Jinja prompts in 46 real apps use nothing
  * but {{ name }}, {% if %} / {% elif %} / {% else %} and {% for x in list %}, and those are filled in here as Jinja does
- * with its own defaults. Any other tag is refused by name, so a prompt never reaches the model half filled in.
+ * with its own defaults, and {% set name = ... %} too. Any other tag is refused by name, so a prompt never reaches the model half filled in.
  */
 
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
@@ -22,12 +22,22 @@ type Expression =
   | { kind: "filter"; name: string; of: Expression; with: Expression[] }
   | { kind: "is"; of: Expression; test: "defined" | "none"; not: boolean }
   /** tone if tone else "calm"; without an else it is nothing */
+  /** "it took " ~ seconds ~ " s" */
+  | { kind: "glue"; parts: Expression[] }
+  /** ["a", b] and { "a": b }, in a {% set %} */
+  | { kind: "list"; items: Expression[] }
+  | { kind: "map"; entries: [string, Expression][] }
+  /** reasons[status], and reasons.get(status, "none") with the other text in `or` */
+  | { kind: "item"; of: Expression; key: Expression; or?: Expression }
+  /** what .get() gives for a key that isn't there; Jinja prints it as None */
+  | { kind: "null" }
   | { kind: "choice"; when: Expression; yes: Expression; no?: Expression };
 
 type Node =
   | { kind: "text"; text: string }
   /** {{ name }}, or {{ items | join(", ") }} with what it asks in `of`. Anything else is the var of that very name. */
   | { kind: "value"; name: string; of?: Expression }
+  | { kind: "set"; name: string; to: Expression }
   | { kind: "if"; branches: { when?: Expression; body: Node[] }[] }
   /**
    * {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `part` is list[-2:], `when` the items
@@ -69,7 +79,7 @@ function piecesOf(template: string): Piece[] {
   return pieces;
 }
 
-const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]{}:~])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
@@ -110,7 +120,7 @@ function expressionOf(text: string): Expression | undefined {
     return of && { kind: "not", of };
   };
   const compared = (): Expression | undefined => {
-    const left = value();
+    const left = glued();
     if (!left) return undefined;
     if (take("is")) {
       const not = !!take("not");
@@ -120,23 +130,54 @@ function expressionOf(text: string): Expression | undefined {
     }
     const without = words[at]?.text === "not" && words[at + 1]?.text === "in" && !!take("not");
     if (take("in")) {
-      const list = take("[") ? listed() : value();
+      const list = take("[") ? listed() : glued();
       return list && { kind: "in", of: left, list, not: without };
     }
     const sign = take("==", "!=", "<", ">", "<=", ">=");
     if (!sign) return left;
-    const right = value();
+    const right = glued();
     return right && { kind: sign === "==" ? "same" : sign === "!=" ? "differs" : (sign as "<"), left, right };
   };
   /** The items of ["a", "b"] or (", "), after its bracket. */
   const listed = (end = "]"): Expression[] | undefined => {
     const items: Expression[] = [];
     while (!take(end)) {
-      const item = value();
+      const item = glued();
       if (!item || (!take(",") && words[at]?.text !== end)) return undefined;
       items.push(item);
     }
     return items;
+  };
+  const glued = (): Expression | undefined => {
+    const first = value();
+    if (!first || words[at]?.text !== "~" || words[at].kind !== "sign") return first;
+    const parts = [first];
+    while (take("~")) {
+      const part = value();
+      if (!part) return undefined;
+      parts.push(part);
+    }
+    return { kind: "glue", parts };
+  };
+  /** The entries of { "a": 1 }, after its bracket. */
+  const mapped = (): [string, Expression][] | undefined => {
+    const entries: [string, Expression][] = [];
+    while (!take("}")) {
+      const key = words[at++];
+      const to = key?.kind === "text" && take(":") ? glued() : undefined;
+      if (!to || (!take(",") && words[at]?.text !== "}")) return undefined;
+      entries.push([key.text, to]);
+    }
+    return entries;
+  };
+  /** What stands in the brackets after a name: reasons[status] */
+  const picked = (from: Expression): Expression | undefined => {
+    let of: Expression | undefined = from;
+    while (of && take("[")) {
+      const key = glued();
+      of = key && take("]") ? { kind: "item", of, key } : undefined;
+    }
+    return of;
   };
   const value = (): Expression | undefined => {
     let of = single();
@@ -154,13 +195,26 @@ function expressionOf(text: string): Expression | undefined {
       const inside = chosen();
       return inside && take(")") ? inside : undefined;
     }
+    if (take("[")) {
+      const items = listed();
+      return items && { kind: "list", items };
+    }
+    if (take("{")) {
+      const entries = mapped();
+      return entries && { kind: "map", entries };
+    }
     const word = words[at++];
     if (!word || word.kind === "sign" || (word.kind === "name" && /^(?:and|or|not|is|in|if|else)$/.test(word.text))) return undefined;
     if (word.kind !== "name") return { kind: "text", text: word.text };
     // a test writes yes: true, which its vars hold as "true"
     if (/^(?:[Tt]rue|[Ff]alse)$/.test(word.text)) return { kind: "text", text: word.text.toLowerCase() };
     if (/^[Nn]one$/.test(word.text)) return { kind: "text", text: "" };
-    return { kind: "name", name: word.text };
+    if (word.text.endsWith(".get") && take("(")) {
+      const given = listed(")");
+      if (!given?.length || given.length > 2) return undefined;
+      return { kind: "item", of: { kind: "name", name: word.text.slice(0, -4) }, key: given[0], ...(given[1] ? { or: given[1] } : { or: { kind: "null" } }) };
+    }
+    return picked({ kind: "name", name: word.text });
   };
   /** a if b else c. A bare none or true there is refused: a test holds those as text, and Jinja prints None. */
   const chosen = (): Expression | undefined => {
@@ -198,16 +252,23 @@ function parse(template: string, include?: Include, files: string[] = []): Node[
         if (ends?.test(word)) return nodes;
         if (word === "if") nodes.push(choice());
         else if (word === "for") nodes.push(loop());
+        else if (word === "set") nodes.push(named());
         else if (word === "include") nodes.push(...included());
         else return refuse(text);
         continue;
       }
       at++;
-      const of = kind === "value" && /\||\sif\s/.test(text) ? expressionOf(text) : undefined;
+      const of = kind === "value" && /[|~[]|\.get\(|\sif\s/.test(text) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     if (ends) throw new JinjaError(ends === IF_ENDS ? "a template with an {% if %} that has no {% endif %}" : "a template with a {% for %} that has no {% endfor %}");
     return nodes;
+  };
+  const named = (): Node => {
+    const tag = pieces[at++].text;
+    const m = /^set\s+([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(tag);
+    const to = m && expressionOf(m[2]);
+    return m && to ? { kind: "set", name: m[1], to } : refuse(tag);
   };
   const included = (): Node[] => {
     const tag = pieces[at++].text;
@@ -251,16 +312,25 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
   const asked = (e: Expression, own: string[]): void => {
     if (e.kind === "name") add(e.name, own);
     else if (e.kind === "not" || e.kind === "is") asked(e.of, own);
+    else if (e.kind === "glue") for (const each of e.parts) asked(each, own);
+    else if (e.kind === "list") for (const each of e.items) asked(each, own);
+    else if (e.kind === "map") for (const [, each] of e.entries) asked(each, own);
+    else if (e.kind === "item") for (const each of [e.of, e.key, ...(e.or ? [e.or] : [])]) asked(each, own);
     else if (e.kind === "choice") for (const each of [e.when, e.yes, ...(e.no ? [e.no] : [])]) asked(each, own);
     else if (e.kind === "filter") for (const each of [e.of, ...e.with]) asked(each, own);
     else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
-    else if (e.kind !== "text") for (const side of [e.left, e.right]) asked(side, own);
+    else if (e.kind !== "text" && e.kind !== "null") for (const side of [e.left, e.right]) asked(side, own);
   };
   const walk = (nodes: Node[], own: string[]): void => {
     for (const node of nodes) {
       if (node.kind === "value") {
         if (node.of) asked(node.of, own);
         else add(node.name, own);
+      }
+      if (node.kind === "set") {
+        asked(node.to, own);
+        // the template's own from here on, also after the if it stands in
+        own.push(node.name);
       }
       if (node.kind === "if") {
         for (const { when, body } of node.branches) {
@@ -272,7 +342,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
         add(node.list, own);
         if (node.when) asked(node.when, [...own, ...node.names]);
         walk(node.body, [...own, ...node.names, "loop"]);
-        walk(node.none, own);
+        walk(node.none, [...own]);
       }
     }
   };
@@ -423,6 +493,21 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         const has = Array.isArray(list) ? list.some((item) => plain(item) === wanted) : list && typeof list === "object" ? Object.hasOwn(list, wanted) : plain(list).includes(wanted);
         return has !== e.not;
       }
+      case "null":
+        return null;
+      case "glue":
+        return e.parts.map((part) => printed(read(part, scope))).join("");
+      case "list":
+        return e.items.map((item) => read(item, scope));
+      case "map":
+        return Object.fromEntries(e.entries.map(([key, to]) => [key, read(to, scope)]));
+      case "item": {
+        const of = parsed(read(e.of, scope));
+        const key = plain(read(e.key, scope));
+        const at = Array.isArray(of) && /^-\d+$/.test(key) ? String(of.length + Number(key)) : key;
+        if (of && typeof of === "object" && Object.hasOwn(of, at)) return (of as Scope)[at];
+        return e.or ? read(e.or, scope) : "";
+      }
       case "choice":
         return isNo(read(e.when, scope)) ? (e.no ? read(e.no, scope) : "") : read(e.yes, scope);
       case "is":
@@ -441,7 +526,7 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.list}", so give it a list of lists with ${node.names.length} values each`);
     });
     const kept = scopes.filter((own) => !node.when || !isNo(read(node.when, own)));
-    if (!kept.length) return write(node.none, scope);
+    if (!kept.length) return write(node.none, { ...scope });
     return kept.map((own, i) => write(node.body, { ...own, loop: { index: i + 1, index0: i, first: i === 0, last: i === kept.length - 1, length: kept.length } })).join("");
   };
   const write = (nodes: Node[], scope: Scope): string =>
@@ -450,9 +535,13 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         if (node.kind === "text") return node.text;
         if (node.kind === "value") return printed(node.of && !Object.hasOwn(vars, node.name) ? read(node.of, scope) : get(node.name, scope));
         if (node.kind === "for") return repeat(node, scope);
+        if (node.kind === "set") {
+          scope[node.name] = read(node.to, scope);
+          return "";
+        }
         const branch = node.branches.find((b) => !b.when || !isNo(read(b.when, scope)));
         return branch ? write(branch.body, scope) : "";
       })
       .join("");
-  return { text: write(JSON.parse(marked.slice(MARK.length)) as Node[], vars), missing: [...missing] };
+  return { text: write(JSON.parse(marked.slice(MARK.length)) as Node[], { ...vars }), missing: [...missing] };
 }

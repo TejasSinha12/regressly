@@ -32,6 +32,10 @@ TEMPLATES = [
     "{% if missing | default(true) and polite %}A{% endif %}{% if missing | default('') %}B{% endif %}{% for n in notes %}{{ n | upper }}{% endfor %}",
     "{{ tone if tone else 'calm' }}/{{ 'a PR' if polite else \"this PR\" }}/{{ \"s\" if notes | length != 1 }}/{{ count if count is not none else 'none' }}/{{ 'A' if polite else 'B' if count else 'C' }}",
     "{{ (name if polite else 'nobody') | upper }}{% if (count if polite else 0) > 2 %}!{% endif %}{% for p in people %}{{ p.name if p.lead else '-' }}{% endfor %}{{ name if notes and not polite or count > 5 else '' }}",
+    "{% set who = name | upper %}{% set line = 'Hi ' ~ who ~ ', ' ~ count ~ '!' %}{{ line }}{% if polite %}{% set who = 'P' %}{% endif %}{{ who }}{% for n in notes %}{% set who = n %}{{ who }}{% endfor %}{{ who }}",
+    "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
+    "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
+    "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

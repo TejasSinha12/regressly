@@ -260,6 +260,38 @@
     "NOBODY",
     "CY {{ X }}!-Cy {{ x }}"
    ]
+  },
+  {
+   "template": "{% set who = name | upper %}{% set line = 'Hi ' ~ who ~ ', ' ~ count ~ '!' %}{{ line }}{% if polite %}{% set who = 'P' %}{% endif %}{{ who }}{% for n in notes %}{% set who = n %}{{ who }}{% endfor %}{{ who }}",
+   "filled": [
+    "Hi ADA, 3!Ponetwo {{ x }}P",
+    "Hi BO, 0!BOBO",
+    "Hi CY {{ X }}, 12!PxP"
+   ]
+  },
+  {
+   "template": "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
+   "filled": [
+    "Dear Ada/Ada/Hello/Dear Ada/None/!",
+    "Hello/Bo/Hello/Dear Bo/None/!",
+    "Hey/Cy {{ x }}/Hello/Dear Cy {{ x }}/None/"
+   ]
+  },
+  {
+   "template": "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
+   "filled": [
+    "1.read 2.Ada 3.write readwriteread+Ada+write:Ada",
+    "1.read 2.Bo 3.write readwriteread+Bo+write:",
+    "1.read 2.Cy {{ x }} 3.write readwriteread+Cy {{ x }}+write:Bo"
+   ]
+  },
+  {
+   "template": "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
+   "filled": [
+    "x3",
+    "x3",
+    "ymore3"
+   ]
   }
  ]
 }

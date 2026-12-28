@@ -199,7 +199,8 @@ For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }
 (`notes: [{ title: Late parcel }, { title: Refund }]`). The filters `join`, `length`, `default`, `tojson`, `indent`,
 `upper`, `lower`, `trim` and `escape` do what they do in Jinja; `{{ day | title }}`, with any other, is a var of that very name. White space is
 kept as Jinja does by default, so an app that sets `trim_blocks` sends fewer empty lines. `{% include "system/rules.md" %}`
-is read from the file's own folder or one above it. A file with macros, `{% set %}` or `{% extends %}` is refused: test its
+is read from the file's own folder or one above it. `{{ tone if tone else "calm" }}`, `{% set who = name ~ "!" %}`
+(also with a list or a map) and `words[tone]` are filled in too. A file with macros or `{% extends %}` is refused: test its
 finished text.
 
 For a prompt in a **YAML or JSON config file**, name the keys that lead to it. CrewAI keeps its prompts this way:
@@ -345,7 +346,7 @@ a new prompt without a test doesn't go unnoticed. A test that holds a copy of th
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
 their `{{placeholders}}` or `{placeholders}`, and prompts in YAML and JSON config files, such as the tasks and agents of a
 CrewAI app. Code, SQL, error messages and stand-ins of the tests that sit in strings are
-left out. Jinja templates get `jinja: true` in their line; for one with macros or `{% set %}` it says that a test needs the
+left out. Jinja templates get `jinja: true` in their line; for one with macros it says that a test needs the
 finished text.
 
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
