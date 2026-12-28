@@ -2,6 +2,7 @@ import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
 import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
+import { isExec } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
 import { render, type Case, type Suite } from "./suite.js";
@@ -76,7 +77,7 @@ export interface RunOptions {
   repeat?: number;
   /** Dollars per million tokens by "provider:model", from .regressly.yaml. Wins over built-in prices. */
   prices?: Prices;
-  /** Reuse saved answers for unchanged cases. The free echo model is never cached. */
+  /** Reuse saved answers for unchanged cases. The echo model and exec: commands are never cached. */
   cache?: AnswerCache;
   /** Stop calling models once this much is spent. Give the same one to both runs of a comparison. */
   budget?: Budget;
@@ -145,7 +146,7 @@ async function pay(provider: Provider, request: Request, { budget, prices }: Run
 
 async function complete(provider: Provider, request: Request, round: number, options: RunOptions): Promise<Completion & { cached?: boolean }> {
   const { cache, prices } = options;
-  if (!cache || provider.id === "echo") return withPrice(provider.id, await pay(provider, request, options), prices);
+  if (!cache || provider.neverSaved) return withPrice(provider.id, await pay(provider, request, options), prices);
   const key = cacheKey(provider.id, request, round, provider.server);
   const saved = await cache.get(key);
   // priced after reading, so a changed price applies to saved answers too
@@ -189,6 +190,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
   if (check.type === "max-cost") {
     // the echo model is free; any other model needs a known price, or the limit means nothing
     const cost = job.provider.id === "echo" ? 0 : answer.cost;
+    if (cost === undefined && isExec(job.provider.id)) return { result: { check: name, pass: false, reason: 'cost unknown: have the app write { "cost": 0.002 } to the file $REGRESSLY_RESULT' } };
     if (cost === undefined) return { result: { check: name, pass: false, reason: `cost unknown for ${job.provider.id}: add its price under "prices:" in .regressly.yaml` } };
     if (cost <= check.value) return { result: { check: name, pass: true } };
     return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
@@ -199,6 +201,9 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
   if (answer.refused) return { result: { check: name, pass: false, reason: "not judged: the model refused" } };
   if (!job.judge || job.judge.id === "echo") {
     return { result: { check: name, pass: false, reason: 'the echo model can\'t judge. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
+  }
+  if (isExec(job.judge.id)) {
+    return { result: { check: name, pass: false, reason: 'the app can\'t judge its own answers. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
   }
   try {
     const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history, answer.toolCalls, request.toolResults, request.attachments), job.round, options);

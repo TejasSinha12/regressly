@@ -23,7 +23,7 @@
       ]
     },
     "model": {
-      "description": "The model, as provider:model, e.g. anthropic:claude-haiku-5-5, openai:<model>, ollama:<model>, or echo (free: returns the prompt).",
+      "description": "The model, as provider:model, e.g. anthropic:claude-haiku-5-5, openai:<model>, ollama:<model>, exec:<command> (your app: the prompt is its standard input, what it prints is the answer), or echo (free: returns the prompt).",
       "type": [
         "string",
         "null"

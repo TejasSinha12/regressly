@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
+import { isExec } from "./exec.js";
 import { findSuiteFiles, parseSuite } from "./suite.js";
 
 /** The secret each provider's key is kept in. A local Ollama has none, and can't be reached from GitHub's machines. */
@@ -20,6 +21,8 @@ export interface Workflow {
   secrets: string[];
   /** Models that can't run there. */
   local: string[];
+  /** Commands that run the app itself, which can't be compared with another branch. */
+  apps: string[];
 }
 
 /**
@@ -72,5 +75,5 @@ jobs:
           restore-keys: regressly-
       - uses: TejasSinha12/regressly@main
 ${prefix ? `        with: { working-directory: ${prefix.replace(/\/$/, "")} }\n` : ""}${secrets.length ? `        env:\n${secrets.map((s) => `          ${s}: \${{ secrets.${s} }}`).join("\n")}\n` : ""}`;
-  return { text, files, secrets, local: [...models].filter((m) => m.startsWith("ollama:")) };
+  return { text, files, secrets, local: [...models].filter((m) => m.startsWith("ollama:")), apps: [...models].filter(isExec) };
 }

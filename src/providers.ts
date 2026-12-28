@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Attachment } from "./attach.js";
+import { execProvider } from "./exec.js";
 import type { Effort, Turn } from "./suite.js";
 
 /** What every model call returns, whichever provider ran it. */
@@ -83,6 +84,8 @@ export interface Provider {
   id: string;
   /** The server's address, when the user chose it: the same model name on another server is another model. */
   server?: string;
+  /** Its answers are not saved for the next run: they are free, or can change though the question didn't. */
+  neverSaved?: true;
   complete(request: Request): Promise<Completion>;
 }
 
@@ -128,6 +131,7 @@ export function priceOf(model: string, inputTokens?: number, outputTokens?: numb
 export function echoProvider(): Provider {
   return {
     id: "echo",
+    neverSaved: true,
     async complete(request) {
       const start = performance.now();
       return { text: request.prompt, ms: Math.round(performance.now() - start) };
@@ -407,6 +411,7 @@ const HOSTED: Record<string, { url: string; key: string }> = {
 
 /**
  * Turn "provider:model" into a provider.
+ *   exec:<command>               the app itself: what the command prints is the answer (see exec.ts)
  *   echo                         no model, returns the prompt (free, for trying out checks)
  *   anthropic:claude-opus-5-5    Claude (ANTHROPIC_API_KEY)
  *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
@@ -427,6 +432,8 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
     return openaiCompatibleProvider(spec, model, url, secret(key), fetchImpl);
   }
   switch (kind) {
+    case "exec":
+      return execProvider(model.trim());
     case "anthropic":
       return anthropicProvider(model);
     case "openai": {
@@ -439,6 +446,6 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
       return openaiCompatibleProvider(spec, model, `${ollamaUrl(env.OLLAMA_HOST)}/v1`, undefined, fetchImpl, env.OLLAMA_HOST);
     }
     default:
-      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
+      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama, exec or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
   }
 }

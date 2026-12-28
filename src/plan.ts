@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import { answerFile, cacheKey } from "./cache.js";
 import { type Prices } from "./config.js";
+import { isExec } from "./exec.js";
 import type { Completion, Request } from "./providers.js";
 import { formatCost } from "./report.js";
 import { requestOf, withPrice } from "./run.js";
@@ -70,6 +71,7 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
 
 /** "anthropic:x: 3 of 5 answers are saved and free. 2 calls to make, about 900 tokens to read ($0.0001) plus what the model writes." */
 export function formatPlan({ model, answers, saved, tokens, files, cost, judged }: Plan): string {
+  if (isExec(model)) return `${model}: runs ${answers === 1 ? "once" : `${answers} times`}. What the app pays for its own model calls is not known here.${judged ? ` ${judged} judge check${judged === 1 ? "" : "s"} can add ${judged === 1 ? "a call" : "a call each"}.` : ""}`;
   const judge = judged ? ` ${judged} judge check${judged === 1 ? "" : "s"} can add ${judged === 1 ? "a call" : "a call each"}.` : "";
   const calls = answers - saved;
   if (!calls) return `${model}: ${answers === 1 ? "the answer is" : `all ${answers} answers are`} saved, so a run is free.${judge}`;

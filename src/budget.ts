@@ -1,4 +1,5 @@
 import type { Prices } from "./config.js";
+import { isExec } from "./exec.js";
 import { priceOf, ProviderError, type Completion } from "./providers.js";
 
 /**
@@ -17,6 +18,8 @@ export class Budget {
 
   /** Refuse a model whose price isn't known before anything is paid: a limit that can't be counted is no limit. */
   needsPrice(model: string): void {
+    // an app says itself what an answer cost; when the first one doesn't, no other is asked for
+    if (isExec(model)) return;
     if (model === "echo" || model.startsWith("ollama:") || this.prices?.[model]) return;
     if (model.startsWith("anthropic:") && priceOf(model.slice("anthropic:".length), 0, 0) !== undefined) return;
     throw new ProviderError(`a budget needs the price of ${model}. Add it under "prices:" in .regressly.yaml, e.g. "${model}: { input: 1, output: 4 }" (dollars per million tokens)`);
@@ -24,6 +27,7 @@ export class Budget {
 
   /** Called before each paid call. */
   check(): void {
+    if (this.unknown && isExec(this.unknown)) throw new ProviderError('not run, to stay in the budget: the app didn\'t say what its answer cost. Have it write { "cost": 0.002 } to the file $REGRESSLY_RESULT');
     if (this.unknown) throw new ProviderError(`not called, to stay in the budget: ${this.unknown} didn't say how many tokens it used, so its cost is unknown`);
     if (this.spent >= this.limit) throw new ProviderError(`not called: the budget of $${this.limit} is used up. The answers so far are saved, so run again with a higher budget (--budget, or budget: in .regressly.yaml) to go on from here`);
   }

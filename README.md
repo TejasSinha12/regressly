@@ -736,6 +736,7 @@ them). A refused or cut-off answer fails its case with that reason.
 | `groq:<model>` | models hosted by Groq | `GROQ_API_KEY` |
 | `openrouter:<vendor/model>` | any model on OpenRouter | `OPENROUTER_API_KEY` |
 | `ollama:llama3.2` | a local Ollama | Ollama running (`OLLAMA_HOST` if not on 127.0.0.1:11434) |
+| `exec:<command>` | your whole app, see [below](#your-whole-app) | nothing |
 | `echo` | no model: returns the prompt | nothing; free, for checking test files |
 
 Keys come from your environment. If your app keeps them in a `.env`, add `--env .env`, or `env: .env` in
@@ -770,6 +771,42 @@ the models, so a file with `judge` checks needs a `judge-model` (or a `model` of
 
 Cost is reported for Claude models from Anthropic's published prices, and local `ollama:` models cost $0. For other
 models, add their price to `.regressly.yaml` (below); until then they report tokens only.
+
+### Your whole app
+
+A prompt can be fine and the app still answer wrong, because the search found the wrong page or a tool was never called.
+`exec:` runs the app itself. The prompt is the command's standard input, and what it prints is the answer:
+
+```yaml
+# regressly/support-app.yaml
+model: exec:python app/answer.py
+judge-model: anthropic:claude-haiku-5-5   # only for judge checks; the app can't grade itself
+prompt: "{{question}}"
+cases:
+  - name: refund
+    vars: { question: Can I get a refund? }
+    expect:
+      - contains: 30 days
+```
+
+The command runs in the folder you start regressly in, once per case. Exit code 0 means it answered; anything else is reported
+with the last lines of its error output. Two files are there for apps that need more:
+
+- `$REGRESSLY_REQUEST` holds everything the case sends, as JSON: `prompt`, `system`, `history`, `attachments` and so on.
+- To `$REGRESSLY_RESULT` the app can write what else happened, as JSON:
+  `{ "toolCalls": [{ "name": "get_order", "input": { "id": "123" } }], "inputTokens": 900, "outputTokens": 80, "cost": 0.002 }`.
+  `tool-call` checks (with the `tools:` in the test file), `max-cost` and `--budget` use it.
+
+Two things differ from a model. Answers are never saved, since the app can change while the command stays the same. And
+`--compare main` can't run the app as it was on main, so compare with a saved run instead:
+
+```bash
+npx regressly test --out .regressly/baseline.json        # on main; commit the file
+npx regressly test --compare .regressly/baseline.json    # on your branch
+```
+
+In the GitHub Action that is `with: { compare: .regressly/baseline.json }`. A test file with `exec:` runs a command on your machine,
+like a script in `package.json`, so read test files from others before you run them.
 
 ## Project settings
 

@@ -17,6 +17,7 @@ import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, gre
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
+import { isExec } from "./exec.js";
 import { repoOf, resolveRef, suitesAtRef } from "./git.js";
 import { requestOf, run, type RunOptions, type RunResult } from "./run.js";
 import { formatPlan, planRun } from "./plan.js";
@@ -93,6 +94,7 @@ Models
   gemini:<model>      Gemini (GEMINI_API_KEY)          groq:<model>     Groq (GROQ_API_KEY)
   openrouter:<model>  OpenRouter (OPENROUTER_API_KEY)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
+  exec:<command>      your app: gets the prompt as standard input, and what it prints is the answer
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
@@ -412,6 +414,11 @@ async function test(args: string[], session?: Watching) {
       throw new UsageError(`No case or test file name contains "${filter}". Cases: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}`);
     }
   }
+  // the old test files can be read from git, but the command runs the app as it is now: both sides would be the same
+  const app = baseSuites && suites.find((s) => isExec(models[0] ?? s.model ?? config.model));
+  if (app) {
+    throw new UsageError(`${app.file} runs your app (exec:), and --compare ${values.compare} can't run the app as it was there. Save a run with that version checked out: regressly test --out .regressly/baseline.json. Then use --compare .regressly/baseline.json`);
+  }
   const count = (list: Suite[]) => list.reduce((n, s) => n + s.cases.length, 0);
   const cases = count(suites);
   const calls = (cases * Math.max(1, models.length) + (baseSuites ? count(baseSuites) : 0)) * repeat;
@@ -656,7 +663,9 @@ async function writeWorkflow() {
   for (const folder of folders) if (!(await exists(folder))) throw new UsageError(`No ${folder} here, and a workflow needs tests to run. Start with: regressly init`);
   // the project may be a folder of a bigger repo, whose workflows are all at its top
   const { top, prefix } = await repoOf();
-  const { text, files, secrets, local } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
+  const { text, files, secrets, local, apps } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
+  // this workflow compares with the branch the pull request goes to, and an app can't be run as it was there
+  if (apps.length) throw new UsageError(`init --ci can't write a workflow for tests that run your app (${apps[0]}). Save a baseline and give the action "compare: .regressly/baseline.json": https://github.com/TejasSinha12/regressly#your-whole-app`);
   const file = join(top, ".github/workflows/prompts.yml");
   if ((await exists(file)) && !(await readFile(file, "utf8")).includes(WRITTEN_BY)) throw new UsageError(`${file} already exists and was not written by regressly. Rename it first.`);
   await mkdir(dirname(file), { recursive: true });

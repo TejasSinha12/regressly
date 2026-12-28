@@ -312,5 +312,10 @@ for the current price (or read it from the provider's pricing page) before addin
   `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `OLLAMA_HOST` from the environment. If the app keeps them in a `.env`,
   add `--env .env` (or `env: .env` in `.regressly.yaml`) instead of opening that file or copying a key out of it.
 - Keep the prompts in the test files in sync with the app. If the app's prompt changes, change the test file too.
+- `model: exec:python app/answer.py` tests the whole app (its search, tools and code) instead of one prompt: the case's prompt
+  is the command's standard input and what it prints is the answer. Use it when wrong answers come from the code around the
+  prompt. If the app has no such command, write a small script that reads the question from standard input, calls the app's own
+  function and prints the answer. For `tool-call` checks the script writes `{ "toolCalls": [{ "name": ..., "input": {...} }] }` to the
+  file `$REGRESSLY_RESULT`. Answers are not saved, and `--compare main` doesn't work: compare with a run saved by `--out`.
 - `model: echo` returns the prompt without calling a model: free, and useful for checking that test files and
   placeholders are right before a paid run.
