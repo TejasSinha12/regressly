@@ -1,11 +1,12 @@
 ## Prompt regression tests (regressly)
 
 This project tests its LLM prompts with [regressly](https://github.com/TejasSinha12/regressly). Test files live in
-`regressly/`, one YAML file per prompt. Tests point at the real prompt instead of a copy, relative to the test
+`regressly/`, one YAML file per prompt. If the repo has a `promptfooconfig.yaml`, start with `npx regressly import promptfooconfig.yaml`: it writes
+one per prompt and says what is left to do by hand. Tests point at the real prompt instead of a copy, relative to the test
 file: a prompt file (`system: { file: ../prompts/x.md }`), or a prompt in Python or JS/TS code by its function or
 variable name (`prompt: { file: ../app/prompts.py, name: answer_prompt }`, or `Class.method` / `OBJECT.key`; its `{question}` or `${question}`
 placeholders become vars; add `return: 2` to read a function's second returned prompt instead of its first).
-`npx regressly init --prompt <name>` starts a test file for a prompt; `npx regressly scan` lists the prompts in the code and in prompt files (`prompts/triage.md`; `format: true` makes its `{x}`, or those of a JS constant, vars, and `jinja: true` fills in a Jinja file's ifs and loops) with the line to paste, the tool lists the app gives the model, and the
+`npx regressly init --prompt <name>` starts a test file for a prompt; `npx regressly scan` lists the prompts in the code and in prompt files (`prompts/triage.md`; `format: true` makes its `{x}`, or those of a JS constant, vars, and `jinja: true` fills in a Jinja file's ifs and loops; copy the settings scan prints with it) with the line to paste, the tool lists the app gives the model, and the
 Pydantic or zod models it asks its answers in. Code in a
 placeholder becomes a var named after it (`{date.today()}` -> `date_today`); give it a fixed value. Other constant
 prompts a prompt uses by name are filled in. A prompt written straight into a call is named by the function or constant
@@ -55,7 +56,8 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   baseline has no tests yet, which passes.
 - The report shows what a broken case answered before and what it answers now; use that to explain the change.
 - While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
-  same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe.
+  same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe. Don't use `--watch`: it is for
+  people and never ends.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, and says how many calls a run would pay for, without
   calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it
   after editing tests and before a paid run.
@@ -100,6 +102,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   for the user to read.
 - Shared defaults (model, judge-model, concurrency, test folders, max-cost-increase, max-slower, budget, prices for models without a built-in price) go in
   `.regressly.yaml`. Never guess a price: ask the user or read the provider's pricing page.
-- On GitHub, `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
+- On GitHub, `npx regressly init --ci` writes a workflow that runs when a pull request changes a test or a file the tests read. It uses the action:
+  `uses: TejasSinha12/regressly@main` in a pull request job runs the tests against the target branch and
   posts the results as one PR comment (its `report` output is the HTML report, for `actions/upload-artifact`). Other
   CI tools: add `--junit regressly.xml` and point the test report at it.

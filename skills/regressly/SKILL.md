@@ -247,7 +247,8 @@ Good cases:
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
   test files) whose name contains the text (give `--filter` again for a second case), and compares them with the same cases of the baseline. Run the whole
   suite once more before saying the change is safe. `--failed` reruns only the cases that failed in the last run, which
-  suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case.
+  suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case. Don't use `--watch`,
+  which is for people and never ends.
 - `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), how many calls a run would pay for, and
   checks every file loads and every case has its vars, without calling a model. Add `--verbose` to read the full text
   each case sends, placeholders filled in: check it against what the app sends. Run it after writing or editing
