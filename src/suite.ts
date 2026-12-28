@@ -523,7 +523,16 @@ function isFileRef(value: unknown): value is { file: string } {
   return !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1 && typeof (value as { file?: unknown }).file === "string";
 }
 
-function varsOf(value: unknown, where: string, file: string, read: ReadText): Record<string, string> {
+/** A var value `{ file: ../config/agents.yaml, name: writer.goal }`: a text of the app, by its name in code or a config file. */
+function isNamedText(value: unknown): value is { file: string; name: string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { file, name, ...rest } = value as Record<string, unknown>;
+  // any other map is sent as JSON, also one that happens to have a file and a name
+  return typeof file === "string" && typeof name === "string" && !!name && !!(languageOf(file) || isConfigFile(file)) && Object.keys(rest).every((k) => k === "format" || k === "return");
+}
+
+/** `texts` gets the names of the vars that are texts of the app: their own {{placeholders}} are filled with the other vars. */
+function varsOf(value: unknown, where: string, file: string, read: ReadText, texts = new Set<string>()): Record<string, string> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) throw new SuiteError(`${where}: "vars" must be a map of name: value`);
   return Object.fromEntries(
@@ -531,6 +540,10 @@ function varsOf(value: unknown, where: string, file: string, read: ReadText): Re
       if (typeof v === "string") return [k, v];
       // `name:` with nothing after it is an empty value, as an empty CSV cell is, not the word null
       if (v === null) return [k, ""];
+      if (isNamedText(v)) {
+        texts.add(k);
+        return [k, textOf(v, `var ${k}`, file, read)!];
+      }
       if (isFileRef(v)) {
         const path = resolveFileRef(v.file, file);
         try {
@@ -757,7 +770,8 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   if (s.effort !== undefined && !EFFORTS.includes(s.effort as Effort)) throw new SuiteError(`${file}: "effort" must be one of ${EFFORTS.join(", ")}`);
 
   // vars every case gets, e.g. the company name; a case's own vars win
-  const sharedVars = varsOf(s.vars, file, file, read);
+  const sharedTexts = new Set<string>();
+  const sharedVars = varsOf(s.vars, file, file, read, sharedTexts);
   const history = historyOf(s.history, file) ?? [];
   const tools = toolsOf(s.tools, file, read);
   const outputSchema = outputSchemaOf(s["output-schema"], file, read);
@@ -770,7 +784,16 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     names.add(name);
     const where = `${from}, case "${name}"`;
     if (!options.ignoreUnknown) checkKeys(entry, CASE_KEYS, where);
-    const vars = { ...sharedVars, ...varsOf(entry.vars, where, from, read) };
+    const ownTexts = new Set<string>();
+    const ownVars = varsOf(entry.vars, where, from, read, ownTexts);
+    const vars = { ...sharedVars, ...ownVars };
+    const appTexts = [...new Set([...ownTexts, ...[...sharedTexts].filter((key) => !Object.hasOwn(ownVars, key))])];
+    const given = { ...vars };
+    for (const key of appTexts) {
+      const open = placeholders(vars[key]).find((name) => !Object.hasOwn(given, name));
+      if (open) throw new SuiteError(`${where}: var "${key}" uses {{${open}}} but the case has no var called "${open}"`);
+      vars[key] = render(vars[key], given, where);
+    }
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
     const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];

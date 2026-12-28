@@ -32,7 +32,8 @@ its one check only limits the length, so it proves nothing yet.
   test file. The test then always uses the real prompt, and `--compare main` reads the prompt file as it is on main.
   `{{placeholders}}` in the file are filled like inline ones. Paths must stay inside the project folder.
 - **If the prompt is in a YAML or JSON config file** (CrewAI's `config/agents.yaml` and `tasks.yaml`), name its keys:
-  `prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }`; `format: true` makes its `{topic}` a var.
+  `prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }`; `format: true` makes its `{topic}` a var. A var can be such a text too. CrewAI sends `You are {role}. {backstory}` and `Your personal
+  goal is: {goal}` as the system prompt: write that sentence in the test, with role, backstory and goal as vars read from the file.
 - **If the app joins the prompt from parts when it runs**, give the parts as a list, `system: [{ file: ... }, { file: ..., name: ... }]`:
   they are joined with an empty line. Pick the parts the app would send for that case.
 - **If the prompt is a string in the code** (a constant, or a function that returns an f-string or template

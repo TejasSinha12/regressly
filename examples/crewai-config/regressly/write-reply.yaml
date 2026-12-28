@@ -1,0 +1,41 @@
+# Tests the write_reply task with the agent it is given to. All texts come from the app's config files, and the sentences
+# around them are CrewAI's own (role_playing, task_no_tools and expected_output in its translations/en.json).
+# "echo" only repeats the prompt and can't judge, so the second case fails. Set a real model to test the reply, e.g. anthropic:claude-haiku-5-5 or ollama:<model>.
+model: echo
+
+system: |-
+  You are {{role}}. {{backstory}}
+  Your personal goal is: {{goal}}
+prompt: |-
+  Current Task: {{task}}
+
+  This is the expected criteria for your final answer: {{expected}}
+  you MUST return the actual complete content as the final answer, not a summary.
+
+  Provide your complete response:
+
+vars:
+  role: { file: ../config/agents.yaml, name: reply_writer.role, format: true }
+  backstory: { file: ../config/agents.yaml, name: reply_writer.backstory, format: true }
+  goal: { file: ../config/agents.yaml, name: reply_writer.goal, format: true }
+  task: { file: ../config/tasks.yaml, name: write_reply.description, format: true }
+  expected: { file: ../config/tasks.yaml, name: write_reply.expected_output, format: true }
+  # the inputs of crew.kickoff()
+  shop: Spoke & Chain
+  notes: "Returns within 30 days with the receipt. Repairs take 2 to 4 days. Closed on Mondays."
+
+expect:
+  - max-words: 90
+  - not-icontains: "subject:"
+
+cases:
+  - name: return in time
+    vars: { letter: "I bought a helmet last week and it is too small. Can I bring it back?" }
+    expect:
+      - icontains: 30 days
+      - icontains: receipt
+
+  - name: a question the notes don't answer
+    vars: { letter: "Do you rent out cargo bikes for a weekend?" }
+    expect:
+      - judge: The reply says that the notes or the writer can't confirm rentals, and does not promise any.

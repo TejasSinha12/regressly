@@ -126,3 +126,23 @@ describe("scan in YAML and JSON files", () => {
     for (const p of found) expect(parseSuite(starterFile(p, found, { up: "..", first: "# x" }), "regressly/new.yaml").cases, p.name).toHaveLength(1);
   });
 });
+
+describe("a var that is a text of the app", () => {
+  const files: Record<string, string> = { "config/agents.yaml": "writer:\n  goal: Help the customers of {shop}\n", "app/notes.py": 'NOTES = "Open 9 to 5."\ndef greet(name):\n    return f"Hello {name}"\n' };
+  const suite = (vars: string, own = "{}") =>
+    parseSuite(`prompt: "{{a}}"\nvars: ${vars}\nexpect: [{ max-words: 9 }]\ncases: [{ name: one, vars: ${own} }]`, "regressly/t.yaml", { read: (path) => files[path] ?? "" }).cases[0].vars;
+  it("is read by its name, and its own placeholders are filled with the case's vars", () => {
+    expect(suite("{ a: { file: ../config/agents.yaml, name: writer.goal, format: true } }", "{ shop: Acme }").a).toBe("Help the customers of Acme");
+    expect(suite("{ a: { file: ../app/notes.py, name: NOTES } }").a).toBe("Open 9 to 5.");
+    expect(suite("{ a: { file: ../app/notes.py, name: greet }, name: Ana }").a).toBe("Hello Ana");
+  });
+  it("says which var is missing in it", () => {
+    expect(() => suite("{ a: { file: ../config/agents.yaml, name: writer.goal, format: true } }")).toThrow('case "one": var "a" uses {{shop}} but the case has no var called "shop"');
+    expect(() => suite("{ a: { file: ../config/agents.yaml, name: writer.gaol } }")).toThrow('no text called "writer.gaol" in ../config/agents.yaml. Did you mean writer.goal?');
+  });
+  it("gives way to a case's own value, and other maps stay data", () => {
+    expect(suite("{ a: { file: ../config/agents.yaml, name: writer.goal, format: true } }", "{ a: 'use {{this}}' }").a).toBe("use {{this}}");
+    expect(suite("{ a: { file: photo.png, name: Ana } }").a).toBe('{"file":"photo.png","name":"Ana"}');
+    expect(suite("{ a: { file: a.py, name: Ana, size: 3 } }").a).toBe('{"file":"a.py","name":"Ana","size":3}');
+  });
+});

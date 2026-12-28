@@ -207,6 +207,10 @@ For a prompt in a **YAML or JSON config file**, name the keys that lead to it. C
 prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }   # its {filename} is a var
 ```
 
+A var can be such a text too (`vars: { goal: { file: ../config/agents.yaml, name: writer.goal, format: true } }`), and its own
+`{topic}` is filled with the case's vars. [examples/crewai-config](examples/crewai-config) tests an agent and its task that way,
+with the sentences CrewAI puts around them.
+
 `agents.0.instructions` is the first entry of a list. `format: true` and `jinja: true` work as they do for a prompt file.
 
 Paths must stay

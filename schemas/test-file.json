@@ -368,7 +368,7 @@
           ]
         },
         "vars": {
-          "description": "Values for the {{placeholders}}. { file: article.txt } reads a value from a file.",
+          "description": "Values for the {{placeholders}}. { file: article.txt } reads a value from a file, and { file: config/agents.yaml, name: writer.goal } a text of the app by its name.",
           "type": [
             "object",
             "null"

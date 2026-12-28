@@ -27,7 +27,7 @@ describe("the schemas editors use", () => {
     validateSchema(file);
     let seen = 0;
     for (const name of readdirSync("examples", { recursive: true, encoding: "utf8" })) {
-      if (!name.endsWith(".yaml")) continue;
+      if (!/regressly[\\/][^\\/]+\.yaml$/.test(name)) continue;
       seen++;
       expect(schemaErrors(file, parse(readFileSync(join("examples", name), "utf8"))), name).toEqual([]);
     }

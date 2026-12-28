@@ -1,0 +1,9 @@
+# The tasks. {shop}, {notes} and {letter} are the inputs of crew.kickoff(inputs={...})
+write_reply:
+  description: >-
+    Write a reply to this letter: {letter}
+
+    Shop notes: {notes}
+  expected_output: >-
+    A reply of at most four sentences, without a subject line
+  agent: reply_writer
