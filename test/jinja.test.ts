@@ -40,13 +40,35 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite('{{ items | join(", ") }}', "{ x: 1 }")).toThrow('no var called "items | join(", ")"');
   });
 
+  it("repeats a part for each item of a list, written in the case", () => {
+    const text = "{% for t in threads %}\n- {{ t.title }} by {{ t.author }}\n{%- else %}No threads.{% endfor %}";
+    const sent = (vars: string) => {
+      const s = suite(text, vars);
+      return requestOf(s, s.cases[0]).prompt;
+    };
+    expect(sent("{ threads: [{ title: Broken, author: Ada }, { title: Slow, author: Bo }] }")).toBe("\n- Broken by Ada\n- Slow by Bo");
+    expect(sent("{ threads: [] }")).toBe("No threads.");
+    // the names a loop makes are its own
+    expect(jinjaVars("{% for a, b in rows %}{{ a }}{{ b.c }}{{ loop.index }}{{ d }}{% endfor %}{{ a }}")).toEqual(["rows", "d", "a"]);
+    expect(() => sent("{ threads: [{ title: Broken }] }")).toThrow('no var called "t.author"');
+    expect(() => sent("{ threads: Broken }")).toThrow('the prompt repeats a part for each of "threads", so give it a list, e.g. threads: [a, b]');
+    expect(() => suite("{% for a, b in rows %}{{ a }}{% endfor %}", "{ rows: [1, 2] }")).toThrow('reads a, b from each of "rows", so give it a list of lists with 2 values each');
+    // a map holds user.name, and so does a var of that name
+    expect(suite("{{ user.name }}", "{ user: { name: Ada } }")).toBeTruthy();
+    expect(suite("{{ user.name }}", "{ user.name: Ada }")).toBeTruthy();
+  });
+
   it("is refused when it holds another tag, by name", () => {
-    expect(() => suite("{% for x in xs %}{{ x }}{% endfor %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% for x in xs %}, which only the app fills in. jinja: true reads");
+    expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% include 'b.j2' %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a > 2 %}A{% endif %}", "{% if a > 2 %}"],
       ["{% if a | length %}A{% endif %}", "{% if a | length %}"],
       ["{% if a %}A{% else %}B{% elif b %}C{% endif %}", "{% elif b %}"],
       ["{% if a %}A", "no {% endif %}"],
+      ["{% for a in b %}A", "no {% endfor %}"],
+      ["{% for a in b[:2] %}A{% endfor %}", "{% for a in b[:2] %}"],
+      ["{% for a in b if a.on %}A{% endfor %}", "{% for a in b if a.on %}"],
+      ["{% if a %}A{% endfor %}", "{% endfor %}"],
       ["A{% endif %}", "{% endif %}"],
       ["{% if a == 'x %}A{% endif %}", "{% if a == 'x %}"],
     ])

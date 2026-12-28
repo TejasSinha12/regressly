@@ -19,11 +19,15 @@ TEMPLATES = [
     "{% if polite %}{% if tone %}[{{ tone }}]{% else %}[none]{% endif %}{% else %}no{% endif %}",
     "{% if count == 3 %}three{% endif %}{% if polite == true %}yes{% endif %}{% if count %}some{% endif %}",
     "{% if tone or name %}{{ name }}{% endif %}\r\n{% if (tone and polite) %}both{% endif %}\r\n",
+    "{% for note in notes %}{{ loop.index }}. {{ note }}{% if not loop.last %}\n{% endif %}{% else %}No notes.{% endfor %} {{ name }}",
+    "{%- for p in people -%}\n- {{ p.name }}{% if p.lead %} (lead){% endif %}, {{ p.age }}, {{ p.lead }}\n{% endfor %}{% if people %}{{ people.0.name }}{% endif %}",
+    "{% for a, b in pairs %}{{ a }}={{ b }}{% for note in notes %}[{{ note }}{{ a }}]{% endfor %};{% endfor %}{% for k, v in areas.items() %}{{ k }}:{{ v }} {% endfor %}",
+    "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
 ]
 VARS = [
-    {"name": "Ada", "polite": True, "tone": "formal", "count": 3},
-    {"name": "Bo", "polite": False, "tone": "warm", "count": 0},
-    {"name": "Cy {{ x }}", "polite": True, "tone": None, "count": 12},
+    {"name": "Ada", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
+    {"name": "Bo", "polite": False, "tone": "warm", "count": 0, "notes": [], "people": [], "pairs": [], "areas": {}},
+    {"name": "Cy {{ x }}", "polite": True, "tone": None, "count": 12, "notes": ["x"], "people": [{"name": "", "lead": False, "age": 0}], "pairs": [["{{ a }}", "q"]], "areas": {"north": "Bo"}},
 ]
 
 env = Environment()

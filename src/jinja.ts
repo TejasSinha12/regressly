@@ -1,7 +1,7 @@
 /**
- * Prompt files written in Jinja, for a test that says jinja: true. Over half of the Jinja prompts in 46 real apps use
- * nothing but {{ name }} and {% if %} / {% elif %} / {% else %}, and those are filled in here as Jinja does with its own
- * defaults. Any other tag is refused by name, so a prompt never reaches the model half filled in.
+ * Prompt files written in Jinja, for a test that says jinja: true. Most of the Jinja prompts in 46 real apps use nothing
+ * but {{ name }}, {% if %} / {% elif %} / {% else %} and {% for x in list %}, and those are filled in here as Jinja does
+ * with its own defaults. Any other tag is refused by name, so a prompt never reaches the model half filled in.
  */
 
 export class JinjaError extends Error {}
@@ -20,7 +20,9 @@ type Node =
   | { kind: "text"; text: string }
   /** {{ name }}. Anything longer, {{ items | join(", ") }}, is the var of that very name. */
   | { kind: "value"; name: string }
-  | { kind: "if"; branches: { when?: Expression; body: Node[] }[] };
+  | { kind: "if"; branches: { when?: Expression; body: Node[] }[] }
+  /** {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `none` is its {% else %}. */
+  | { kind: "for"; names: string[]; list: string; pairs: boolean; body: Node[]; none: Node[] };
 
 const TAG = /\{%([-+]?)([\s\S]*?)([-+]?)%\}|\{#(-?)[\s\S]*?(-?)#\}|\{\{(-?)([\s\S]*?)(-?)\}\}/g;
 
@@ -124,6 +126,9 @@ function expressionOf(text: string): Expression | undefined {
   return at === words.length ? whole : undefined;
 }
 
+const IF_ENDS = /^(?:elif|else|endif)$/;
+const FOR_ENDS = /^(?:else|endfor)$/;
+
 function parse(template: string): Node[] {
   const pieces = piecesOf(template);
   let at = 0;
@@ -131,21 +136,23 @@ function parse(template: string): Node[] {
     const shown = `{% ${tag.replace(/\s+/g, " ")} %}`;
     throw new JinjaError(`a template with ${shown.length > 40 ? shown.slice(0, 37) + "..." : shown}, which only the app fills in`);
   };
-  const body = (inside: boolean): Node[] => {
+  /** The nodes up to one of the tags in `ends`, which stays the next piece. */
+  const body = (ends?: RegExp): Node[] => {
     const nodes: Node[] = [];
     while (at < pieces.length) {
       const { kind, text } = pieces[at];
       if (kind === "tag") {
         const word = /^\w*/.exec(text)![0];
-        if (inside && /^(?:elif|else|endif)$/.test(word)) return nodes;
-        if (word !== "if") return refuse(text);
-        nodes.push(choice());
+        if (ends?.test(word)) return nodes;
+        if (word === "if") nodes.push(choice());
+        else if (word === "for") nodes.push(loop());
+        else return refuse(text);
         continue;
       }
       at++;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text });
     }
-    if (inside) throw new JinjaError("a template with an {% if %} that has no {% endif %}");
+    if (ends) throw new JinjaError(ends === IF_ENDS ? "a template with an {% if %} that has no {% endif %}" : "a template with a {% for %} that has no {% endfor %}");
     return nodes;
   };
   const choice = (): Node => {
@@ -156,32 +163,48 @@ function parse(template: string): Node[] {
       const asked = /^(?:if|elif)\b([\s\S]+)$/.exec(tag)?.[1];
       const when = asked === undefined ? undefined : expressionOf(asked);
       if ((!when && tag !== "else") || (branches.length && !branches.at(-1)!.when)) return refuse(tag);
-      branches.push({ ...(when ? { when } : {}), body: body(true) });
+      branches.push({ ...(when ? { when } : {}), body: body(IF_ENDS) });
     }
   };
-  return body(false);
+  const loop = (): Node => {
+    const tag = pieces[at++].text;
+    const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([A-Za-z_]\w*(?:\.\w+)*)(\.items\(\))?$/.exec(tag);
+    if (!m) return refuse(tag);
+    const inside = body(FOR_ENDS);
+    const none = pieces[at].text === "else" ? (at++, body(/^endfor$/)) : [];
+    at++;
+    return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], body: inside, none };
+  };
+  return body();
 }
 
-/** The names a template asks for, in order: those it prints and those its ifs look at. A JinjaError when it can't be filled in here. */
+/** The names a template asks for, in order: those it prints, those its ifs look at, and the lists of its loops. A JinjaError when it can't be filled in here. */
 export function jinjaVars(template: string): string[] {
   const names = new Set<string>();
-  const asked = (e: Expression): void => {
-    if (e.kind === "name") names.add(e.name);
-    else if (e.kind === "not" || e.kind === "is") asked(e.of);
-    else if (e.kind !== "text") [e.left, e.right].forEach(asked);
+  // the names a loop gives its items are not the test's to set
+  const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || names.add(name);
+  const asked = (e: Expression, own: string[]): void => {
+    if (e.kind === "name") add(e.name, own);
+    else if (e.kind === "not" || e.kind === "is") asked(e.of, own);
+    else if (e.kind !== "text") for (const side of [e.left, e.right]) asked(side, own);
   };
-  const walk = (nodes: Node[]): void => {
+  const walk = (nodes: Node[], own: string[]): void => {
     for (const node of nodes) {
-      if (node.kind === "value") names.add(node.name);
+      if (node.kind === "value") add(node.name, own);
       if (node.kind === "if") {
         for (const { when, body } of node.branches) {
-          if (when) asked(when);
-          walk(body);
+          if (when) asked(when, own);
+          walk(body, own);
         }
+      }
+      if (node.kind === "for") {
+        add(node.list, own);
+        walk(node.body, [...own, ...node.names, "loop"]);
+        walk(node.none, own);
       }
     }
   };
-  walk(parse(template));
+  walk(parse(template), []);
   return [...names];
 }
 
@@ -196,52 +219,97 @@ export const isJinja = (text: string): boolean => text.startsWith(MARK);
 /** What counts as no in an if: nothing, false, 0, and an empty list or map. */
 const NO = /^(?:|false|0|null|none|\[\]|\{\})$/i;
 
+/** A value as Jinja prints it. A case's own vars are text already; a number or yes/no in a list is written as Python does. */
+function printed(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === true) return "True";
+  if (value === false) return "False";
+  if (value === null) return "None";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+const isNo = (value: unknown): boolean => NO.test(typeof value === "object" && value ? JSON.stringify(value) : printed(value));
+/** Texts, numbers and yes/no as an == compares them: a var holds true and 3 as text. */
+const plain = (value: unknown): string => (typeof value === "boolean" ? String(value) : value === null ? "" : printed(value));
+
+/** What a var's text holds when it is a list or a map, which a suite keeps as JSON. */
+function parsed(text: unknown): unknown {
+  if (typeof text !== "string" || !/^\s*[[{]/.test(text)) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
  * A template that asJinja() marked, filled in with a case's vars. `missing` are the names it needed and didn't get: only
- * those of the parts these vars lead to.
+ * those of the parts these vars lead to. A JinjaError when a loop is given something that is no list.
  */
 export function fillJinja(marked: string, vars: Record<string, string>): { text: string; missing: string[] } {
   const missing = new Set<string>();
-  const get = (name: string): string => {
-    if (Object.hasOwn(vars, name)) return vars[name];
-    missing.add(name);
-    return "";
+  type Scope = Record<string, unknown>;
+  /** user.name is the var of that name, or else the name in the map user. Undefined when there is none. */
+  const find = (name: string, scope: Scope): unknown => {
+    if (Object.hasOwn(scope, name)) return scope[name];
+    const [first, ...path] = name.split(".");
+    if (!path.length || !Object.hasOwn(scope, first)) return undefined;
+    return path.reduce<unknown>((at, key) => (at && typeof at === "object" && Object.hasOwn(at, key) ? (at as Scope)[key] : undefined), parsed(scope[first]));
   };
-  const read = (e: Expression): string => {
+  const get = (name: string, scope: Scope): unknown => {
+    const value = find(name, scope);
+    if (value === undefined) missing.add(name);
+    return value ?? (value === null ? null : "");
+  };
+  const read = (e: Expression, scope: Scope): unknown => {
     switch (e.kind) {
       case "text":
         return e.text;
       case "name":
-        return get(e.name);
+        return get(e.name, scope);
       case "not":
-        return String(NO.test(read(e.of)));
+        return isNo(read(e.of, scope));
       // as in Python, "a or b" is a or b itself, not true
       case "and": {
-        const left = read(e.left);
-        return NO.test(left) ? left : read(e.right);
+        const left = read(e.left, scope);
+        return isNo(left) ? left : read(e.right, scope);
       }
       case "or": {
-        const left = read(e.left);
-        return NO.test(left) ? read(e.right) : left;
+        const left = read(e.left, scope);
+        return isNo(left) ? read(e.right, scope) : left;
       }
       case "same":
-        return String(read(e.left) === read(e.right));
+        return plain(read(e.left, scope)) === plain(read(e.right, scope));
       case "differs":
-        return String(read(e.left) !== read(e.right));
-      case "is": {
-        const yes = e.test === "defined" ? Object.hasOwn(vars, (e.of as { name: string }).name) : read(e.of) === "";
-        return String(yes !== e.not);
-      }
+        return plain(read(e.left, scope)) !== plain(read(e.right, scope));
+      case "is":
+        return (e.test === "defined" ? find((e.of as { name: string }).name, scope) !== undefined : plain(read(e.of, scope)) === "") !== e.not;
     }
   };
-  const write = (nodes: Node[]): string =>
+  const repeat = (node: Node & { kind: "for" }, scope: Scope): string => {
+    const value = parsed(get(node.list, scope));
+    const items = node.pairs && value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : value === "" || value === null ? [] : value;
+    if (!Array.isArray(items)) throw new JinjaError(`the prompt repeats a part for each of "${node.list}", so give it a ${node.pairs ? "map" : "list"}, e.g. ${node.list}: ${node.pairs ? "{ a: 1 }" : "[a, b]"}`);
+    if (!items.length) return write(node.none, scope);
+    return items
+      .map((item: unknown, i) => {
+        const own: Scope = { ...scope, loop: { index: i + 1, index0: i, first: i === 0, last: i === items.length - 1, length: items.length } };
+        if (node.names.length === 1) own[node.names[0]] = item;
+        else if (Array.isArray(item) && item.length === node.names.length) node.names.forEach((name, n) => (own[name] = item[n]));
+        else throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.list}", so give it a list of lists with ${node.names.length} values each`);
+        return write(node.body, own);
+      })
+      .join("");
+  };
+  const write = (nodes: Node[], scope: Scope): string =>
     nodes
       .map((node) => {
         if (node.kind === "text") return node.text;
-        if (node.kind === "value") return get(node.name);
-        const branch = node.branches.find((b) => !b.when || !NO.test(read(b.when)));
-        return branch ? write(branch.body) : "";
+        if (node.kind === "value") return printed(get(node.name, scope));
+        if (node.kind === "for") return repeat(node, scope);
+        const branch = node.branches.find((b) => !b.when || !isNo(read(b.when, scope)));
+        return branch ? write(branch.body, scope) : "";
       })
       .join("");
-  return { text: write(parse(marked.slice(MARK.length))), missing: [...missing] };
+  return { text: write(parse(marked.slice(MARK.length)), vars), missing: [...missing] };
 }

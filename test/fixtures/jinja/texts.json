@@ -5,19 +5,72 @@
    "name": "Ada",
    "polite": true,
    "tone": "formal",
-   "count": 3
+   "count": 3,
+   "notes": [
+    "one",
+    "two {{ x }}"
+   ],
+   "people": [
+    {
+     "name": "Ada",
+     "lead": true,
+     "age": 36
+    },
+    {
+     "name": "Bo",
+     "lead": false,
+     "age": 4.5
+    }
+   ],
+   "pairs": [
+    [
+     "a",
+     1
+    ],
+    [
+     "b",
+     null
+    ]
+   ],
+   "areas": {
+    "north": "Ada",
+    "south": 2
+   }
   },
   {
    "name": "Bo",
    "polite": false,
    "tone": "warm",
-   "count": 0
+   "count": 0,
+   "notes": [],
+   "people": [],
+   "pairs": [],
+   "areas": {}
   },
   {
    "name": "Cy {{ x }}",
    "polite": true,
    "tone": null,
-   "count": 12
+   "count": 12,
+   "notes": [
+    "x"
+   ],
+   "people": [
+    {
+     "name": "",
+     "lead": false,
+     "age": 0
+    }
+   ],
+   "pairs": [
+    [
+     "{{ a }}",
+     "q"
+    ]
+   ],
+   "areas": {
+    "north": "Bo"
+   }
   }
  ],
  "texts": [
@@ -99,6 +152,38 @@
     "Ada\nboth",
     "Bo\n",
     "Cy {{ x }}\n"
+   ]
+  },
+  {
+   "template": "{% for note in notes %}{{ loop.index }}. {{ note }}{% if not loop.last %}\n{% endif %}{% else %}No notes.{% endfor %} {{ name }}",
+   "filled": [
+    "1. one\n2. two {{ x }} Ada",
+    "No notes. Bo",
+    "1. x Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{%- for p in people -%}\n- {{ p.name }}{% if p.lead %} (lead){% endif %}, {{ p.age }}, {{ p.lead }}\n{% endfor %}{% if people %}{{ people.0.name }}{% endif %}",
+   "filled": [
+    "- Ada (lead), 36, True\n- Bo, 4.5, False\nAda",
+    "",
+    "- , 0, False\n"
+   ]
+  },
+  {
+   "template": "{% for a, b in pairs %}{{ a }}={{ b }}{% for note in notes %}[{{ note }}{{ a }}]{% endfor %};{% endfor %}{% for k, v in areas.items() %}{{ k }}:{{ v }} {% endfor %}",
+   "filled": [
+    "a=1[onea][two {{ x }}a];b=None[oneb][two {{ x }}b];north:Ada south:2 ",
+    "",
+    "{{ a }}=q[x{{ a }}];north:Bo "
+   ]
+  },
+  {
+   "template": "{% if notes %}{% for note in notes %}{{ note }}{% endfor %}{% endif %}{% if areas.north == 'Ada' %}N{% endif %}{% if people %}P{% endif %}",
+   "filled": [
+    "onetwo {{ x }}NP",
+    "",
+    "xP"
    ]
   }
  ]

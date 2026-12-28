@@ -121,6 +121,16 @@ export function render(template: string, vars: Record<string, string>, where: st
   });
 }
 
+/** The names a case's vars leave open in a Jinja prompt. */
+function jinjaMissing(template: string, vars: Record<string, string>, where: string): string[] {
+  try {
+    return fillJinja(template, vars).missing;
+  } catch (error) {
+    if (error instanceof JinjaError) throw new SuiteError(`${where}: ${error.message}`);
+    throw error;
+  }
+}
+
 function checksOf(value: unknown, where: string): Check[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new SuiteError(`${where}: "expect" must be a list of checks`);
@@ -597,7 +607,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
           return asJinja(text);
         } catch (error) {
           if (!(error instanceof JinjaError)) throw error;
-          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif and else; put the finished text in the test file instead`);
+          throw new SuiteError(`${file}: "${field}": ${ref} is ${error.message}. jinja: true reads {{ name }}, if, elif, else and for; put the finished text in the test file instead`);
         }
       }
       // a prompt kept in the app's code: read the string that function or variable holds
@@ -735,7 +745,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const own = historyOf(entry.history, where);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
     const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
-    const missing = [...new Set(texts.flatMap((t) => (isJinja(t) ? fillJinja(t, vars).missing : placeholders(t))))].filter((key) => !Object.hasOwn(vars, key));
+    const missing = [...new Set(texts.flatMap((t) => (isJinja(t) ? jinjaMissing(t, vars, where) : placeholders(t))))].filter((key) => !Object.hasOwn(vars, key));
     if (missing.length === 1 && !Object.hasOwn(filled, missing[0])) {
       throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
     }
