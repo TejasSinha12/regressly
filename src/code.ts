@@ -44,6 +44,8 @@ interface Literal {
   vars: string[];
   /** Placeholders that are code, not plain names: the var each became, and the placeholder as written, e.g. {date.today()}. */
   filled: Record<string, string>;
+  /** A Python text with {{ or {% in it, as written: a Jinja template says {{name}} where .format() says {name}. */
+  plain?: string;
 }
 
 interface Other {
@@ -156,7 +158,7 @@ export function unescape(body: string, raw: boolean): string {
 }
 
 /** Turn a Python string body into a regressly template. Format-style strings use {name} and {{ for a literal brace. */
-function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "filled"> {
+function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "filled" | "plain"> {
   const vars: string[] = [];
   const filled: Record<string, string> = {};
   let out = "";
@@ -196,7 +198,7 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
     }
     out += c;
   }
-  return { template: out, vars, filled };
+  return { template: out, vars, filled, ...(!fString && /\{\{|\{%/.test(text) ? { plain: text } : {}) };
 }
 
 /** Turn a JS template literal body into a regressly template: ${name} is a placeholder. */
@@ -429,6 +431,7 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
   const literal = copy(tokens[at] as Literal);
   const add = (more: Literal) => {
     keepApart(literal, more);
+    if (literal.plain !== undefined || more.plain !== undefined) literal.plain = (literal.plain ?? literal.template) + (more.plain ?? more.template);
     literal.template += more.template;
     for (const v of more.vars) if (!literal.vars.includes(v)) literal.vars.push(v);
     literal.filled = { ...more.filled, ...literal.filled };
@@ -851,6 +854,26 @@ function replaced(template: string, args: string, all: boolean, vars: string[], 
   return all ? template.split(form).join(put) : template.replace(form, () => put!);
 }
 
+/**
+ * The {{name}} placeholders written in the text itself, for the app's own template language: every one in JS, and in Python
+ * those of a Jinja text, one with {{name}} and without {name}. With `format`, .format() reads the text, and {{ is a brace.
+ */
+function withTemplateVars(literal: Literal, language: Language, where: string, format: boolean): Literal {
+  let { template } = literal;
+  if (language === "python") {
+    if (literal.plain === undefined || format || literal.vars.length || !/\{\{\s*[A-Za-z_][\w.]*\s*(?:\|[^{}]*)?\}\}|\{%-?\s*end\w+\s*-?%\}/.test(literal.plain)) return literal;
+    template = literal.plain;
+    const block = /\{%-?\s*(?:if|for|set|macro)\b[^%]*%\}/.exec(template)?.[0];
+    if (block) throw new CodeError(`${where}: the prompt is built with code (a template with ${block}, which only the app fills in). Put the finished text in the test file.`);
+  }
+  const vars = [...literal.vars];
+  template = template.replace(/\{\{\s*([A-Za-z_][\w.]*)\s*\}\}/g, (_, name: string) => {
+    if (!vars.includes(name)) vars.push(name);
+    return `{{${name}}}`;
+  });
+  return { ...literal, template, vars };
+}
+
 /** read(), for the definition whose tokens these are. */
 function readAt(source: string, name: string, path: string, language: Language, where: string, anchor: { index: number; isFunction: boolean }, tokens: Token[], seen: Set<string>, which: number, imports?: Imports): { prompt: CodePrompt; isFunction: boolean } {
   let i = 0;
@@ -956,7 +979,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
   const { literal: first, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
-  let literal = first;
+  let literal = constant ? first : withTemplateVars(first, language, where, wrappers.some((w) => /^from_template$|PromptTemplate$/.test(w)) || (tokens[next + 1] as Other | undefined)?.text === "format");
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;

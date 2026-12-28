@@ -474,6 +474,18 @@ describe("prompts joined to a value", () => {
     expect(read('P = ChatPromptTemplate.from_template("Hi {name}")\n').template).toBe("Hi {{name}}");
   });
 
+  it("keeps the {{name}} placeholders of the app's own template language", () => {
+    expect(read('P = "Hi {{ name }} and {{user.id}}.\\n" "{{ name | upper }}"\n')).toMatchObject({ template: "Hi {{name}} and {{user.id}}.\n{{ name | upper }}", vars: ["name", "user.id"] });
+    expect(read('P = Template("Hi {{name}} {\\"a\\": 1}")\n')).toMatchObject({ template: 'Hi {{name}} {"a": 1}', vars: ["name"] });
+    expect(read("const P = `Hi {{ WHO }} and ${x}`;", "p.ts")).toMatchObject({ template: "Hi {{WHO}} and {{x}}", vars: ["x", "WHO"] });
+    // .format() reads {{ as one brace, and so does LangChain's from_template()
+    expect(read('P = "Set {{a}} to {x}."\n').template).toBe("Set {a} to {{x}}.");
+    expect(read('P = "Set {{a}}.".format()\n').template).toBe("Set {a}.");
+    expect(read('P = PromptTemplate.from_template("Set {{a}}.")\n').template).toBe("Set {a}.");
+    expect(read('P = f"Set {{a}}."\n').template).toBe("Set {a}.");
+    expect(() => read('P = """Hi {{ name }}.{% if x %} Be kind.{% endif %}"""\n')).toThrow("a template with {% if x %}, which only the app fills in");
+  });
+
   it("reads a text whose words the app replaces", () => {
     expect(read('P = """Hi {{who}}, {{ask}}.""".replace("{{who}}", user.name).replace("{{ask}}", q)\n')).toMatchObject({ template: "Hi {{who}}, {{ask}}.", vars: ["who", "ask"] });
     expect(read('const P = `Hi {who}, [ASK] ${day}. {who}`.replaceAll("{who}", name).replace("[ASK]", q).trim();', "p.ts")).toMatchObject({ template: "Hi {{who}}, {{ASK}} {{day}}. {{who}}", vars: ["day", "who", "ASK"] });
