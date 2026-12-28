@@ -1139,6 +1139,16 @@ class Types {
         target = real[0];
       } else several = true;
     }
+    // the model says which of several types an item is: pydantic writes oneOf and the field's name. Its mapping to $defs is left
+    // out, as the types are written in place here
+    const tag = call.kwargs.discriminator && this.plain(call.kwargs.discriminator, "Field(discriminator=...)");
+    if (typeof tag === "string" && Array.isArray(out.anyOf)) {
+      const parts = out.anyOf as Schema[];
+      const choice = { discriminator: { propertyName: tag }, oneOf: parts.filter((p) => p.type !== "null") };
+      delete out.anyOf;
+      if (choice.oneOf.length < parts.length) out.anyOf = [choice, { type: "null" }];
+      else Object.assign(out, choice);
+    }
     const kind = target.type === "array" ? "Items" : target.type === "object" ? "Properties" : "Length";
     const keys: Record<string, string> = {
       description: "description",
@@ -1154,7 +1164,7 @@ class Types {
       multiple_of: "multipleOf",
     };
     for (const [key, v] of Object.entries(call.kwargs)) {
-      if (key === "default" || key === "default_factory") continue;
+      if (key === "default" || key === "default_factory" || key === "discriminator") continue;
       if (key === "alias" || key === "serialization_alias") {
         const a = this.plain(v, "an alias");
         if (typeof a !== "string") this.fail(v.at, "an alias that isn't text");
@@ -1169,7 +1179,7 @@ class Types {
       } else if (several && key === "pattern") continue;
       else if (/^(?:ge|le|gt|lt|multiple_of|min_length|max_length|pattern)$/.test(key)) target[several && !/length/.test(key) ? key : keys[key]] = this.plain(v, `Field(${key}=...)`);
       else if (key in keys) out[keys[key]] = this.plain(v, `Field(${key}=...)`);
-      else if (!["validation_alias", "frozen", "repr", "exclude", "exclude_if", "init", "kw_only", "strict", "coerce_numbers_to_str", "validate_default"].includes(key)) {
+      else if (!["validation_alias", "frozen", "repr", "exclude", "exclude_if", "init", "kw_only", "strict", "coerce_numbers_to_str", "validate_default", "max_digits", "decimal_places"].includes(key)) {
         this.fail(v.at, `Field(${key}=...), which regressly doesn't know`);
       }
     }
@@ -1631,6 +1641,11 @@ export function strictSchema(schema: Schema, root = schema, inlined: string[] = 
   }
   if (isMap(out.items)) out.items = strict(out.items);
   for (const key of ["anyOf", "allOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map(strict);
+  // OpenAI's strict mode has no oneOf: the Agents SDK writes anyOf instead
+  if (Array.isArray(out.oneOf)) {
+    out.anyOf = [...((out.anyOf as unknown[]) ?? []), ...(out.oneOf as unknown[]).map(strict)];
+    delete out.oneOf;
+  }
   if (out.default === null) delete out.default;
   return out;
 }

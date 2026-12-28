@@ -93,7 +93,25 @@ Union[None, int]
 None | int = None
 Any = Field(description="d")
 Literal["a", 1, None]
+Decimal = Field(max_digits=5, decimal_places=2)
+Decimal | None = Field(None, max_digits=5)
+Union[Cat, Dog] = Field(discriminator="kind", description="The pet")
+Annotated[Cat | Dog, Field(discriminator="kind")]
+Cat | Dog | None = Field(None, discriminator="kind", description="d")
+Optional[Annotated[Union[Cat, Dog], Field(discriminator="kind")]] = None
+list[Annotated[Cat | Dog, Field(discriminator="kind")]] = Field(min_length=1, description="All pets")
+dict[str, Annotated[Cat | Dog, Field(discriminator="kind")]]
+Union[Cat, Dog] = Field(discriminator=None)
 """.strip().split("\n")
+PETS = """
+class Cat(BaseModel):
+    kind: Literal["cat"]
+    lives: int
+
+class Dog(BaseModel):
+    kind: Literal["dog"]
+    good: bool = True
+"""
 PYDANTIC = "StringConstraints constr conint confloat conlist BeforeValidator AfterValidator PlainSerializer WithJsonSchema".split()
 
 
@@ -101,7 +119,7 @@ def plain(schema, defs):
     if isinstance(schema, dict):
         if "$ref" in schema:
             return plain(defs[schema["$ref"].split("/")[-1]], defs)
-        return {k: plain(v, defs) for k, v in schema.items() if k not in ("title", "$defs")}
+        return {k: plain(v, defs) for k, v in schema.items() if k not in ("title", "$defs", "mapping")}
     return [plain(x, defs) for x in schema] if isinstance(schema, list) else schema
 
 
@@ -116,7 +134,7 @@ for code in FIELDS:
     space.update({name: getattr(pydantic, name) for name in PYDANTIC})
     space.update({"annotated_types": annotated_types, "defaultdict": collections.defaultdict})
     space.update({name: getattr(annotated_types, name) for name in ("Ge", "Le", "Len", "MaxLen")})
-    exec(f"class Model(BaseModel):\n    value: {code}\n", space)
+    exec(PETS + f"class Model(BaseModel):\n    value: {code}\n", space)
     schema = space["Model"].model_json_schema()
     fields[code] = {"schema": plain(schema["properties"]["value"], schema.get("$defs", {})), "required": "value" in schema.get("required", [])}
 print(json.dumps({"pydantic": pydantic.VERSION, "types": schemas, "fields": fields}, indent=1))

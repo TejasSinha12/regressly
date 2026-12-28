@@ -203,7 +203,7 @@ cases:
 Known types are `str`, `int`, `float`, `bool`, `list[...]`, `dict[...]`, `set`, `tuple`, `Optional` and unions,
 `Literal`, `datetime`/`date`/`UUID`, Enum classes, type aliases and other models in the same file. So are pydantic's own
 types (`PositiveInt`, `EmailStr`, `HttpUrl`, `Decimal`, `Path`, `JsonValue` and about 50 more) and limits, however they are
-written: `Field(ge=1)`, `conint(ge=1)`, `Annotated[int, Ge(1)]`, `StringConstraints(...)`. `ClassVar` fields are left out,
+written: `Field(ge=1)`, `conint(ge=1)`, `Annotated[int, Ge(1)]`, `StringConstraints(...)`. A choice of models with `Field(discriminator="kind")` is read too. `ClassVar` fields are left out,
 and validators and serializers are passed over, as pydantic does in the schema it sends. Like the
 LangChain and Agents SDK readers, `@tool(parse_docstring=True)` and the Agents SDK take each parameter's
 description from the docstring's `Args:` section, and the Agents SDK's schemas are strict (every field required,

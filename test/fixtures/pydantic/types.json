@@ -773,6 +773,353 @@
     ]
    },
    "required": true
+  },
+  "Decimal = Field(max_digits=5, decimal_places=2)": {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "number"
+     },
+     {
+      "type": "string"
+     }
+    ]
+   },
+   "required": true
+  },
+  "Decimal | None = Field(None, max_digits=5)": {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "number"
+     },
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "Union[Cat, Dog] = Field(discriminator=\"kind\", description=\"The pet\")": {
+   "schema": {
+    "description": "The pet",
+    "discriminator": {
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "const": "cat",
+        "type": "string"
+       },
+       "lives": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "kind",
+       "lives"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "const": "dog",
+        "type": "string"
+       },
+       "good": {
+        "default": true,
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "required": true
+  },
+  "Annotated[Cat | Dog, Field(discriminator=\"kind\")]": {
+   "schema": {
+    "discriminator": {
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "const": "cat",
+        "type": "string"
+       },
+       "lives": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "kind",
+       "lives"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "const": "dog",
+        "type": "string"
+       },
+       "good": {
+        "default": true,
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "required": true
+  },
+  "Cat | Dog | None = Field(None, discriminator=\"kind\", description=\"d\")": {
+   "schema": {
+    "anyOf": [
+     {
+      "discriminator": {
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "properties": {
+         "kind": {
+          "const": "cat",
+          "type": "string"
+         },
+         "lives": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "kind",
+         "lives"
+        ],
+        "type": "object"
+       },
+       {
+        "properties": {
+         "kind": {
+          "const": "dog",
+          "type": "string"
+         },
+         "good": {
+          "default": true,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "kind"
+        ],
+        "type": "object"
+       }
+      ]
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "d"
+   },
+   "required": false
+  },
+  "Optional[Annotated[Union[Cat, Dog], Field(discriminator=\"kind\")]] = None": {
+   "schema": {
+    "anyOf": [
+     {
+      "discriminator": {
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "properties": {
+         "kind": {
+          "const": "cat",
+          "type": "string"
+         },
+         "lives": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "kind",
+         "lives"
+        ],
+        "type": "object"
+       },
+       {
+        "properties": {
+         "kind": {
+          "const": "dog",
+          "type": "string"
+         },
+         "good": {
+          "default": true,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "kind"
+        ],
+        "type": "object"
+       }
+      ]
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "required": false
+  },
+  "list[Annotated[Cat | Dog, Field(discriminator=\"kind\")]] = Field(min_length=1, description=\"All pets\")": {
+   "schema": {
+    "description": "All pets",
+    "items": {
+     "discriminator": {
+      "propertyName": "kind"
+     },
+     "oneOf": [
+      {
+       "properties": {
+        "kind": {
+         "const": "cat",
+         "type": "string"
+        },
+        "lives": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "kind",
+        "lives"
+       ],
+       "type": "object"
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "dog",
+         "type": "string"
+        },
+        "good": {
+         "default": true,
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "type": "object"
+      }
+     ]
+    },
+    "minItems": 1,
+    "type": "array"
+   },
+   "required": true
+  },
+  "dict[str, Annotated[Cat | Dog, Field(discriminator=\"kind\")]]": {
+   "schema": {
+    "additionalProperties": {
+     "discriminator": {
+      "propertyName": "kind"
+     },
+     "oneOf": [
+      {
+       "properties": {
+        "kind": {
+         "const": "cat",
+         "type": "string"
+        },
+        "lives": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "kind",
+        "lives"
+       ],
+       "type": "object"
+      },
+      {
+       "properties": {
+        "kind": {
+         "const": "dog",
+         "type": "string"
+        },
+        "good": {
+         "default": true,
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "type": "object"
+      }
+     ]
+    },
+    "type": "object"
+   },
+   "required": true
+  },
+  "Union[Cat, Dog] = Field(discriminator=None)": {
+   "schema": {
+    "anyOf": [
+     {
+      "properties": {
+       "kind": {
+        "const": "cat",
+        "type": "string"
+       },
+       "lives": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "kind",
+       "lives"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "const": "dog",
+        "type": "string"
+       },
+       "good": {
+        "default": true,
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "required": true
   }
  }
 }
