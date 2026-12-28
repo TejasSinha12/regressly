@@ -1,0 +1,23 @@
+# Runs the app itself: the prompt is its standard input, and what it prints is the answer.
+model: exec:node app/answer.mjs
+tools: { file: ../app/tools.json }
+prompt: "{{question}}"
+
+cases:
+  - name: return a bike
+    vars: { question: Can I return my bike? }
+    expect:
+      - contains: 30 days
+      - tool-call: { name: search_help, args: { page: returns.md } }
+
+  - name: repair time
+    vars: { question: How long is a repair for my bike? }
+    expect:
+      - contains: 3 working days
+      - tool-call: { name: search_help, args: { page: repairs.md } }
+
+  - name: says so when no page fits
+    vars: { question: Do you sell helmets? }
+    expect:
+      - icontains: don't know
+      - no-tool-call: true

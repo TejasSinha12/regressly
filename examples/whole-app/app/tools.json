@@ -1,0 +1,7 @@
+[
+  {
+    "name": "search_help",
+    "description": "Find the help page that answers a question",
+    "input_schema": { "type": "object", "properties": { "page": { "type": "string" } }, "required": ["page"] }
+  }
+]

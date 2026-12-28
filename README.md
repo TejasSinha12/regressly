@@ -793,6 +793,8 @@ cases:
       - contains: 30 days
 ```
 
+[examples/whole-app](examples/whole-app) is a small app that runs without a key, and a broken search that its tests catch.
+
 The command runs in the folder you start regressly in, once per case. Exit code 0 means it answered; anything else is reported
 with the last lines of its error output. Two files are there for apps that need more:
 
