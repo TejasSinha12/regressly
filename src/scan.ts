@@ -303,6 +303,8 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
       if (!(error instanceof CodeError)) throw error;
       // only worth mentioning when the name says it's a prompt and the text is built with code
       const own = name.split(".").at(-1)!;
+      // prompt_tokens counts them, _PROMPT_ROOT is their folder, and "a/b".joinpath(x), text.encode() make a path or bytes
+      if (NOT_TEXT.test(own) || /a string, then \.(?:joinpath|resolve|encode|removesuffix|removeprefix|lower|MessagePart)\(\)/.test(error.message)) continue;
       // document.getElementById("prompt").value, page.locator("#message").first(): the string names a part of a page
       if (languageOf(path) === "js" && /^[\w#.[\]=-]+$/.test(error.text ?? "")) continue;
       if (PROMPT_NAME.test(own) && !/I[dD]s?$/.test(own) && !/^_?(?:is|has|should|can|use|show|on|handle|set|with)(?:_|[A-Z])/.test(own) && /built with code/.test(error.message)
@@ -343,6 +345,9 @@ export function scanSource(source: string, path: string, uses = toolUses(source)
   found.push(...scanAnswers(source, path, answers));
   return found.sort((a, b) => a.line - b.line);
 }
+
+/** Names about a prompt that hold something else: how many tokens it has, where it is, which one it is. */
+const NOT_TEXT = /(?:_(?:tokens?|TOKENS?|KEY|ROOT|DIR|PATH|FILE|ID|HASH|COUNT|TYPE|key|root|dir|path|file|scalar|id|hash|count|length|secret|type)|(?:Tokens?|Key|Root|Dir|Path|File|Id|Hash|Count|Length|Type))$/;
 
 const jinjaSetting = (on: true | Blocks) => (on === true ? "true" : `{ ${[...(on.trim ? ["trim-blocks: true"] : []), ...(on.lstrip ? ["lstrip-blocks: true"] : [])].join(", ")} }`);
 

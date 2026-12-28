@@ -491,3 +491,10 @@ describe("the settings of the app's Jinja", () => {
     expect(promptRef({ file: "p/a.j2", line: 1, name: "", vars: [], preview: "", jinja: { trim: true, lstrip: true } }, "..")).toBe("{ file: ../p/a.j2, jinja: { trim-blocks: true, lstrip-blocks: true } }");
   });
 });
+
+describe("names that only have prompt in them", () => {
+  it("are left out of what scan can't read", () => {
+    const source = `_PROMPT_ROOT = files("app").joinpath("prompts")\nprompt_tokens = "a b".join(parts)\nmessage = "Bearer x y".encode()\nsystem_prompt = "\\n\\n".join(parts)\n`;
+    expect(scanSource(source, "p.py").map((p) => p.name)).toEqual(["system_prompt"]);
+  });
+});
