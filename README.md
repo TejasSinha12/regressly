@@ -288,6 +288,16 @@ key of a dict (`{PROMPTS['rules']}`), and a constant of a file imported whole (`
 prompt: { file: ../app/prompts.py, name: ShortPrompts.ask }
 ```
 
+**Prompts joined when the app runs** (`"\n\n".join([BASE, RULES])`, or parts chosen by code) can be given as a list. Each
+part is text or a reference, with an empty line between them:
+
+```yaml
+system:
+  - { file: ../prompts/base.md }
+  - { file: ../app/rules.py, name: REFUND_RULES }
+  - Answer in {{language}}.
+```
+
 **Prompts written straight into a call** have no name of their own. They are called by the function around them, or the
 constant the call is kept in, and what the text is given as:
 

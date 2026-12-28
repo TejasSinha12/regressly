@@ -17,6 +17,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 - `regressly scan` says which test file points at each prompt, and `scan --untested` lists the prompts without one.
 - A test can point at a prompt in a YAML or JSON config file by its keys, as CrewAI and SWE-agent keep them:
   `prompt: { file: ../config/tasks.yaml, name: review_task.description, format: true }`. `regressly scan` finds them.
+- `system:` and `prompt:` can be a list of parts, for a prompt the app puts together when it runs.
 - `--model` given several times shows the models side by side, with the cases that tell them apart. With `--html`, their
   full answers to each case are next to each other.
 - `--list --verbose` prints the full text each case sends, without calling a model.

@@ -485,3 +485,23 @@ describe("a model that isn't a name", () => {
     expect(parseSuite(file("model:"), "a.yaml").model).toBeUndefined();
   });
 });
+
+describe("a prompt given as a list of parts", () => {
+  const files: Record<string, string> = { "prompts/base.md": "You help {{shop}} customers.\n", "app/rules.py": 'RULES = f"""\nToday is {date.today()}.\n"""\n' };
+  const suite = (system: string, vars = "{ shop: Acme, date_today: May 1 }") =>
+    parseSuite(`system: ${system}\nprompt: Hi\ncases: [{ vars: ${vars}, expect: [{ contains: Hi }] }]\n`, "regressly/a.yaml", { read: (path) => files[path] ?? files["app/rules.py"] });
+  it("is joined with an empty line, whatever the files end with", () => {
+    const s = suite("[{ file: ../prompts/base.md }, { file: ../app/rules.py, name: RULES }, 'Be kind.']");
+    expect(render(s.system!, s.cases[0].vars, "t")).toBe("You help Acme customers.\n\nToday is May 1.\n\nBe kind.");
+  });
+  it("needs the vars of every part, with the code that fills them", () => {
+    expect(() => suite("[{ file: ../prompts/base.md }, { file: ../app/rules.py, name: RULES }]", "{}")).toThrow("shop\n  date_today  (the app's code fills it with {date.today()}");
+  });
+  it("is refused with the part that is wrong", () => {
+    expect(() => suite("[]")).toThrow('"system" is an empty list');
+    expect(() => suite("[Hi, { path: x.md }]")).toThrow('"system, part 2" must be text');
+    expect(() => suite("[Hi, null]")).toThrow('"system", part 2 must be text or { file: ... }');
+    expect(() => suite("[[Hi]]")).toThrow('"system", part 1 must be text or { file: ... }');
+    expect(() => suite("[{ file: ../prompts/base.md, jinja: true }]")).toThrow('"system", part 1: "jinja" works for a prompt that is one file');
+  });
+});

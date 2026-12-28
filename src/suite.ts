@@ -581,7 +581,8 @@ export function resolveFileRef(ref: string, file: string): string {
 function textOf(value: unknown, field: string, file: string, read: ReadText, filled: Record<string, string> = {}): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value;
-  if (typeof value === "object" && !Array.isArray(value)) {
+  if (Array.isArray(value)) return partsOf(value, field, file, read, filled);
+  if (typeof value === "object") {
     const keys = Object.keys(value);
     const { file: ref, name, return: nth, format, jinja } = value as Record<string, unknown>;
     const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format" && k !== "jinja");
@@ -634,6 +635,22 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
     }
   }
   throw new SuiteError(`${file}: "${field}" must be text, { file: path/to/${field}.md }, { file: app/prompts.py, name: the_function_or_variable }, or { file: config/tasks.yaml, name: review_task.description }`);
+}
+
+/**
+ * A prompt the app puts together from parts when it runs: a list of texts and references, joined with an empty line, as
+ * "\n\n".join(parts) does. Line ends around a part don't count, since a file mostly ends with one.
+ */
+function partsOf(parts: unknown[], field: string, file: string, read: ReadText, filled: Record<string, string>): string {
+  if (!parts.length) throw new SuiteError(`${file}: "${field}" is an empty list. Give it the parts of the prompt, each a text or { file: ... }`);
+  return parts
+    .map((part, i) => {
+      const text = Array.isArray(part) ? undefined : textOf(part, `${field}, part ${i + 1}`, file, read, filled);
+      if (text === undefined) throw new SuiteError(`${file}: "${field}", part ${i + 1} must be text or { file: ... }`);
+      if (isJinja(text)) throw new SuiteError(`${file}: "${field}", part ${i + 1}: "jinja" works for a prompt that is one file, not for a part of a list`);
+      return text.replace(/^[\r\n]+|\s+$/g, "");
+    })
+    .join("\n\n");
 }
 
 /** A case as written, and the file its own { file: ... } paths start from. */

@@ -36,6 +36,13 @@ describe("the schemas editors use", () => {
 
   const errors = (yaml: string) => schemaErrors(file, parse(yaml));
 
+  it("accept a prompt in parts", () => {
+    const parts = (list: string) => errors(`system: ${list}\nprompt: Hi\ncases: [{ expect: [{ contains: Hi }] }]`);
+    expect(parts("[Be kind., { file: a.md }, { file: a.yaml, name: b.c, format: true }]")).toEqual([]);
+    expect(parts("[]")).not.toEqual([]);
+    expect(parts("[{ path: a.md }]")).not.toEqual([]);
+  });
+
   it("accept every form a check can take", () => {
     const checks = `
 - contains: 30
