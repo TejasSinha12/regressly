@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Fixed: in Python, a line inside a long text (`total = excluded.total"""` in SQL) was read as a definition, so `scan` listed the
+  code after it as a prompt, and a test could read that instead of the real prompt of the same name.
 - `azure:<deployment>` models, for OpenAI models on Azure.
 - `--repeat 5 --pass-rate 80` passes a case when 80% of its runs do; `pass-rate:` in `.regressly.yaml` sets it for the project.
 - `app-files: ../app` in a test file names the code behind `exec:` or a `run:` check: `--watch` runs again when it is saved, and

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { extractPrompt } from "../src/code.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
@@ -496,5 +497,27 @@ describe("names that only have prompt in them", () => {
   it("are left out of what scan can't read", () => {
     const source = `_PROMPT_ROOT = files("app").joinpath("prompts")\nprompt_tokens = "a b".join(parts)\nmessage = "Bearer x y".encode()\nsystem_prompt = "\\n\\n".join(parts)\n`;
     expect(scanSource(source, "p.py").map((p) => p.name)).toEqual(["system_prompt"]);
+  });
+});
+
+describe("a Python text that holds what looks like code", () => {
+  const source = `def save(db, note):
+    # it's kept once
+    db.execute(
+        """INSERT INTO runs (id, prompt) VALUES (?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             prompt = excluded.prompt""",
+        (note.id, note.agent, note.context, note.instructions, "json", "answer the user"),
+    )
+
+
+prompt = """You are a clerk. Answer the question in one line.
+example = "not this"
+"""
+`;
+  it("defines nothing: the real one is found", () => {
+    expect(scanSource(source, "app/db.py").map((p) => [p.name, p.line, p.preview.slice(0, 16)])).toEqual([["prompt", 11, "You are a clerk."]]);
+    expect(extractPrompt(source, "prompt", "app/db.py").template).toMatch(/^You are a clerk\./);
+    expect(() => extractPrompt(source, "example", "app/db.py")).toThrow(/no function, variable or field called "example"/);
   });
 });

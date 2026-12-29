@@ -415,6 +415,26 @@ const DEFINED = Object.fromEntries(
   Object.entries(DEFINITIONS).map(([language, all]) => [language, all.map(([before, after, isFunction]) => ({ before: new RegExp(`(?<=${before})`, "my"), after: new RegExp(after, "my"), isFunction }))]),
 ) as Record<Language, { before: RegExp; after: RegExp; isFunction: boolean }[]>;
 
+const blocks = { source: "", ranges: [] as [start: number, end: number][] };
+
+/** Where a Python file's strings of several lines are; kept for the last file, since a scan asks for each name. */
+function blockStrings(source: string): [start: number, end: number][] {
+  if (blocks.source === source) return blocks.ranges;
+  const ranges: [number, number][] = [];
+  const next = /#[^\n]*|'''|"""|'|"/g;
+  for (let m = next.exec(source); m; m = next.exec(source)) {
+    if (m[0][0] === "#") continue;
+    const end = endOf(source, m.index, m[0], "python");
+    if (m[0].length === 3) ranges.push([m.index, end]);
+    next.lastIndex = end;
+  }
+  Object.assign(blocks, { source, ranges });
+  return ranges;
+}
+
+/** Is this place inside a text? A line of SQL, `total = excluded.total"""`, looks like an assignment and defines nothing. */
+const inText = (source: string, at: number, language: Language) => language === "python" && blockStrings(source).some(([start, end]) => at > start && at < end);
+
 /** Where `name` is defined: as a function (its prompt is what it returns) or as an assignment. */
 function anchorOf(source: string, name: string, language: Language, from = 0, end = source.length): { index: number; isFunction: boolean } | undefined {
   const places = placesOfWord(source, name).filter((at) => at >= from && at < end);
@@ -424,7 +444,7 @@ function anchorOf(source: string, name: string, language: Language, from = 0, en
       after.lastIndex = at + name.length;
       const m = after.exec(source);
       // a function's tokens start after its name, so its parameters and body can be told apart
-      if (m && before.test(source)) return { index: isFunction ? at + name.length : at + name.length + m[0].length, isFunction };
+      if (m && before.test(source) && !inText(source, at, language)) return { index: isFunction ? at + name.length : at + name.length + m[0].length, isFunction };
     }
   }
   return undefined;
