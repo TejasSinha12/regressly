@@ -51,11 +51,13 @@ describe("regressly init --ci (built)", () => {
 
   it("runs when one of the app-files is changed, for a check that runs a script", async () => {
     const at = join(dir, "script");
-    for (const [file, text] of [["app/totals/sum.mjs", ""], ["one.mjs", ""], ["regressly/a.yaml", "model: openai:x\nprompt: Hi\napp-files: [../app/totals, ../one.mjs]\ncases: [{ expect: [{ run: node one.mjs }] }]\n"]]) {
+    for (const [file, text] of [["app/totals/sum.mjs", ""], ["one.mjs", ""], ["regressly/a.yaml", "model: azure:chat\njudge-model: groq:x\nprompt: Hi\napp-files: [../app/totals, ../one.mjs]\ncases: [{ expect: [{ run: node one.mjs }] }]\n"]]) {
       await mkdir(dirname(join(at, file)), { recursive: true });
       await writeFile(join(at, file), text);
     }
-    await cli(at, "init", "--ci");
+    const out = await cli(at, "init", "--ci");
+    // Azure needs the resource's address too
+    expect(out.stdout).toContain("Add AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT and GROQ_API_KEY to the repo's secrets");
     expect(parse(await readFile(join(at, ".github/workflows/prompts.yml"), "utf8")).on.pull_request.paths).toEqual(["regressly/**", "app/totals/**", "one.mjs"]);
   });
 

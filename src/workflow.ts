@@ -5,8 +5,8 @@ import { isExec } from "./exec.js";
 import { HOSTED } from "./providers.js";
 import { findSuiteFiles, parseSuite } from "./suite.js";
 
-/** The secret each provider's key is kept in. A local Ollama has none, and can't be reached from GitHub's machines. */
-const KEYS: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", ...Object.fromEntries(Object.entries(HOSTED).map(([kind, { key }]) => [kind, key])) };
+/** The secrets each provider's key is kept in. A local Ollama has none, and can't be reached from GitHub's machines. */
+const KEYS: Record<string, string | string[]> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", azure: ["AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT"], ...Object.fromEntries(Object.entries(HOSTED).map(([kind, { key }]) => [kind, key])) };
 
 /** The line that says a workflow is ours to write again. */
 export const WRITTEN_BY = "# Written by: regressly init --ci.";

@@ -769,6 +769,7 @@ checks both sides. Like `exec:` models, these run commands from the test file on
 |---|---|---|
 | `anthropic:claude-opus-5-5` | Claude, through Anthropic's official SDK | `ANTHROPIC_API_KEY` |
 | `openai:<model>` | OpenAI, or any compatible server | `OPENAI_API_KEY`, optional `OPENAI_BASE_URL` |
+| `azure:<deployment>` | OpenAI models on Azure, by the name of your deployment | `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT` (`https://my-resource.openai.azure.com`) |
 | `gemini:<model>` | Google Gemini | `GEMINI_API_KEY` |
 | `groq:<model>` | models hosted by Groq | `GROQ_API_KEY` |
 | `mistral:<model>` | Mistral | `MISTRAL_API_KEY` |

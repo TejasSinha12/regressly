@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { anthropicProvider, echoProvider, ollamaUrl, openaiCompatibleProvider, priceOf, providerFor, ProviderError, retryAfter } from "../src/providers.js";
+import { azureUrl, anthropicProvider, echoProvider, ollamaUrl, openaiCompatibleProvider, priceOf, providerFor, ProviderError, retryAfter } from "../src/providers.js";
 
 const request = { system: "Be brief.", prompt: "Hi", temperature: 0, maxTokens: 100 };
 
@@ -413,6 +413,24 @@ describe("choosing a provider", () => {
     ]);
     // never falls back to another provider's key
     expect(() => providerFor("groq:some-model", { OPENAI_API_KEY: "k" })).toThrow("Set GROQ_API_KEY to use groq: models.");
+  });
+
+  it("asks an Azure deployment at the resource's own address", async () => {
+    const seen: string[] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      seen.push(`${url} ${(init.headers as Record<string, string>).authorization} ${JSON.parse(init.body as string).model}`);
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    const env = { AZURE_OPENAI_API_KEY: "k\n", AZURE_OPENAI_ENDPOINT: "https://res.openai.azure.com/" };
+    const provider = providerFor("azure:my-deployment", env, fake);
+    await provider.complete(request);
+    expect(seen).toEqual(["https://res.openai.azure.com/openai/v1/chat/completions Bearer k my-deployment"]);
+    expect(provider.server).toBe("https://res.openai.azure.com/openai/v1");
+    for (const same of ["res.openai.azure.com", "https://res.openai.azure.com/openai/v1/", "https://res.openai.azure.com/openai/deployments/x/chat/completions?api-version=2024-10-21"]) {
+      expect(azureUrl(same), same).toBe("https://res.openai.azure.com/openai/v1");
+    }
+    expect(azureUrl("https://gateway.example.com/ai")).toBe("https://gateway.example.com/ai/openai/v1");
+    expect(() => providerFor("azure:x", { OPENAI_API_KEY: "k", AZURE_OPENAI_API_KEY: "k" })).toThrow(/^Set AZURE_OPENAI_ENDPOINT \(e\.g\. .*\) to use azure: models\.$/);
   });
 
   it("echo returns the prompt", async () => {

@@ -407,6 +407,16 @@ export function ollamaUrl(host = ""): string {
   return `${scheme ?? "http"}://${!name || name === "0.0.0.0" ? "127.0.0.1" : name}${at}${path}`;
 }
 
+/**
+ * The address of an Azure OpenAI resource's v1 API, from AZURE_OPENAI_ENDPOINT. The portal shows the resource's address, and
+ * people also paste the one of a call, with its path and api-version. A gateway in front of Azure can have a path of its own.
+ */
+export function azureUrl(endpoint = ""): string | undefined {
+  const address = endpoint.trim().replace(/[?#].*$/, "").replace(/\/openai(?:\/.*)?$/, "").replace(/\/+$/, "");
+  if (!address) return undefined;
+  return `${/^https?:\/\//.test(address) ? address : `https://${address}`}/openai/v1`;
+}
+
 /** Hosted models that speak OpenAI's chat API, each with its own address and key. */
 export const HOSTED: Record<string, { url: string; key: string }> = {
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY" },
@@ -425,6 +435,7 @@ export const HOSTED: Record<string, { url: string; key: string }> = {
  *   anthropic:claude-opus-5-5    Claude (ANTHROPIC_API_KEY)
  *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
  *   gemini: / groq: / mistral: ...   the other hosted ones in HOSTED, through their OpenAI-compatible APIs (GEMINI_API_KEY and so on)
+ *   azure:<deployment>           OpenAI models on Azure (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT)
  *   ollama:<model>               a local Ollama (OLLAMA_HOST, default http://127.0.0.1:11434)
  */
 export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Provider {
@@ -451,10 +462,17 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
       if (!key && !env.OPENAI_BASE_URL) throw new ProviderError("Set OPENAI_API_KEY to use openai: models.");
       return openaiCompatibleProvider(spec, model, base, key, fetchImpl, env.OPENAI_BASE_URL);
     }
+    case "azure": {
+      const url = azureUrl(env.AZURE_OPENAI_ENDPOINT);
+      const missing = [!secret("AZURE_OPENAI_API_KEY") && "AZURE_OPENAI_API_KEY", !url && "AZURE_OPENAI_ENDPOINT (e.g. https://my-resource.openai.azure.com)"].filter(Boolean);
+      if (missing.length) throw new ProviderError(`Set ${missing.join(" and ")} to use azure: models.`);
+      // two resources can have a deployment of the same name, so the address is part of what a saved answer is found by
+      return openaiCompatibleProvider(spec, model, url!, secret("AZURE_OPENAI_API_KEY"), fetchImpl, url);
+    }
     case "ollama": {
       return openaiCompatibleProvider(spec, model, `${ollamaUrl(env.OLLAMA_HOST)}/v1`, undefined, fetchImpl, env.OLLAMA_HOST);
     }
     default:
-      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, ${Object.keys(HOSTED).join(", ")}, ollama, exec or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
+      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, azure, ${Object.keys(HOSTED).join(", ")}, ollama, exec or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
   }
 }

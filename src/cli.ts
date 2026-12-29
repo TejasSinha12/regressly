@@ -98,6 +98,7 @@ Models
   mistral:<model>     Mistral (MISTRAL_API_KEY)        deepseek:<model> DeepSeek (DEEPSEEK_API_KEY)
   xai:<model>         xAI (XAI_API_KEY)                together:<model> Together AI (TOGETHER_API_KEY)
   openrouter:<model>  OpenRouter (OPENROUTER_API_KEY)
+  azure:<deployment>  OpenAI models on Azure (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
   exec:<command>      your app: gets the prompt as standard input, and what it prints is the answer
 
@@ -697,7 +698,7 @@ async function writeWorkflow() {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, text);
   console.log(`Wrote ${file}. It runs when a pull request changes the tests${files.length ? ` or one of the ${files.length} file${files.length === 1 ? "" : "s"} they read: ${files.slice(0, 8).join(", ")}${files.length > 8 ? ", ..." : ""}` : ""}.`);
-  if (secrets.length) console.log(`Add ${secrets.join(" and ")} to the repo's secrets on GitHub: Settings, Secrets and variables, Actions.`);
+  if (secrets.length) console.log(`Add ${secrets.join(", ").replace(/, (?=[^,]*$)/, " and ")} to the repo's secrets on GitHub: Settings, Secrets and variables, Actions.`);
   if (local.length) console.log(`${local.join(" and ")} runs on your own machine, which GitHub can't reach: set a hosted model for the workflow with "args: --model <provider:model>".`);
 }
 

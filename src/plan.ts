@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { answerFile, cacheKey } from "./cache.js";
 import { type Prices } from "./config.js";
 import { isExec } from "./exec.js";
-import type { Completion, Request } from "./providers.js";
+import { azureUrl, type Completion, type Request } from "./providers.js";
 import { formatCost } from "./report.js";
 import { requestOf, withPrice } from "./run.js";
 import type { Suite } from "./suite.js";
@@ -34,7 +34,7 @@ const textOf = (r: Request) =>
   [r.system, ...(r.history ?? []).map((t) => t.content), r.prompt, r.tools && JSON.stringify(r.tools), r.outputSchema && JSON.stringify(r.outputSchema), ...(r.toolResults ?? []).map((t) => t.result)].filter(Boolean).join("\n");
 
 /** The server a model is asked at, when the user chose one: it is part of what a saved answer is found by. */
-const serverOf = (model: string, env: NodeJS.ProcessEnv) => (model.startsWith("openai:") ? env.OPENAI_BASE_URL : model.startsWith("ollama:") ? env.OLLAMA_HOST : undefined)?.replace(/\/+$/, "") || undefined;
+const serverOf = (model: string, env: NodeJS.ProcessEnv) => (model.startsWith("openai:") ? env.OPENAI_BASE_URL : model.startsWith("azure:") ? azureUrl(env.AZURE_OPENAI_ENDPOINT) : model.startsWith("ollama:") ? env.OLLAMA_HOST : undefined)?.replace(/\/+$/, "") || undefined;
 
 /** What `regressly test` would do now, by model. The echo model and files without a model are left out: there is nothing to pay. */
 export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[], options: { repeat?: number; prices?: Prices; env?: NodeJS.ProcessEnv; useSaved?: boolean } = {}): Promise<Plan[]> {

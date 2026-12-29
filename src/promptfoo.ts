@@ -22,7 +22,7 @@ const isMap = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const textOf = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v));
 
-const PROVIDERS: Record<string, string> = { anthropic: "anthropic", openai: "openai", google: "gemini", groq: "groq", mistral: "mistral", deepseek: "deepseek", xai: "xai", togetherai: "together", openrouter: "openrouter", ollama: "ollama" };
+const PROVIDERS: Record<string, string> = { anthropic: "anthropic", openai: "openai", azure: "azure", azureopenai: "azure", google: "gemini", groq: "groq", mistral: "mistral", deepseek: "deepseek", xai: "xai", togetherai: "together", openrouter: "openrouter", ollama: "ollama" };
 
 /** "anthropic:messages:claude-haiku-5-5" is "anthropic:claude-haiku-5-5" here. */
 function modelOf(id: string): string | undefined {
