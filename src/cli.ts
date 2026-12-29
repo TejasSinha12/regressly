@@ -28,7 +28,7 @@ import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
 import { filterSuites, findSuiteFiles, loadSuites, parseSuite, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
-import { nextChange } from "./watch.js";
+import { filesIn, MOST_FILES, nextChange } from "./watch.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIR = "regressly";
@@ -50,7 +50,8 @@ Usage
       --filter <text>            run only the cases (or test files) whose name contains the text; give it
                                  more than once to run what matches any of them
       --failed                   run only the cases that failed in the last run (from .regressly/last.json)
-      --watch                    stay open and run again when a test file, or a file the tests read, is saved;
+      --watch                    stay open and run again when a test file, a file the tests read, or one of
+                                 their app-files is saved;
                                  unchanged cases cost nothing, and --budget counts for the whole session
       --list                     list the files and cases that would run, without calling any model
                                  (also checks every file loads and every case has its vars); with --verbose,
@@ -263,6 +264,8 @@ const isKnown = (error: unknown) => [UsageError, ConfigError, ImportError, Suite
 interface Watching {
   /** The files the last run read. */
   used: Set<string>;
+  /** The files and folders their `app-files` name. */
+  app: string[];
   /** --budget is for the whole session: a new one at every save would be no limit. */
   budget?: Budget;
 }
@@ -270,7 +273,7 @@ interface Watching {
 /** regressly test --watch: run again when a test file, or a file the tests read, is saved. */
 async function watch(args: string[], paths: string[]) {
   if (process.env.CI) throw new UsageError("--watch runs until you stop it, so it can't be used in CI");
-  const session: Watching = { used: new Set() };
+  const session: Watching = { used: new Set(), app: [] };
   for (;;) {
     const started = Date.now();
     session.used.clear();
@@ -283,10 +286,14 @@ async function watch(args: string[], paths: string[]) {
     }
     process.exitCode = 0;
     const read = [...session.used, ...CONFIG_FILES].map((file) => relative(".", file));
-    const count = new Set(read).size - CONFIG_FILES.length;
+    // looked up again each time, so a new file of the app is seen
+    const appFiles = async () => ((await filesIn(session.app)) ?? []).map((file) => relative(".", file)).filter((file) => !read.includes(file));
+    const app = new Set(await appFiles());
+    if (session.app.length && !(await filesIn(session.app))) console.error(red(`app-files: ${session.app.join(", ")} has more than ${MOST_FILES} files, so they are not watched. Name the folder that holds the app's own code.`));
+    const count = new Set(read).size - CONFIG_FILES.length + app.size;
     console.error(dim(`Watching ${count} file${count === 1 ? "" : "s"}. Save one to run again, Ctrl+C to stop.`));
-    const list = async () => [...new Set([...read, ...(await findSuiteFiles(paths).catch(() => [])).map((file) => relative(".", file))])];
-    const changed = await nextChange(list, started);
+    const list = async () => [...new Set([...read, ...(await findSuiteFiles(paths).catch(() => [])).map((file) => relative(".", file)), ...(await appFiles())])];
+    const changed = await nextChange(list, started, undefined, (file) => app.has(file));
     console.error(dim(`\n${changed.slice(0, 3).join(", ")}${changed.length > 3 ? ` and ${changed.length - 3} more` : ""} changed.`));
   }
 }
@@ -400,6 +407,7 @@ async function test(args: string[], session?: Watching) {
     label = `${values.compare} (${commit})`;
   } else if (values.compare) baseline = await load(values.compare);
   let suites = await loadSuites(paths, session?.used);
+  if (session) session.app = [...new Set(suites.flatMap((s) => s.appFiles ?? []))];
   if (failed) {
     suites = pickCases(suites, failed);
     const names = [...failed.values()].flatMap((cases) => [...cases]);

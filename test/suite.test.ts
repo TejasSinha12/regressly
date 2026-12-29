@@ -514,3 +514,14 @@ describe("a case that sends nothing", () => {
     expect(suite("Hi").cases).toHaveLength(1);
   });
 });
+
+describe("app-files", () => {
+  const files = (value: string) => parseSuite(`prompt: Hi\napp-files: ${value}\ncases: [{ expect: [{ contains: a }] }]`, "regressly/a.yaml").appFiles;
+  it("are paths from the test file, inside the project", () => {
+    expect(files("../app/")).toEqual(["app"]);
+    expect(files("[../app/x.py, .., check.mjs]")).toEqual(["app/x.py", ".", "regressly/check.mjs"]);
+    expect(files("")).toBeUndefined();
+    expect(() => files("../../other")).toThrow(/outside the project folder/);
+    expect(() => files("{ file: a }")).toThrow(/"app-files" must be a file or folder/);
+  });
+});

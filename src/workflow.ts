@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { isExec } from "./exec.js";
 import { HOSTED } from "./providers.js";
@@ -34,6 +34,7 @@ export async function githubWorkflow(testFolders: string[], settings: { model?: 
   // GitHub reads paths from the repo's top folder; prefix is where this project is in it, "apps/bot/"
   const prefix = settings.prefix ?? "";
   const read = new Set<string>();
+  const appFolders = new Set<string>();
   const models = new Set<string>();
   const inProject = (path: string) => relative(".", resolve(path)).split(sep).join("/");
   for (const file of await findSuiteFiles(testFolders)) {
@@ -44,6 +45,7 @@ export async function githubWorkflow(testFolders: string[], settings: { model?: 
         return text;
       },
     });
+    for (const path of suite.appFiles ?? []) ((await stat(path).catch(() => undefined))?.isDirectory() ? appFolders : read).add(inProject(path));
     for (const model of [suite.model ?? settings.model, suite.judgeModel ?? settings.judgeModel]) if (model) models.add(model);
   }
   const folders = testFolders.map((f) => inProject(f)).map((f) => (/\.ya?ml$/.test(f) ? f : f ? `${f}/**` : "**"));
@@ -51,7 +53,7 @@ export async function githubWorkflow(testFolders: string[], settings: { model?: 
   const files = [...read].filter((file) => !inFolders(file)).sort();
   const providers = [...new Set([...models].map((m) => m.split(":")[0]))];
   const secrets = providers.flatMap((p) => KEYS[p] ?? []);
-  const paths = [...(settings.file ? [literal(settings.file)] : []), ...folders, ...files.map(literal)].map((p) => literal(prefix) + p);
+  const paths = [...(settings.file ? [literal(settings.file)] : []), ...folders, ...[...appFolders].sort().map((f) => (f ? `${literal(f)}/**` : "**")), ...files.map(literal)].map((p) => literal(prefix) + p);
   const text = `# Tests the prompts on every pull request that can change an answer, and comments what got worse.
 ${WRITTEN_BY} Run it again after a test points at a new file, to update paths.
 name: Prompts

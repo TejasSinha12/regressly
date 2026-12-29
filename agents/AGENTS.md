@@ -15,6 +15,7 @@ exactly as the app sends them. Long inputs live in files
 too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shares go in a file-level `vars:` block.
 `model: exec:python app/answer.py` tests the whole app instead of one prompt: the prompt is the command's standard input, what
 it prints is the answer. Such answers are not saved; compare with a run saved by `--out`, not with a branch.
+Name the code behind it in `app-files: ../app` (also for the script of a `run:` check), for the user's `--watch` and `init --ci`.
 For apps that read images or PDFs, `attach: fixtures/receipt.jpg` (or a list) in a case, or at the top of the file, sends the
 files with the prompt, and next to a `user:` message in `history:` with that message; use only files the user may share.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)

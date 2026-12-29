@@ -52,6 +52,8 @@ export interface Suite {
   tools: Tool[];
   /** The JSON Schema the app asks the model to answer in, sent with every case. */
   outputSchema?: OutputSchema;
+  /** Files and folders of the app the answers depend on, though no test reads them: the code behind exec: or a run check. */
+  appFiles?: string[];
   /** Checks applied to every case, on top of the case's own. */
   expect: Check[];
   cases: Case[];
@@ -86,7 +88,7 @@ export type Effort = (typeof EFFORTS)[number];
 export class SuiteError extends Error {}
 
 // a new setting also goes in schemas/test-file.json, which editors read
-export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "output-schema", "expect", "cases"];
+export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "output-schema", "app-files", "expect", "cases"];
 export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "expect"];
 
 /**
@@ -632,6 +634,17 @@ function attachmentsOf(value: unknown, vars: Record<string, string>, where: stri
   });
 }
 
+/** `app-files:` a file or folder of the app, or a list of them, from the test file. The project's own folder is fine too. */
+function appFilesOf(value: unknown, file: string): string[] {
+  if (value === undefined || value === null) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.map((entry) => {
+    if (typeof entry !== "string" || !entry.trim()) throw new SuiteError(`${file}: "app-files" must be a file or folder of the app, or a list of them, e.g. app-files: ../app`);
+    const whole = !isAbsolute(entry) && resolve(dirname(file), entry) === process.cwd();
+    return whole ? "." : normalize(resolveFileRef(entry, file)).replace(/[\\/]+$/, "");
+  });
+}
+
 /** A chat with the files its messages name, for a case with these vars. */
 function withFiles(turns: WrittenTurn[], vars: Record<string, string>, where: string, file: string, read: ReadText): Turn[] {
   return turns.map(({ attach, ...turn }, i) => {
@@ -838,6 +851,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const history = historyOf(s.history, file) ?? [];
   const tools = toolsOf(s.tools, file, read);
   const outputSchema = outputSchemaOf(s["output-schema"], file, read);
+  const appPaths = appFilesOf(s["app-files"], file);
   const names = new Set<string>();
   const cases = written.map(({ entry: c, from }, i): Case => {
     if (!c || typeof c !== "object") throw new SuiteError(`${file}, case ${i + 1}: expected a map with "vars" and "expect"`);
@@ -922,6 +936,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     history: history.map(({ attach: _, ...turn }) => turn),
     tools,
     ...(outputSchema ? { outputSchema } : {}),
+    ...(appPaths.length ? { appFiles: appPaths } : {}),
     expect: shared,
     cases,
   };

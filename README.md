@@ -851,6 +851,16 @@ npx regressly test --compare .regressly/baseline.json    # on your branch
 In the GitHub Action that is `with: { compare: .regressly/baseline.json }`. A test file with `exec:` runs a command on your machine,
 like a script in `package.json`, so read test files from others before you run them.
 
+regressly doesn't know which files are behind the command. Name them, and `--watch` runs the tests again when you save one:
+
+```yaml
+model: exec:python app/answer.py
+app-files: ../app          # a file, a folder, or a list, from the test file
+```
+
+Hidden files and folders like `node_modules` are left out, and so is what the app writes there while it answers. `init --ci` also
+reads `app-files`, so the script behind a `run:` check can start the tests on a pull request.
+
 ## Project settings
 
 A `.regressly.yaml` next to your `package.json` sets defaults for everyone who runs the tests: you, your agent and
@@ -883,7 +893,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --budget <dollars>        stop calling models once this run has spent this much
     --filter <text>           run only the cases (or test files) whose name contains the text (repeat it for several)
     --failed                  run only the cases that failed in the last run
-    --watch                   stay open and run again when a test file, or a file the tests read, is saved
+    --watch                   stay open and run again when a test file, a file the tests read, or one of their app-files is saved
     --list                    show the files and cases that would run, without calling a model
                               (with --verbose, the full text each case sends)
     --repeat <n>              run every case n times; a case passes only if every run passes
@@ -991,8 +1001,8 @@ No regressions.
 `--failed` does the same with the cases that failed in the last run, so while fixing several you rerun only what is left.
 After each fix the list gets shorter, until it says no case failed.
 
-`--watch` stays open while you work and runs again each time you save a test file, or a file the tests read their prompts
-from. Cases that didn't change cost nothing, and `--budget 0.50` is then the limit for the whole session.
+`--watch` stays open while you work and runs again each time you save a test file, a file the tests read their prompts
+from, or one of their [`app-files`](#your-whole-app). Cases that didn't change cost nothing, and `--budget 0.50` is then the limit for the whole session.
 
 Run the whole suite before you call the change done. A run of only some cases can't be saved with `--out`, since a baseline
 should hold every case.

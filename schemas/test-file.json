@@ -168,6 +168,23 @@
         "null"
       ]
     },
+    "app-files": {
+      "description": "Files and folders of the app the answers depend on though no test reads them, e.g. the code behind exec: or a run check. --watch runs again when one is saved, and init --ci runs on pull requests that change one.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "expect": {
       "description": "Checks every case must pass.",
       "type": [

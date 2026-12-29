@@ -3,9 +3,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { nextChange } from "../src/watch.js";
+import { filesIn, nextChange } from "../src/watch.js";
 
 let dir: string;
 beforeAll(async () => {
@@ -41,6 +41,27 @@ describe("waiting for a saved file", () => {
     const saved = new Date(Date.now() - 5000);
     await utimes(file, saved, saved);
     expect(await nextChange(async () => [file], saved.getTime() - 1000, 20)).toEqual([file]);
+  });
+});
+
+describe("the app's own files", () => {
+  it("are those of its folders, without hidden ones and what tools make", async () => {
+    const app = join(dir, "code");
+    for (const file of ["a.py", "lib/b.py", ".env", ".git/x", "lib/__pycache__/b.pyc", "node_modules/m/i.js"]) {
+      await mkdir(dirname(join(app, file)), { recursive: true });
+      await writeFile(join(app, file), "1");
+    }
+    expect((await filesIn([app, join(app, "a.py"), join(dir, "not-yet.py")]))!.sort()).toEqual([join(app, "a.py"), join(app, "lib/b.py"), join(dir, "not-yet.py")].sort());
+  });
+
+  it("don't start a run when the app wrote one while it answered", async () => {
+    const [log, code] = ["app.log", "code.py"].map((name) => join(dir, name));
+    await writeFile(log, "1");
+    await writeFile(code, "1");
+    const next = nextChange(async () => [log, code], 0, 20, () => true);
+    await new Promise((r) => setTimeout(r, 60));
+    await writeFile(code, "22");
+    expect(await next).toEqual([code]);
   });
 });
 
@@ -80,6 +101,23 @@ describe("regressly test --watch (built)", () => {
     await run.until("Watching 1 file.");
     await writeFile(test, suite.replace("contains: refund", "contains: other"));
     await run.until("Cases 1/1 passed", 2);
+    run.stop();
+  }, 30_000);
+
+  it("runs the app again when its code is saved, though the app writes a log beside it", async () => {
+    await rm(join(dir, "regressly"), { recursive: true });
+    await mkdir(join(dir, "regressly"));
+    await mkdir(join(dir, "bot"));
+    const bot = (says: string) => writeFile(join(dir, "bot/answer.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync("bot/log.txt", "asked\\n");\nconsole.log("${says}");\n`);
+    await bot("no idea");
+    await writeFile(join(dir, "regressly/a.yaml"), "model: exec:node bot/answer.mjs\napp-files: ../bot\nprompt: Refunds?\ncases: [{ name: one, expect: [{ contains: 30 days }] }]\n");
+    const run = start(["--watch"]);
+    await run.until("Watching 3 files.");
+    await new Promise((r) => setTimeout(r, 900));
+    expect(run.output()).not.toContain("changed.");
+    await bot("30 days");
+    await run.until("bot/answer.mjs changed.");
+    await run.until("Cases 1/1 passed");
     run.stop();
   }, 30_000);
 
