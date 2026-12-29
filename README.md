@@ -407,6 +407,17 @@ case that has none of its own, and it can use vars: `attach: "photos/{{photo}}"`
 are sent before the text, and `judge` checks see them too. A changed file is a new question, so its saved answer isn't used.
 The model must be one that reads images or PDFs.
 
+In a chat, a file can belong to an earlier message, to test the questions people ask after it:
+
+```yaml
+  - name: asks about the tax later
+    history:
+      - user: What is the total on this receipt?
+        attach: fixtures/receipt.jpg
+      - assistant: The total is $23.40.
+    vars: { question: And how much of that is tax? }
+```
+
 ### Tool calls
 
 If your app gives the model tools (function calling, agents), test which tool it picks. Give the test the same tools

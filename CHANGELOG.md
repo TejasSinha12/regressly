@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- An earlier message of a chat can have files: `- { user: Read this receipt., attach: fixtures/receipt.jpg }` in `history:`.
 - `model: exec:python app/answer.py` tests the whole app: the prompt is the command's standard input, what it prints is the
   answer. The app can also report the tools it called and what the answer cost.
 - A comparison counts the answers that changed though their case still passes. `--verbose`, the pull request comment and the HTML

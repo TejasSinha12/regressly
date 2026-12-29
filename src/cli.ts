@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_NAMES, installAgent } from "./agents.js";
-import { bytesOf } from "./attach.js";
+import { type Attachment, bytesOf } from "./attach.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
 import { CheckError, describe, formatToolCall } from "./checks.js";
@@ -499,7 +499,8 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
 /** What a case sends, for `--list --json`: an attached file by its size, not its bytes. */
 function shownRequest(suite: Suite, c: Case) {
   const request = requestOf(suite, c);
-  return request.attachments ? { ...request, attachments: request.attachments.map((a) => ({ name: a.name, type: a.type, bytes: bytesOf(a) })) } : request;
+  const sized = <T extends { attachments?: Attachment[] }>(message: T) => (message.attachments ? { ...message, attachments: message.attachments.map((a) => ({ name: a.name, type: a.type, bytes: bytesOf(a) })) } : message);
+  return { ...sized(request), ...(request.history ? { history: request.history.map(sized) } : {}) };
 }
 
 /** One case as `--list --verbose` shows it: every message as the model would get it, uncut, then the checks. */
@@ -508,8 +509,12 @@ function sentLines(suite: Suite, c: Case): string[] {
   const lines: string[] = [];
   const add = (who: string, text: string) => lines.push(`    ${dim(who)}`, ...text.trimEnd().split("\n").map((line) => (line ? `      ${line}` : "")));
   if (request.system) add("system", request.system);
-  for (const turn of request.history ?? []) add(turn.role, turn.content);
-  for (const a of request.attachments ?? []) add("user attached", `${a.name} (${a.type}, ${formatBytes(bytesOf(a))})`);
+  const addFiles = (files: Attachment[] = []) => files.forEach((a) => add("user attached", `${a.name} (${a.type}, ${formatBytes(bytesOf(a))})`));
+  for (const turn of request.history ?? []) {
+    addFiles(turn.attachments);
+    add(turn.role, turn.content);
+  }
+  addFiles(request.attachments);
   add("user", request.prompt);
   for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
   if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);

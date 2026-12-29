@@ -61,7 +61,12 @@ export interface Suite {
 export interface Turn {
   role: "user" | "assistant";
   content: string;
+  /** Images and PDFs the user sent with this message. */
+  attachments?: Attachment[];
 }
+
+/** A turn as written: which files `attach` names can depend on the case's vars. */
+type WrittenTurn = Turn & { attach?: unknown };
 
 export interface Case {
   name: string;
@@ -246,13 +251,14 @@ function isMap(value: unknown): value is Record<string, unknown> {
  *     - user: I ordered a lamp last week.
  *     - assistant: Thanks! What's the order number?
  * They must take turns, start with the user and end with the assistant, since the prompt is the next user message.
+ * A user's message can have files: - { user: Here is my receipt., attach: fixtures/receipt.jpg }
  */
-function historyOf(value: unknown, where: string): Turn[] | undefined {
+function historyOf(value: unknown, where: string): WrittenTurn[] | undefined {
   if (value === undefined || value === null) return undefined;
   const shape = `"history" must be a list like - user: ... / - assistant: ..., taking turns`;
   if (!Array.isArray(value)) throw new SuiteError(`${where}: ${shape}`);
-  const turns = value.map((entry, i): Turn => {
-    const keys = entry && typeof entry === "object" && !Array.isArray(entry) ? Object.keys(entry) : [];
+  const turns = value.map((entry, i): WrittenTurn => {
+    const keys = isMap(entry) ? Object.keys(entry).filter((k) => k !== "attach") : [];
     const role = keys[0];
     let content = keys.length === 1 ? (entry as Record<string, unknown>)[role] : undefined;
     // "- user: 1234" is an order number someone typed
@@ -260,7 +266,10 @@ function historyOf(value: unknown, where: string): Turn[] | undefined {
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
       throw new SuiteError(`${where}: history message ${i + 1}: ${shape}`);
     }
-    return { role, content };
+    const { attach } = entry as Record<string, unknown>;
+    if (attach === undefined || attach === null) return { role, content };
+    if (role === "assistant") throw new SuiteError(`${where}: history message ${i + 1}: "attach" goes with a user's message, since models answer in text`);
+    return { role, content, attach };
   });
   turns.forEach((turn, i) => {
     const expected = i % 2 === 0 ? "user" : "assistant";
@@ -623,6 +632,14 @@ function attachmentsOf(value: unknown, vars: Record<string, string>, where: stri
   });
 }
 
+/** A chat with the files its messages name, for a case with these vars. */
+function withFiles(turns: WrittenTurn[], vars: Record<string, string>, where: string, file: string, read: ReadText): Turn[] {
+  return turns.map(({ attach, ...turn }, i) => {
+    const attachments = attachmentsOf(attach, vars, `${where}, history message ${i + 1}`, file, read);
+    return attachments.length ? { ...turn, attachments } : turn;
+  });
+}
+
 /**
  * A field that is either text, `{ file: path }` to read the text from a file next to the test file, or
  * `{ file: path, name: x }` to read the prompt that function or variable `x` holds in Python or JS/TS code.
@@ -856,11 +873,13 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       throw new SuiteError(`${where}: the prompt is empty, and a model needs something to answer. Give ${empty.map((key) => `"${key}"`).join(" and ")} a text`);
     }
     const ownFiles = entry.attach !== undefined;
+    // the file's own chat is copied to the case only when it has files, which can differ by case
+    const chat = own ? withFiles(own, vars, where, from, read) : history.some((t) => t.attach) ? withFiles(history, vars, where, file, read) : undefined;
     const attachments = ownFiles ? attachmentsOf(entry.attach, vars, where, from, read) : attachmentsOf(s.attach, vars, where, file, read);
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
-    return { name, vars, ...(own ? { history: own } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
+    return { name, vars, ...(chat ? { history: chat } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
@@ -900,7 +919,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     temperature,
     maxTokens,
     effort: s.effort as Effort | undefined,
-    history,
+    history: history.map(({ attach: _, ...turn }) => turn),
     tools,
     ...(outputSchema ? { outputSchema } : {}),
     expect: shared,

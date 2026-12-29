@@ -156,6 +156,11 @@ function openaiFile({ name, type, data }: Attachment) {
   return type === "application/pdf" ? { type: "file", file: { filename: name, file_data: url } } : { type: "image_url", image_url: { url } };
 }
 
+/** A message's content: its files, then its text, or only the text when it has no files. */
+function withText<T>(files: Attachment[] | undefined, block: (file: Attachment) => T, text: string): string | (T | { type: "text"; text: string })[] {
+  return files?.length ? [...files.map(block), { type: "text", text }] : text;
+}
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
 export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
@@ -179,8 +184,8 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
           messages: [
-            ...(request.history ?? []),
-            { role: "user", content: request.attachments?.length ? [...request.attachments.map(claudeFile), { type: "text", text: request.prompt }] : request.prompt },
+            ...(request.history ?? []).map((t) => ({ role: t.role, content: withText(t.attachments, claudeFile, t.content) })),
+            { role: "user", content: withText(request.attachments, claudeFile, request.prompt) },
             ...steps(request.toolResults).flatMap((step): Anthropic.MessageParam[] => [
               { role: "assistant", content: step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
               { role: "user", content: step.map((t) => ({ type: "tool_result", tool_use_id: t.id, content: t.result })) },
@@ -232,8 +237,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
     async complete(request) {
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
-        ...(request.history ?? []),
-        { role: "user", content: request.attachments?.length ? [...request.attachments.map(openaiFile), { type: "text", text: request.prompt }] : request.prompt },
+        ...(request.history ?? []).map((t) => ({ role: t.role, content: withText(t.attachments, openaiFile, t.content) })),
+        { role: "user", content: withText(request.attachments, openaiFile, request.prompt) },
         ...steps(request.toolResults).flatMap((step) => [
           { role: "assistant", content: null, tool_calls: step.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } })) },
           ...step.map((t) => ({ role: "tool", tool_call_id: t.id, content: t.result })),

@@ -331,8 +331,6 @@
     },
     "turn": {
       "type": "object",
-      "minProperties": 1,
-      "maxProperties": 1,
       "additionalProperties": false,
       "properties": {
         "user": {
@@ -350,7 +348,42 @@
             "number",
             "boolean"
           ]
+        },
+        "attach": {
+          "description": "Images (PNG, JPEG, GIF, WebP) and PDFs the user sent with this message, as paths from this file.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "user"
+          ]
+        },
+        {
+          "required": [
+            "assistant"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "assistant",
+          "attach"
+        ]
       }
     },
     "toolResult": {

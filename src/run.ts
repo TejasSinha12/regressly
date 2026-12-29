@@ -229,7 +229,7 @@ export function requestOf(suite: Suite, c: Case): Request {
   const history = c.history ?? suite.history ?? [];
   return {
     system: suite.system === undefined ? undefined : render(suite.system, c.vars, where),
-    ...(history.length ? { history: history.map((turn) => ({ role: turn.role, content: render(turn.content, c.vars, where) })) } : {}),
+    ...(history.length ? { history: history.map((turn) => ({ ...turn, content: render(turn.content, c.vars, where) })) } : {}),
     prompt: render(suite.prompt, c.vars, where),
     temperature: suite.temperature,
     maxTokens: suite.maxTokens,

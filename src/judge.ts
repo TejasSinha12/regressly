@@ -21,18 +21,23 @@ const inside = (text: string) => text.replace(/<(\/?)(rule|question|answer|earli
  * `toolCalls` are the tools the assistant asked to call, so a rule like "looks the order up before answering" can
  * be graded. `toolResults` are what the tools already gave back, so it can see whether an answer sticks to them.
  * `attachments` are the images and PDFs the question came with: the judge must see them to say if they were read right.
+ * Those of earlier messages come before them, and each message names its own.
  */
 export function judgeRequest(rule: string, prompt: string, answer: string, history: Turn[] = [], toolCalls: ToolCall[] = [], toolResults: ToolResult[] = [], attachments: Attachment[] = []): Request {
+  const names = (list: Attachment[]) => list.map((a) => inside(a.name)).join(", ");
+  const before = history.flatMap((t) => t.attachments ?? []);
+  const all = [...before, ...attachments];
   const earlier = history.length
-    ? `<earlier_messages>\n${history.map((t) => `${t.role}: ${inside(t.content)}`).join("\n\n")}\n</earlier_messages>\n\n`
+    ? `<earlier_messages>\n${history.map((t) => `${t.role}${t.attachments?.length ? ` (sent ${names(t.attachments)})` : ""}: ${inside(t.content)}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";
   const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => inside(formatToolCall(c, 2000))).join("\n")}\n</tool_calls>` : "";
   const results = toolResults.length ? `<tool_results>\n${toolResults.map((t) => inside(`${formatToolCall(t, 2000)} returned:\n${t.result}`)).join("\n\n")}\n</tool_results>\n\n` : "";
-  const files = attachments.length ? `The question came with ${attachments.length === 1 ? "this file" : `these ${attachments.length} files`}, which you see too: ${attachments.map((a) => inside(a.name)).join(", ")}.\n\n` : "";
+  const sent = before.length ? `You see the ${before.length === 1 ? "file" : `${before.length} files`} of the earlier messages too${attachments.length ? ", first" : ""}: ${names(before)}.\n\n` : "";
+  const files = attachments.length ? `The question came with ${attachments.length === 1 ? "this file" : `these ${attachments.length} files`}, which you see too: ${names(attachments)}.\n\n` : "";
   return {
     system: JUDGE_SYSTEM,
-    ...(attachments.length ? { attachments } : {}),
-    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}${files}<question>\n${inside(prompt)}\n</question>\n\n${results}<answer>\n${inside(answer)}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
+    ...(all.length ? { attachments: all } : {}),
+    prompt: `<rule>\n${rule}\n</rule>\n\n${earlier}${sent}${files}<question>\n${inside(prompt)}\n</question>\n\n${results}<answer>\n${inside(answer)}\n</answer>${calls}\n\nDoes the answer follow the rule? PASS or FAIL, then why.`,
     temperature: 0,
     // room for thinking models to reason before the verdict
     maxTokens: 8000,

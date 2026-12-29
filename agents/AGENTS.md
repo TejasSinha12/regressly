@@ -16,7 +16,7 @@ too: `vars: { article: { file: fixtures/article.txt } }`. Values every case shar
 `model: exec:python app/answer.py` tests the whole app instead of one prompt: the prompt is the command's standard input, what
 it prints is the answer. Such answers are not saved; compare with a run saved by `--out`, not with a branch.
 For apps that read images or PDFs, `attach: fixtures/receipt.jpg` (or a list) in a case, or at the top of the file, sends the
-files with the prompt; use only files the user may share.
+files with the prompt, and next to a `user:` message in `history:` with that message; use only files the user may share.
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a

@@ -3,12 +3,13 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { mediaType, type Attachment } from "../src/attach.js";
 import { cacheKey } from "../src/cache.js";
 import { suitesAtRef } from "../src/git.js";
 import { judgeRequest } from "../src/judge.js";
-import { openaiCompatibleProvider } from "../src/providers.js";
+import { anthropicProvider, openaiCompatibleProvider } from "../src/providers.js";
 import { requestOf } from "../src/run.js";
 import { parseSuite, type ReadText } from "../src/suite.js";
 
@@ -72,6 +73,56 @@ describe("attach", () => {
     ]);
     await provider.complete(request);
     expect(body.messages[0].content).toBe("What is it?");
+  });
+
+  describe("in an earlier message of a chat", () => {
+    const chat = (rest: string) => `prompt: And the tax?\nexpect: [{ max-words: 9 }]\n${rest}`;
+    const turn = "history:\n  - { user: 'Read {{what}}.', attach: '{{photo}}' }\n  - assistant: Done.\n";
+    const both = chat(`${turn}cases:\n  - { name: shared, vars: { what: it, photo: a.png } }\n  - { name: no photo, vars: { what: it, photo: "" } }\n  - { name: own, history: [{ user: See, attach: [photos/b.jpg, c.pdf] }, { assistant: Yes }], attach: a.png }\n`);
+    const requests = () => suite(both).cases.map((c) => requestOf(suite(both), c));
+
+    it("belongs to that message, and its path can use the case's vars", () => {
+      expect(requests()[0].history).toEqual([{ role: "user", content: "Read it.", attachments: [photo] }, { role: "assistant", content: "Done." }]);
+      expect(requests()[1].history).toEqual([{ role: "user", content: "Read it." }, { role: "assistant", content: "Done." }]);
+      expect(requests()[2].history![0].attachments!.map((a) => a.name)).toEqual(["b.jpg", "c.pdf"]);
+      expect(requests()[2].attachments).toEqual([photo]);
+    });
+
+    it("says which message has a mistake", () => {
+      const one = (history: string) => () => suite(chat(`cases: [{ name: x, history: ${history} }]`));
+      expect(one("[{ user: a, attach: no.png }, { assistant: b }]")).toThrow('case "x", history message 1: "attach" points to no.png');
+      expect(one("[{ user: a }, { assistant: b, attach: a.png }]")).toThrow(/history message 2: "attach" goes with a user's message/);
+      expect(one("[{ attach: a.png }, { assistant: b }]")).toThrow(/history message 1: "history" must be a list/);
+    });
+
+    it("is sent there by both kinds of providers, and only as the API knows it", async () => {
+      const sent: any[] = [];
+      const fetchImpl = (async (_: unknown, init: RequestInit) => {
+        sent.push(JSON.parse(init.body as string));
+        return new Response(JSON.stringify({ choices: [{ message: { content: "2" } }], content: [{ type: "text", text: "2" }], usage: { input_tokens: 1, output_tokens: 1 } }), { headers: { "content-type": "application/json" } });
+      }) as unknown as typeof fetch;
+      await openaiCompatibleProvider("openai:x", "x", "http://test/v1", "k", fetchImpl).complete(requests()[0]);
+      await anthropicProvider("claude-haiku-5-5", new Anthropic({ apiKey: "test", fetch: fetchImpl })).complete(requests()[0]);
+      const rest = [{ role: "assistant", content: "Done." }, { role: "user", content: "And the tax?" }];
+      expect(sent[0].messages).toEqual([{ role: "user", content: [{ type: "image_url", image_url: { url: `data:image/png;base64,${PNG}` } }, { type: "text", text: "Read it." }] }, ...rest]);
+      expect(sent[1].messages).toEqual([{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: PNG } }, { type: "text", text: "Read it." }] }, ...rest]);
+    });
+
+    it("changes the key of a saved answer only when there is a file", () => {
+      const [withPhoto, without] = requests();
+      expect(cacheKey("openai:x", withPhoto)).not.toBe(cacheKey("openai:x", without));
+      const newer = { ...withPhoto, history: [{ ...withPhoto.history![0], attachments: [{ ...photo, data: JPG }] }, withPhoto.history![1]] };
+      expect(cacheKey("openai:x", newer)).not.toBe(cacheKey("openai:x", withPhoto));
+      expect(cacheKey("openai:x", { ...without, history: without.history!.map((t) => ({ ...t, attachments: [] })) })).toBe(cacheKey("openai:x", without));
+    });
+
+    it("is seen by the judge, before the question's own files", () => {
+      const r = requests()[2];
+      const asked = judgeRequest("is right", r.prompt, "2", r.history, [], [], r.attachments);
+      expect(asked.attachments!.map((a) => a.name)).toEqual(["b.jpg", "c.pdf", "a.png"]);
+      expect(asked.prompt).toContain("user (sent b.jpg, c.pdf): See");
+      expect(asked.prompt).toContain("You see the 2 files of the earlier messages too, first: b.jpg, c.pdf.");
+    });
   });
 
   it("is part of what a saved answer is found by", () => {

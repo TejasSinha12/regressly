@@ -57,7 +57,8 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
           if (free) plan.saved++;
           else {
             plan.tokens += aboutTokens(textOf(request));
-            if (request.attachments) plan.files = (plan.files ?? 0) + request.attachments.length;
+            const files = [request, ...(request.history ?? [])].reduce((n, m) => n + (m.attachments?.length ?? 0), 0);
+            if (files) plan.files = (plan.files ?? 0) + files;
           }
         }
       }
