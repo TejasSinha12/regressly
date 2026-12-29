@@ -470,7 +470,7 @@ cases:
   refund paid twice: `tool-call: { name: refund_order, times: 1 }`.
 - `no-tool-call: [names]` fails if the model called any of them; `no-tool-call: true` fails on any tool call.
 - `tools:` takes Claude's shape (`name`, `description`, `input_schema`), OpenAI's (`parameters`), or OpenAI's
-  `{ type: function, function: {...} }` entries, so definitions can be pasted from the app. `{ file: tools.json }`
+  `type: function` entries of its chat and Responses APIs, so definitions can be pasted from the app. `{ file: tools.json }`
   reads a list, or a request body with a `tools` list, from JSON or YAML. For tools kept in code, see below.
 - A tool check can only name a tool in the file's `tools:`, so a typo fails before any model call, and
   `regressly test --list` shows the tools each file loaded.

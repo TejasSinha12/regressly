@@ -515,6 +515,19 @@ describe("a case that sends nothing", () => {
   });
 });
 
+describe("tools as OpenAI's Responses API and Claude write them", () => {
+  it("may say their type beside the name", () => {
+    const tools = parseSuite(`prompt: Hi
+tools:
+  - { type: function, name: search, description: Find sources, parameters: { type: object, properties: { q: { type: string } } }, strict: true }
+  - { type: custom, name: book, input_schema: { type: object, properties: {} } }
+cases: [{ expect: [{ no-tool-call: true }] }]`, "t.yaml").tools;
+    expect(tools).toEqual([{ name: "search", description: "Find sources", schema: { type: "object", properties: { q: { type: "string" } } } }, { name: "book", schema: { type: "object", properties: {} } }]);
+    // a tool the provider runs itself has no schema a test could send to another model
+    expect(() => parseSuite("prompt: Hi\ntools: [{ type: web_search_20260209, name: web_search }]\ncases: [{ expect: [{ contains: a }] }]", "t.yaml")).toThrow(/unknown field "type"/);
+  });
+});
+
 describe("app-files", () => {
   const files = (value: string) => parseSuite(`prompt: Hi\napp-files: ${value}\ncases: [{ expect: [{ contains: a }] }]`, "regressly/a.yaml").appFiles;
   it("are paths from the test file, inside the project", () => {

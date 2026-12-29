@@ -521,3 +521,30 @@ example = "not this"
     expect(() => extractPrompt(source, "example", "app/db.py")).toThrow(/no function, variable or field called "example"/);
   });
 });
+
+describe("tool lists in files of their own", () => {
+  it("are listed with the line a test needs", async () => {
+    const dir = await mkdtemp(join(process.cwd(), "test/tmp-tools-"));
+    try {
+      const tool = { type: "function", name: "search", parameters: { type: "object", properties: {} } };
+      const files: Record<string, unknown> = {
+        "app/tools.json": [tool],
+        "app/request.json": { model: "x", tools: [{ name: "book", input_schema: { type: "object" } }] },
+        // a test file, one tool alone, which tools: { file } can't read, and an API's description
+        "checks/a.yaml": { prompt: "Hi", tools: [tool], cases: [] },
+        "app/one.json": tool,
+        "app/api.json": { paths: { "/a": { get: { parameters: [{ name: "q", in: "query" }] } } } },
+      };
+      for (const [file, data] of Object.entries(files)) {
+        await mkdir(join(dir, file, ".."), { recursive: true });
+        await writeFile(join(dir, file), JSON.stringify(data));
+      }
+      const found = await scan([dir]);
+      expect(found.map((f) => [f.file.split("/").slice(2).join("/"), f.name, f.tools])).toEqual([["app/request.json", "", ["book"]], ["app/tools.json", "", ["search"]]]);
+      const text = formatScan(found);
+      expect(text).toContain(`${basename(dir)}/app/tools.json  (1 tool: search)\n    tools: { file: ../${found[1].file} }`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

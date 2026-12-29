@@ -413,7 +413,7 @@ const TOOL_SHAPE = `each tool needs a name, and may have a description and input
 
 /**
  * The tools a test offers the model, as the app defines them. Claude's shape (input_schema), OpenAI's shape
- * (parameters) and OpenAI's full `{ type: function, function: {...} }` entries all work, so a definition can be
+ * (parameters) and OpenAI's `type: function` entries, of its chat API and of its Responses API, all work, so a definition can be
  * pasted from the app as it is.
  */
 function toolsOf(value: unknown, where: string, read: ReadText): Tool[] {
@@ -460,7 +460,9 @@ function oneTool(entry: unknown, at: string): Tool {
   if (t && typeof t === "object" && t.type === "function" && t.function && typeof t.function === "object") t = t.function as Record<string, unknown>;
   if (!t || typeof t !== "object" || Array.isArray(t) || typeof t.name !== "string") throw new SuiteError(`${at}: ${TOOL_SHAPE}`);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new SuiteError(`${at}: tool name "${t.name}" may only use letters, digits, _ and -, up to 64 characters`);
-  const extra = Object.keys(t).filter((k) => !["name", "description", "input_schema", "parameters", "strict"].includes(k));
+  // OpenAI's Responses API has type: function beside the name; Claude's own word for such a tool is custom
+  const plain = t.type === "function" || t.type === "custom";
+  const extra = Object.keys(t).filter((k) => !(k === "type" && plain) && !["name", "description", "input_schema", "parameters", "strict"].includes(k));
   if (extra.length) throw new SuiteError(`${at} ("${t.name}"): unknown field ${extra.map((k) => `"${k}"`).join(", ")}; ${TOOL_SHAPE}`);
   if (t.description !== undefined && typeof t.description !== "string") throw new SuiteError(`${at} ("${t.name}"): "description" must be text`);
   const schema = t.input_schema ?? t.parameters ?? { type: "object", properties: {} };

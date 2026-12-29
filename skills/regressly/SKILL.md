@@ -119,7 +119,7 @@ the TODO check, which fails until you do, and add cases.
   file that defines the tool or list, not one that only imports it. `import type` is never followed.
   When scan says it can't read one (an enum or type from a package, a zod method it doesn't know, a default made by code),
   copy the definitions: Claude's shape (`name`, `description`,
-  `input_schema`), OpenAI's (`parameters`) and OpenAI's `{ type: function, function: {...} }` entries all work.
+  `input_schema`), OpenAI's (`parameters`) and OpenAI's `type: function` entries of its chat and Responses APIs all work.
   regressly never runs the tools; it records which ones the model asked to call and with what arguments, and
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
 

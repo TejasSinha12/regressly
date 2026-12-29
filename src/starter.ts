@@ -51,7 +51,7 @@ export function starterFile(p: FoundPrompt, found: FoundPrompt[], options: { up:
   lines.push("", `${system ? "system" : "prompt"}: ${promptRef(p, options.up)}`);
   if (system) lines.push('prompt: "{{question}}"');
   if (p.returns) lines.push(`# ${p.name} returns a prompt in ${p.returns} places; this is the first. Add return: 2 (and so on) for another.`);
-  if (tools.length) lines.push("", "# the tools the app gives the model with it, if it does", ...tools.map((t) => `# tools: { file: ${options.up}/${t.file}, name: ${t.name}${t.strict ? ", strict: true" : ""} }`));
+  if (tools.length) lines.push("", "# the tools the app gives the model with it, if it does", ...tools.map((t) => `# tools: { file: ${options.up}/${t.file}${t.name ? `, name: ${t.name}` : ""}${t.strict ? ", strict: true" : ""} }`));
   if (answers.length) lines.push("", "# the JSON the app asks for, if it does", ...answers.map((a) => `# output-schema: { file: ${options.up}/${a.file}, name: ${a.name} }`));
   lines.push("", "# checks every case must pass", "expect:", "  - max-words: 300", "", "cases:", "  - name: first case");
   if (vars.length) lines.push("    vars:", ...vars.map((v) => `      ${key(v)}: ${system && v === "question" ? "TODO a question the app gets" : '""'}${p.filled?.[v] ? `  # the app fills it with ${p.filled[v].replace(/\s+/g, " ")}; give it a fixed value` : ""}`));

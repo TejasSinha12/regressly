@@ -4,7 +4,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { answerSchema } from "./answer.js";
 import { CodeError, definitionLine, extractPrompt, placesOf, placesOfWord, returnedTool, languageOf } from "./code.js";
-import { configPrompts, isConfigFile } from "./config-prompts.js";
+import { parse } from "yaml";
+import { configPrompts, isConfigFile, NOT_CONFIG } from "./config-prompts.js";
 import { type Blocks, includeFrom } from "./jinja.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
 import { isPromptFile, readPromptFile } from "./promptfiles.js";
@@ -63,6 +64,20 @@ const TOOLS_NAME = /tools$|functions$/i;
 
 /** A React component, such as a toolbar called Tools: a capital first letter in a .tsx or .jsx file. */
 const isComponent = (name: string, path: string) => /\.[jt]sx$/.test(path) && /^[A-Z][a-z]/.test(name);
+
+/** The tools in a JSON or YAML file that a test can read with tools: { file }: a list, or a request body with one. */
+function toolFile(text: string, path: string): string[] | undefined {
+  if (NOT_CONFIG.test(path) || !/["']?(?:parameters|input_schema)["']?\s*:/.test(text)) return undefined;
+  let data: unknown;
+  try {
+    data = parse(text, { merge: true, logLevel: "error" });
+  } catch {
+    return undefined;
+  }
+  // a test file of regressly may have the tools written out
+  if (data && typeof data === "object" && "cases" in data) return undefined;
+  return Array.isArray(data) || (data && typeof data === "object" && Array.isArray((data as { tools?: unknown }).tools)) ? toolNames(data, "") : undefined;
+}
 
 /** The tool names in a value, when it is a tool, a list of tools, or a request body with a "tools" list. */
 function toolNames(value: unknown, name: string): string[] | undefined {
@@ -420,7 +435,10 @@ export async function scan(paths: string[], sure?: Set<string>): Promise<FoundPr
   }
   for (const file of [...new Set(configs)].sort()) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    for (const p of configPrompts(await readFile(file, "utf8"), rel, (text, key) => looksLikePrompt(text, key, []))) {
+    const text = await readFile(file, "utf8");
+    const tools = toolFile(text, rel);
+    if (tools) found.push({ file: rel, line: 1, name: "", vars: [], preview: "", tools });
+    for (const p of configPrompts(text, rel, (text, key) => looksLikePrompt(text, key, []))) {
       const { vars, single, jinja, unreadable } = readPromptFile(p.text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
       found.push({ file: rel, line: p.line, name: p.name, config: true, vars, preview: preview(p.text), ...(single ? { single } : {}), ...(jinja ? { jinja: blocks } : {}), ...(unreadable ? { unreadable } : {}) });
     }
@@ -496,8 +514,8 @@ export function formatScan(found: FoundPrompt[], testsDir = "regressly"): string
   if (readableTools.length) {
     lines.push(`Found ${readableTools.length} tool list${readableTools.length === 1 ? "" : "s"} the app gives the model:`, "");
     for (const t of readableTools) {
-      lines.push(`  ${t.file}:${t.line}  ${t.name}  (${t.tools!.length} tool${t.tools!.length === 1 ? "" : "s"}: ${t.tools!.join(", ")})`);
-      lines.push(`    tools: { file: ${up}/${t.file}, name: ${t.name}${t.strict ? ", strict: true" : ""} }`, "");
+      lines.push(`  ${t.file}${t.name ? `:${t.line}  ${t.name}` : ""}  (${t.tools!.length} tool${t.tools!.length === 1 ? "" : "s"}: ${t.tools!.join(", ")})`);
+      lines.push(`    tools: { file: ${up}/${t.file}${t.name ? `, name: ${t.name}` : ""}${t.strict ? ", strict: true" : ""} }`, "");
     }
   }
   const builtTools = toolLists.filter((t) => t.unreadable);

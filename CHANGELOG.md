@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Tools in the shape of OpenAI's Responses API (`type: function` beside the name) work as they are, and `scan` lists the tool
+  lists an app keeps in JSON or YAML files.
 - Fixed: in Python, a line inside a long text (`total = excluded.total"""` in SQL) was read as a definition, so `scan` listed the
   code after it as a prompt, and a test could read that instead of the real prompt of the same name.
 - `azure:<deployment>` models, for OpenAI models on Azure.

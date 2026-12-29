@@ -42,7 +42,7 @@ export function configText(text: string, name: string, path: string): string {
 /** The last key of a prompt: system, instructions, reply_prompt, plannerInstructions, instance_template. */
 const PROMPT_KEY = /(?:^|_)(?:system|instructions?|prompt|persona|system_message)$|[a-z](?:Prompt|Instructions?|Persona|SystemMessage)$|(?:prompt|system|instance|user)_?template$/i;
 /** Translations of the app's own screens, saved runs and data. A prompt in there is one that was sent, not one the app sends. */
-const NOT_CONFIG = /(?:^|[\\/])(?:locales?|i18n|lang|translations?|logs?|results?|trajector(?:y|ies)|datasets?|benchmark[\w-]*|evals?|cassettes|snapshots|openapi)[\\/]|(?:^|[\\/])(?:package(?:-lock)?|tsconfig[\w.-]*|pnpm-lock|composer|openapi|swagger)\.\w+$/i;
+export const NOT_CONFIG = /(?:^|[\\/])(?:locales?|i18n|lang|translations?|logs?|results?|trajector(?:y|ies)|datasets?|benchmark[\w-]*|evals?|cassettes|snapshots|openapi)[\\/]|(?:^|[\\/])(?:package(?:-lock)?|tsconfig[\w.-]*|pnpm-lock|composer|openapi|swagger)\.\w+$/i;
 
 export interface ConfigPrompt {
   name: string;
