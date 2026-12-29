@@ -88,7 +88,8 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   schema, `{ file: schema.json }`, or `{ file: ../app/models.py, name: Ticket }` for the Pydantic model, TypedDict or zod schema a
   helper like `parse()`, `zodResponseFormat` or `generateObject` is given). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.
-- If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases. Unchanged
+- If results change from run to run, `npx regressly test --repeat 5 --no-cache` names the flaky cases (add
+  `--pass-rate 80` only when the user says one slip in five is fine). Unchanged
   cases are cached and cost nothing to rerun. `npx regressly cache clear --unused 30` deletes old saved answers.
 - To choose a model, give `--model` several times: a table compares them, with the cases that tell them apart (`--html models.html`: the full
   answers next to each other). Paid calls

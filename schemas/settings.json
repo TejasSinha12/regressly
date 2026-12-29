@@ -67,6 +67,20 @@
         }
       ]
     },
+    "pass-rate": {
+      "description": "With --repeat, a case passes when this percent of its runs do (default 100).",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\d+(\\.\\d+)?\\s*%?\\s*$"
+        }
+      ]
+    },
     "budget": {
       "description": "Stop calling models once a run has spent this many US dollars.",
       "anyOf": [

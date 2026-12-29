@@ -88,3 +88,10 @@ describe("--filter given twice (built)", () => {
     expect((await cli("test", "many.yaml", "--filter", "zebra", "--filter", "lion")).stderr).toContain('contains "zebra" or "lion"');
   });
 });
+
+describe("--pass-rate (built)", () => {
+  it("needs a percent, and several runs", async () => {
+    expect((await cli("test", "--repeat", "5", "--pass-rate", "0.8")).stderr).toContain("--pass-rate takes a percent from 1 to 100");
+    expect((await cli("test", "--pass-rate", "80")).stderr).toContain("add --repeat, e.g. --repeat 5 --pass-rate 80");
+  });
+});

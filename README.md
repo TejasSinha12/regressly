@@ -873,6 +873,7 @@ concurrency: 8
 tests: [prompts/tests]                   # where the test files are (default: ./regressly)
 max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
 max-slower: 50                           # with --compare, fail if the median answer got 50% slower
+pass-rate: 80                            # with --repeat, a case passes when 80% of its runs do
 budget: 0.50                             # stop calling models once a run has spent this many US dollars
 env: .env                                # read API keys from this file, when it exists
 prices:                                  # US dollars per million tokens
@@ -897,6 +898,7 @@ regressly test [files or folders]   run tests (default ./regressly)
     --list                    show the files and cases that would run, without calling a model
                               (with --verbose, the full text each case sends)
     --repeat <n>              run every case n times; a case passes only if every run passes
+    --pass-rate <pct>         with --repeat, a case passes when this percent of its runs do
     --no-cache                call the model even for unchanged cases
     --markdown <file>         also write a Markdown summary (PR comment, GitHub job summary)
     --junit <file>            also write a JUnit XML report (GitLab, Jenkins, CircleCI, Azure...)
@@ -1055,6 +1057,9 @@ regressly/example.yaml  example  echo
 
 **Flaky answers.** A case that passes once can still fail one time in three. `--repeat 5 --no-cache` runs each case
 five times and lists the ones that passed some runs and failed others.
+
+A case fails when any run fails. Where one slip in five is fine, say so: `--repeat 5 --pass-rate 80` passes a case that
+passes 4 of its 5 runs, and still lists it as flaky. `pass-rate: 80` in `.regressly.yaml` sets it for every run with `--repeat`.
 
 Exit codes: `0` all good, `1` a case failed (or, with `--compare`, something got worse), `2` the run couldn't start.
 

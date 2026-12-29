@@ -285,6 +285,7 @@ Good cases:
   report setting at that file; failures the baseline also had are marked as known.
 - If a case passes on one run and fails on the next, run `npx regressly test --repeat 5 --no-cache` to see which
   cases are flaky, then make the prompt more reliable or the check less brittle.
+  `--pass-rate 80` lets a case pass with 4 of 5 runs: only when the user says such a slip is fine, never to turn a red run green.
 - Answers are cached: a case whose model, prompt and settings didn't change costs nothing the second time. Use
   `--no-cache` only when you need fresh answers. Don't delete `.regressly/cache` by hand: `npx regressly cache clear
   --unused 30` removes answers no run has used for 30 days, and the user pays again for whatever is deleted.

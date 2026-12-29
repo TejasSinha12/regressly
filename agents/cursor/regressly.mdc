@@ -36,7 +36,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    `--max-slower 50 --no-cache` when speed matters (median answer time of the same cases). `--html report.html`
    writes one page with every case and its full answer for the user to read.
    `--budget 0.50` stops calling models once a run has spent that many dollars (paid answers are saved).
-4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache`.
+4. Unchanged cases are cached and free to rerun. For answers that change between runs, use `--repeat 5 --no-cache` (`--pass-rate 80` only if the user accepts such slips).
    To choose a model, give `--model` several times (paid calls: cases x models): a table compares them, with the cases that differ (`--html models.html` shows the answers next to each other).
 5. Shared defaults and prices for models without a built-in price go in `.regressly.yaml` (never guess a price). API keys in
    the app's `.env`: run with `--env .env` instead of opening that file, and never put keys in test files. On

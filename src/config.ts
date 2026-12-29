@@ -13,6 +13,7 @@ import { closest } from "./typo.js";
  *   tests: [prompts/tests]                   # where the test files are (default: regressly)
  *   max-cost-increase: 20                    # with --compare, fail if the same tests cost 20% more
  *   max-slower: 50                           # with --compare, fail if answers got 50% slower (median)
+ *   pass-rate: 80                            # with --repeat, a case passes when 80% of its runs do
  *   budget: 0.50                             # stop calling models once a run has spent this many US dollars
  *   env: .env                                # read API keys from this file, when it exists
  *   prices:                                  # US dollars per million tokens, for models regressly
@@ -27,6 +28,8 @@ export interface Config {
   maxCostIncrease?: number;
   /** With a comparison: fail when the median answer time rose more than this many percent. */
   maxSlower?: number;
+  /** With --repeat: the percent of a case's runs that must pass. */
+  passRate?: number;
   /** The most one run may spend on model calls, in US dollars. */
   budget?: number;
   /** A .env file to read API keys from. */
@@ -43,7 +46,7 @@ export class ConfigError extends Error {}
 
 export const CONFIG_FILES = [".regressly.yaml", ".regressly.yml"];
 // a new setting also goes in schemas/settings.json, which editors read
-export const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "budget", "env", "prices"];
+export const KEYS = ["model", "judge-model", "concurrency", "tests", "max-cost-increase", "max-slower", "pass-rate", "budget", "env", "prices"];
 
 export function parseConfig(text: string, file: string): Config {
   let raw: unknown;
@@ -82,6 +85,10 @@ export function parseConfig(text: string, file: string): Config {
     if (p === undefined) throw new ConfigError(`${file}: "max-slower" must be a percent of 0 or more, e.g. 50`);
     config.maxSlower = p;
   }
+  if (c["pass-rate"] !== undefined) {
+    config.passRate = passRateOf(c["pass-rate"]);
+    if (config.passRate === undefined) throw new ConfigError(`${file}: "pass-rate" must be a percent above 0, up to 100, e.g. 80`);
+  }
   if (c.budget !== undefined) {
     config.budget = amountOf(c.budget);
     if (config.budget === undefined) throw new ConfigError(`${file}: "budget" must be US dollars above 0, e.g. 0.50`);
@@ -104,6 +111,12 @@ export function amountOf(value: unknown): number | undefined {
 export function percentOf(value: unknown): number | undefined {
   const n = typeof value === "number" ? value : typeof value === "string" && /^\s*\d+(\.\d+)?\s*%?\s*$/.test(value) ? parseFloat(value) : NaN;
   return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/** A percent above 0 and up to 100. A share like 0.8 is refused: read as 0.8% it would let nearly everything pass. */
+export function passRateOf(value: unknown): number | undefined {
+  const p = percentOf(value);
+  return p !== undefined && p >= 1 && p <= 100 ? p : undefined;
 }
 
 function pricesOf(value: unknown, file: string): Prices {

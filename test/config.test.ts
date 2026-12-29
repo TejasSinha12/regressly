@@ -24,6 +24,11 @@ describe("config", () => {
     for (const bad of ["0", "-1", "lots"]) expect(() => parseConfig(`budget: ${bad}`, "c.yaml")).toThrow(/"budget" must be US dollars above 0/);
   });
 
+  it("reads pass-rate as a percent, and refuses a share", () => {
+    expect(parseConfig("pass-rate: 80%", "c.yaml").passRate).toBe(80);
+    for (const bad of ["0", "0.8", "101", "most"]) expect(() => parseConfig(`pass-rate: ${bad}`, "c.yaml")).toThrow(/"pass-rate" must be a percent above 0, up to 100/);
+  });
+
   it("reads max-slower as a number or a percent", () => {
     expect(parseConfig("max-slower: 50", "c.yaml").maxSlower).toBe(50);
     expect(parseConfig('max-slower: "75%"', "c.yaml").maxSlower).toBe(75);

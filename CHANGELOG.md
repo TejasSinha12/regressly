@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `--repeat 5 --pass-rate 80` passes a case when 80% of its runs do; `pass-rate:` in `.regressly.yaml` sets it for the project.
 - `app-files: ../app` in a test file names the code behind `exec:` or a `run:` check: `--watch` runs again when it is saved, and
   the workflow of `init --ci` runs when a pull request changes it.
 - `regressly import` brings over promptfoo's `exec:` providers, and the images and PDFs in its chat prompts.

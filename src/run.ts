@@ -73,8 +73,10 @@ export interface RunOptions {
   concurrency?: number;
   /** Grades `judge` checks, over each suite's judge-model. Default: the suite's own model, not --model, so scores stay comparable when you try another model. */
   judgeModel?: string;
-  /** Run every case this many times (default 1). A case passes only if every run passes. */
+  /** Run every case this many times (default 1). A case passes only if every run passes, or as many as passRate asks. */
   repeat?: number;
+  /** The percent of a case's runs that must pass (default 100). */
+  passRate?: number;
   /** Dollars per million tokens by "provider:model", from .regressly.yaml. Wins over built-in prices. */
   prices?: Prices;
   /** Reuse saved answers for unchanged cases. The echo model and exec: commands are never cached. */
@@ -294,17 +296,22 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
 
 /**
  * Fold the runs of one case into a single result. It shows the first failing run (or the first run when all
- * passed), and adds up tokens and cost, since every run was a real call.
+ * passed), and adds up tokens and cost, since every run was a real call. With a `passRate` below 100, a case that passed
+ * often enough shows a run that passed.
  */
-export function mergeRuns(runs: CaseResult[]): CaseResult {
+export function mergeRuns(runs: CaseResult[], passRate = 100): CaseResult {
   if (runs.length === 1) return runs[0];
   const passes = runs.filter((r) => r.pass).length;
-  // a real failing answer tells more than a failed call
-  const shown = runs.find((r) => !r.pass && !r.error) ?? runs.find((r) => !r.pass) ?? runs[0];
+  const enough = (n: number) => 100 * n >= passRate * runs.length;
+  const pass = enough(passes);
+  // a call that failed could have been the pass that was missing: then the case has no verdict, rather than a bad one
+  const open = !pass && enough(passes + runs.filter((r) => r.error).length);
+  // otherwise a real failing answer tells more than a failed call
+  const shown = runs.find((r) => (pass ? r.pass : open ? r.error : !r.pass && !r.error)) ?? runs[0];
   const total = (key: "inputTokens" | "outputTokens" | "cost") => sum(runs.map((r) => r[key]));
   return {
     ...shown,
-    pass: passes === runs.length,
+    pass,
     ms: median(runs.filter((r) => !r.error).map((r) => r.ms)),
     inputTokens: total("inputTokens"),
     outputTokens: total("outputTokens"),
@@ -350,12 +357,15 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
   });
 
   const results: CaseResult[] = [];
+  const allChecks: CheckResult[] = [];
   const suiteResults = suites.map((suite): SuiteResult => {
     const mine = rounds.filter((_, i) => jobs[i].suite === suite);
-    const cases = suite.cases.map((_, index) => mergeRuns(mine.filter((_, i) => i % suite.cases.length === index)));
+    const cases = suite.cases.map((_, index) => mergeRuns(mine.filter((_, i) => i % suite.cases.length === index), options.passRate));
     results.push(...cases);
     // quality counts the checks of every run, so a case that passes 2 runs of 3 scores between pass and fail
-    const checks = mine.flatMap((c) => c.checks);
+    // a case that passed often enough counts as passed whole: else a slip that is allowed would be a quality drop in --compare
+    const checks = mine.flatMap((c, i) => (cases[i % cases.length].pass ? cases[i % cases.length] : c).checks);
+    allChecks.push(...checks);
     return {
       name: suite.name,
       file: suite.file,
@@ -369,7 +379,6 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
     };
   });
 
-  const allChecks = rounds.flatMap((c) => c.checks);
   const cached = results.filter((c) => c.cached).length;
   return {
     version: 1,

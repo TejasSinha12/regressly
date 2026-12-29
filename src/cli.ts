@@ -9,7 +9,7 @@ import { type Attachment, bytesOf } from "./attach.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
 import { CheckError, describe, formatToolCall } from "./checks.js";
-import { amountOf, CONFIG_FILES, ConfigError, loadConfig, percentOf } from "./config.js";
+import { amountOf, CONFIG_FILES, ConfigError, loadConfig, passRateOf, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
 import { providerFor, ProviderError } from "./providers.js";
@@ -62,6 +62,7 @@ Usage
       --concurrency <n>          model calls at once (default 4)
       --judge-model <p:model>    model that grades "judge" checks (default: each file's judge-model, then its model)
       --repeat <n>               run every case n times; it passes only if every run passes
+      --pass-rate <pct>          with --repeat, a case passes when this percent of its runs do (e.g. 80)
       --markdown <file>          also write a Markdown summary, for a PR comment or $GITHUB_STEP_SUMMARY
       --junit <file>             also write a JUnit XML report, for GitLab, Jenkins, CircleCI and other CI tools
       --html <file>              also write a one-file HTML report with every case, its checks and full answer
@@ -102,7 +103,7 @@ Models
 
 Settings
   .regressly.yaml in the project folder sets defaults: model, judge-model, concurrency, tests (folders),
-  max-cost-increase, max-slower, budget, env, and prices (dollars per million tokens) for models regressly has no price for.
+  max-cost-increase, max-slower, pass-rate, budget, env, and prices (dollars per million tokens) for models regressly has no price for.
   Flags win over the file.
 
 Exit codes: 0 all good, 1 a test failed or quality dropped, 2 the run could not start
@@ -171,6 +172,9 @@ const CONFIG = `${editorLine("settings")}# regressly project settings. Every lin
 
 # with --compare, also fail if answers got this many percent slower (median time of the same cases)
 # max-slower: 50
+
+# with --repeat, a case passes when this percent of its runs do (default 100)
+# pass-rate: 80
 
 # stop calling models once a run has spent this many US dollars
 # budget: 0.50
@@ -311,6 +315,7 @@ async function test(args: string[], session?: Watching) {
       verbose: { type: "boolean" },
       "no-cache": { type: "boolean" },
       repeat: { type: "string" },
+      "pass-rate": { type: "string" },
       "judge-model": { type: "string" },
       markdown: { type: "string" },
       junit: { type: "string" },
@@ -390,6 +395,9 @@ async function test(args: string[], session?: Watching) {
   if (session) session.budget = budget;
   const repeat = values.repeat === undefined ? 1 : Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new UsageError("--repeat takes a number from 1 to 20");
+  const passRate = values["pass-rate"] === undefined ? config.passRate : passRateOf(values["pass-rate"]);
+  if (values["pass-rate"] !== undefined && passRate === undefined) throw new UsageError("--pass-rate takes a percent from 1 to 100, e.g. 80");
+  if (values["pass-rate"] !== undefined && repeat === 1) throw new UsageError("--pass-rate is for cases that run several times: add --repeat, e.g. --repeat 5 --pass-rate 80");
   let paths = positionals.length ? positionals : (config.tests ?? []);
   if (!paths.length) {
     if (!(await exists(DEFAULT_DIR))) throw new UsageError(`No ./${DEFAULT_DIR} folder. Create one with: regressly init`);
@@ -449,6 +457,7 @@ async function test(args: string[], session?: Watching) {
     budget,
     concurrency,
     repeat,
+    passRate,
     judgeModel: values["judge-model"],
     cache: values["no-cache"] ? undefined : fileCache(undefined, (error) => console.error(`Could not save answers for the next run, so it will pay for them again: ${error.message}`)),
     onCase: () => {

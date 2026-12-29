@@ -143,6 +143,22 @@ cases:
     expect(mixed.error).toBeUndefined();
   });
 
+  it("a pass rate lets a case slip now and then, without a quality drop, and has no verdict when a failed call could decide", async () => {
+    let n = 0;
+    const fake = (spec: string): Provider => ({ id: spec, complete: async (r) => ({ text: r.prompt === "a" && ++n === 2 ? "bad" : r.prompt, ms: 1 }) });
+    const two = parseSuite("model: x\nprompt: '{{q}}'\ncases: [{ name: a, vars: { q: a }, expect: [{ equals: a }] }, { name: b, vars: { q: b }, expect: [{ equals: b }] }]", "a.yaml");
+    const result = await run([two], { providerFor: fake, repeat: 5, passRate: 80, concurrency: 1 });
+    expect(result.suites[0].cases[0]).toMatchObject({ pass: true, passes: 4, runs: 5, flaky: true, output: "a" });
+    expect([result.quality, result.passed]).toEqual([100, 2]);
+
+    const of = (output: string, pass: boolean, error?: string) => ({ name: "a", pass, checks: [], output, ms: 1, ...(error ? { error } : {}) });
+    const [ok, bad, down] = [of("good", true), of("bad", false), of("", false, "rate limit")];
+    expect(mergeRuns([bad, ok, ok, ok, down], 60)).toMatchObject({ pass: true, output: "good" });
+    expect(mergeRuns([ok, bad, down], 60)).toMatchObject({ pass: false, error: "rate limit" });
+    expect(mergeRuns([ok, bad, bad, down], 80)).toMatchObject({ pass: false, output: "bad" });
+    expect(mergeRuns([ok, bad, bad, down], 80).error).toBeUndefined();
+  });
+
   it("prices a saved Claude answer that was saved without a price", () => {
     const saved = { text: "hi", ms: 1, inputTokens: 1_000_000, outputTokens: 0 };
     expect(withPrice("anthropic:claude-opus-5-6", saved).cost).toBeCloseTo(4);
