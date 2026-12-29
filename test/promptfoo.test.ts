@@ -45,6 +45,41 @@ describe("a promptfoo assertion", () => {
 });
 
 describe("fromPromptfoo", () => {
+  it("runs an exec: provider in the config's folder, with the prompt as its argument", () => {
+    const [m] = made("prompts: ['Q: {{q}}']\nproviders: ['exec: python chain.py --fast', 'python:provider.py', openai:gpt-x]\ntests: [{ vars: { q: hi }, assert: [{ type: contains, value: a }] }]");
+    expect(m.suite.model).toBe('exec:cd evals && python chain.py --fast "$(cat)"');
+    expect(m.text).toContain(`--model 'exec:cd evals && python chain.py --fast "$(cat)"' --model openai:gpt-x`);
+    expect(m.left).toEqual([
+      "provider exec: python chain.py --fast: the command gets the prompt as its argument, as in promptfoo, but not the options and context after it",
+      expect.stringMatching(/^provider python:provider\.py: to test your own code, write a script .* exec:<command>$/),
+    ]);
+  });
+
+  it("brings over the images and PDFs of a chat prompt", () => {
+    const chat = JSON.stringify([
+      { role: "system", content: "Read receipts." },
+      { role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,{{before}}" } }, { type: "text", text: "First?" }] },
+      { role: "assistant", content: "$5" },
+      { role: "user", content: [{ type: "text", text: "{{q}}" }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "{{photo}}" } }, { type: "document", source: { type: "base64", media_type: "application/pdf", data: "file://rules.pdf" } }] },
+    ]);
+    const tests = "tests: [{ vars: { q: Total?, before: file://a.png, photo: file://pics/b.jpg, notes: file://n.txt }, assert: [{ type: contains, value: '5' }] }]";
+    const [m] = made(`prompts: [file://chat.json]\nproviders: [openai:gpt-x]\n${tests}`, { "evals/chat.json": chat });
+    expect(m.left).toEqual([]);
+    expect(m.suite).toMatchObject({
+      system: "Read receipts.",
+      history: [{ user: "First?", attach: "{{before}}" }, { assistant: "$5" }],
+      prompt: "{{q}}",
+      attach: ["{{photo}}", "../evals/rules.pdf"],
+      cases: [{ vars: { q: "Total?", before: "../evals/a.png", photo: "../evals/pics/b.jpg", notes: { file: "../evals/n.txt" } } }],
+    });
+    const png = Buffer.from("\x89PNG\r\n\x1a\n", "latin1").toString("base64");
+    const [c] = parseSuite(m.text, "regressly/chat.yaml", { read: (_, encoding) => (encoding === "base64" ? png : "text") }).cases;
+    expect([c.history![0].attachments!.map((a) => a.name), c.attachments!.map((a) => a.name)]).toEqual([["a.png"], ["b.jpg", "rules.pdf"]]);
+    // audio, or an image at an address, is said and not dropped
+    const [odd] = made(`prompts: [file://chat.json]\nproviders: [openai:gpt-x]\n${tests}`, { "evals/chat.json": '[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"x"}}]}]' });
+    expect(odd.left[0]).toMatch(/^the chat has a message with a part regressly can't read/);
+  });
+
   const config = `description: Support
 prompts:
   - file://prompts/reply.txt
@@ -90,7 +125,7 @@ tests:
   });
 
   it("says what it left out, in the file too", () => {
-    expect(reply.left).toEqual(['python: it runs code, check.py; a run check can do that (case "long")', "provider my-provider.js: regressly has no such provider"]);
+    expect(reply.left).toEqual(['python: it runs code, check.py; a run check can do that (case "long")', expect.stringMatching(/^provider my-provider\.js: to test your own code, write a script/)]);
     expect(reply.text).toContain("# Not brought over:\n#   python: it runs code, check.py; a run check can do that (case \"long\")\n");
   });
 
@@ -144,5 +179,14 @@ describe("regressly import (built)", () => {
     expect((await cli("import", "evals/promptfooconfig.yaml")).stderr).toContain("already exists");
     expect(await readFile(join(dir, "regressly/say-a.yaml"), "utf8")).toBe(before);
     expect(await readdir(join(dir, "regressly"))).toHaveLength(2);
+  });
+
+  it("runs a promptfoo exec: script as promptfoo does", async () => {
+    await mkdir(join(dir, "my evals"));
+    await writeFile(join(dir, "my evals/chain.mjs"), 'import { basename } from "node:path";\nconsole.log(`${basename(process.cwd())}: ${process.argv[2]}`);\n');
+    await writeFile(join(dir, "my evals/pf.yaml"), "prompts: ['Run \"{{a}}\" $HOME']\nproviders: ['exec: node chain.mjs']\ntests: [{ vars: { a: it's }, assert: [{ type: equals, value: 'my evals: Run \"it''s\" $HOME' }] }]\n");
+    await cli("import", "my evals/pf.yaml");
+    const out = await cli("test", "regressly/run-a-home.yaml", "--verbose");
+    expect([out.code, out.stdout]).toEqual([0, expect.stringContaining("Cases 1/1 passed")]);
   });
 });

@@ -10,6 +10,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 - `app-files: ../app` in a test file names the code behind `exec:` or a `run:` check: `--watch` runs again when it is saved, and
   the workflow of `init --ci` runs when a pull request changes it.
+- `regressly import` brings over promptfoo's `exec:` providers, and the images and PDFs in its chat prompts.
 - An earlier message of a chat can have files: `- { user: Read this receipt., attach: fixtures/receipt.jpg }` in `history:`.
 - `model: exec:python app/answer.py` tests the whole app: the prompt is the command's standard input, what it prints is the
   answer. The app can also report the tools it called and what the answer cost.

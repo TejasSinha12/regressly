@@ -33,6 +33,18 @@ function modelOf(id: string): string | undefined {
   return Object.hasOwn(PROVIDERS, kind) && rest[0] ? `${PROVIDERS[kind]}:${rest.join(":")}` : undefined;
 }
 
+/** A word as a shell reads it: in quotes when it has more than letters, digits and what paths use. */
+const shellWord = (text: string) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
+
+/**
+ * promptfoo's `exec: python chain.py` runs in the config's folder and gets the prompt as its first argument. Here the prompt is
+ * the standard input, so the shell hands it on as the argument.
+ */
+function commandOf(id: string, home: string): string | undefined {
+  const command = /^exec:\s*(\S[\s\S]*)$/.exec(id)?.[1].trim();
+  return command && `exec:${home ? `cd ${shellWord(home)} && ` : ""}${command} "$(cat)"`;
+}
+
 /** contains-any in a CSV cell: comma-separated, with quotes around a text that has a comma. */
 const commaList = (text: string) => (parseCsv(text.replace(/,\s+(?=")/g, ","))[0]?.cells ?? []).map((c) => c.trim()).filter(Boolean);
 
@@ -122,6 +134,8 @@ interface Prompt {
   left: string[];
   /** For a prompt function: the promptfoo var each of its placeholders is filled from, when they have other names. */
   from?: Record<string, string>;
+  /** The vars that hold an image or a PDF: the prompt sends it as a file, so the var is its path. */
+  files?: string[];
 }
 
 /**
@@ -284,9 +298,13 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
     const [id] = Object.keys(p);
     return { id: id ?? "", config: isMap(p[id]) && isMap((p[id] as Dict).config) ? ((p[id] as Dict).config as Dict) : {} };
   });
-  const models = [...new Set(providers.flatMap((p) => modelOf(p.id) ?? []))];
-  for (const p of providers) if (!modelOf(p.id)) left.push(`provider ${p.id || "without an id"}: regressly has no such provider`);
-  const first = providers.find((p) => modelOf(p.id))?.config ?? {};
+  const idOf = (p: { id: string; config: Dict }) => modelOf(p.id) ?? commandOf(p.id, relative(resolve("."), resolve(home, typeof p.config.basePath === "string" ? p.config.basePath : ".")).split(sep).join("/"));
+  const models = [...new Set(providers.flatMap((p) => idOf(p) ?? []))];
+  for (const p of providers) {
+    if (!idOf(p)) left.push(`provider ${p.id || "without an id"}: ${/^(?:python:|file:\/\/|golang:|ruby:)|\.(?:py|[cm]?[jt]s|rb|go)(?::\w+)?$/.test(p.id) ? "to test your own code, write a script that reads the prompt from standard input and prints the answer, and use model: exec:<command>" : "regressly has no such provider"}`);
+    else if (!modelOf(p.id)) left.push(`provider ${p.id}: the command gets the prompt as its argument, as in promptfoo, but not the options and context after it`);
+  }
+  const first = providers.find((p) => idOf(p))?.config ?? {};
   for (const key of ["tools", "response_format", "output_format", "tool_choice"]) if (first[key] !== undefined) left.push(`providers: config.${key}; see tools and output-schema in regressly's README`);
 
   const settings: Dict = {
@@ -303,10 +321,11 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
     taken.add(name);
     const missing = [...new Set([...left, ...p.left])];
     const head = [`# Made from ${file.split(sep).join("/")} by: regressly import`];
-    if (models.length > 1) head.push(`# It ran on more models. To compare them: regressly test ${models.map((m) => `--model ${m}`).join(" ")}`);
+    if (models.length > 1) head.push(`# It ran on more models. To compare them: regressly test ${models.map((m) => `--model ${shellWord(m)}`).join(" ")}`);
     if (missing.length) head.push("# Not brought over:", ...missing.map((m) => `#   ${m.replace(/\s+/g, " ")}`));
     const from = Object.entries(p.from ?? {});
-    const own = from.length ? cases.map((c) => ({ ...c, ...("vars" in c ? { vars: renamed(c.vars as Dict, from) } : {}) })) : cases;
+    const paths = (vars: Dict) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, p.files?.includes(k) && isMap(v) ? v.file : v]));
+    const own = from.length || p.files?.length ? cases.map((c) => ({ ...c, ...("vars" in c ? { vars: paths(renamed(c.vars as Dict, from)) } : {}) })) : cases;
     const body = { name: p.name, ...settings, ...p.spec, ...(expect.length ? { expect } : {}), cases: own };
     return { name: `${name}.yaml`, text: `${head.join("\n")}\n${stringify(body, { lineWidth: 0, aliasDuplicateObjects: false })}`, left: missing };
   });
@@ -326,7 +345,7 @@ function promptsOf(entry: unknown, read: (path: string) => string, refTo: (path:
   if (typeof raw !== "string") return [{ name: label ?? "prompt", spec: { prompt: "TODO the prompt" }, left: ["a prompt without text"] }];
   const path = raw.replace(/^file:\/\//, "");
   const isFile = raw !== path || (/^[^\n{}]+$/.test(raw) && /\.(?:txt|md|j2|jinja2?|json|ya?ml|csv|py|[cm]?[jt]s)(?::\w+)?$/.test(raw));
-  if (!isFile) return chatOr(raw, label ?? (raw.trim().split(/\s+/).slice(0, 5).join(" ") || "prompt"));
+  if (!isFile) return chatOr(raw, refTo, label ?? (raw.trim().split(/\s+/).slice(0, 5).join(" ") || "prompt"));
   const code = /^(.*\.(?:py|[cm]?[jt]s)):(\w+)$/.exec(path);
   if (code) return [{ name: label ?? code[2], spec: { prompt: { file: refTo(code[1]), name: code[2] } }, left: [], from: varNames(read(code[1]), code[2], code[1]) }];
   const name = label ?? basename(path).replace(/\..*$/, "");
@@ -334,14 +353,37 @@ function promptsOf(entry: unknown, read: (path: string) => string, refTo: (path:
   if (/[*?]/.test(path)) return todo("name its files one by one, as regressly reads one prompt per test file");
   if (/\.(?:py|[cm]?[jt]s|csv)$/.test(path)) return todo("regressly can't read a prompt from it; see regressly scan");
   const text = read(path);
-  if (/\.(?:json|ya?ml)$/.test(path)) return chatOr(text, name);
+  if (/\.(?:json|ya?ml)$/.test(path)) return chatOr(text, refTo, name);
   const parts = text.split(/^---[ \t]*\r?\n/m);
-  if (parts.length > 1 && parts.every((x) => x.trim()) && !/\.md$/.test(path)) return parts.flatMap((x, i) => chatOr(x.trim(), `${name} ${i + 1}`));
+  if (parts.length > 1 && parts.every((x) => x.trim()) && !/\.md$/.test(path)) return parts.flatMap((x, i) => chatOr(x.trim(), refTo, `${name} ${i + 1}`));
   return [{ name, spec: { prompt: { file: refTo(path), ...(/\{%/.test(text) ? { format: true } : {}) } }, left: [] }];
 }
 
+/** A message's text and the images and PDFs in it, as attach takes them. Undefined when it has parts of another kind. */
+function partsOf(content: unknown, refTo: (path: string) => string): { text: string; attach: string[] } | undefined {
+  if (typeof content === "string") return { text: content, attach: [] };
+  if (!Array.isArray(content) || !content.length) return undefined;
+  const texts: string[] = [];
+  const attach: string[] = [];
+  for (const part of content) {
+    if (!isMap(part)) return undefined;
+    if (typeof part.text === "string") {
+      texts.push(part.text);
+      continue;
+    }
+    // OpenAI's image_url: { url } or image_url: "...", its file: { file_data }, and Claude's source: { data }
+    const holder = [part.image_url, part.file, part.source].find(isMap);
+    const data = part.image_url && !isMap(part.image_url) ? part.image_url : (holder?.url ?? holder?.file_data ?? holder?.data);
+    const ref = typeof data === "string" ? data.replace(/^data:[^,]*,/, "").trim() : "";
+    if (/^\{\{\s*[\w.]+\s*\}\}$/.test(ref)) attach.push(ref);
+    else if (ref.startsWith("file://")) attach.push(refTo(ref.slice(7)));
+    else return undefined;
+  }
+  return { text: texts.join("\n\n"), attach };
+}
+
 /** A prompt written as a chat, [{ role: system, content: ... }], in its parts. */
-function chatOr(text: string, name: string): Prompt[] {
+function chatOr(text: string, refTo: (path: string) => string, name: string): Prompt[] {
   let turns: unknown;
   if (/^\s*(?:\[|- )/.test(text)) {
     try {
@@ -351,20 +393,26 @@ function chatOr(text: string, name: string): Prompt[] {
     }
   }
   const left: string[] = [];
-  if (!Array.isArray(turns) || !turns.length || !turns.every((t) => isMap(t) && typeof t.role === "string" && typeof t.content === "string")) {
+  const read = Array.isArray(turns) ? turns.map((t) => (isMap(t) && typeof t.role === "string" ? { role: t.role, parts: partsOf(t.content, refTo) } : undefined)) : [];
+  if (!read.length || !read.every((t) => t?.parts)) {
+    if (read.length && read.every(Boolean)) left.push("the chat has a message with a part regressly can't read, so it is sent as one text: write it as system, history, attach and prompt");
     if (/\{%/.test(text)) left.push('the prompt has {% ... %} in it: put it in a .j2 file and use prompt: { file: ..., format: true }');
     return [{ name, spec: { prompt: text }, left }];
   }
-  const chat = turns as { role: string; content: string }[];
+  const chat = read.map((t) => ({ role: t!.role, content: t!.parts!.text, attach: t!.parts!.attach }));
   const system = chat.filter((t) => /^(?:system|developer)$/.test(t.role)).map((t) => t.content);
   const rest = chat.filter((t) => /^(?:user|assistant)$/.test(t.role));
   const last = rest.at(-1);
   if (!last || last.role !== "user") left.push("the chat doesn't end with the user's message");
+  const attached = (list: string[]) => (list.length ? { attach: list.length === 1 ? list[0] : list } : {});
+  if (rest.some((t) => t.role === "assistant" && t.attach.length)) left.push("an image in a message of the assistant");
   return [{
     name,
+    files: chat.flatMap((t) => t.attach.flatMap((ref) => /^\{\{\s*([\w.]+)/.exec(ref)?.[1] ?? [])),
     spec: {
       ...(system.length ? { system: system.join("\n\n") } : {}),
-      ...(rest.length > 1 ? { history: rest.slice(0, -1).map(({ role, content }) => ({ [role]: content })) } : {}),
+      ...(rest.length > 1 ? { history: rest.slice(0, -1).map(({ role, content, attach }) => ({ [role]: content, ...(role === "user" ? attached(attach) : {}) })) } : {}),
+      ...attached(last?.attach ?? []),
       prompt: last?.content ?? "TODO the question",
     },
     left,
