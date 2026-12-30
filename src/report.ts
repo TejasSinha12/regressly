@@ -96,6 +96,27 @@ export function formatRun(result: RunResult, options: { verbose?: boolean } = {}
   return lines.join("\n");
 }
 
+/** `regressly show`: every case with its whole answer, uncut, for reading. */
+export function formatAnswers(result: RunResult): string {
+  const lines: string[] = [];
+  const add = (label: string, text: string) => lines.push(`    ${dim(label)}`, ...plain(text).trimEnd().split("\n").map((line) => (line ? `      ${line}` : "")));
+  for (const s of result.suites) {
+    if (!s.cases.length) continue;
+    lines.push(`${bold(s.name)}  ${dim(`${s.file}  ${s.model}`)}`);
+    for (const c of s.cases) {
+      const runs = c.runs && c.runs > 1 ? dim(`  passed ${c.passes} of ${c.runs} runs`) : "";
+      lines.push(`  ${c.pass ? green("✓") : red("✗")} ${plain(c.name)}${runs}`);
+      if (c.error) lines.push(red(`    ${plain(c.error)}`));
+      for (const reason of failReasons(c.checks)) lines.push(red(`    - ${plain(reason)}`));
+      if (c.output.trim()) add("answer", c.output);
+      if (c.toolCalls?.length) add("called", c.toolCalls.map((call) => formatToolCall(call, Infinity)).join("\n"));
+      if (!c.output.trim() && !c.toolCalls?.length && !c.error) lines.push(dim("    no answer"));
+      lines.push("");
+    }
+  }
+  return lines.join("\n");
+}
+
 function costRiseText(r: NonNullable<Comparison["costRise"]>): string {
   return `  Cost rose ${r.percent}% (${formatCost(r.before)} -> ${formatCost(r.after)} for the same tests), more than the ${r.limit}% allowed`;
 }

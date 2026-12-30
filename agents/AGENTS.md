@@ -63,7 +63,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   `--verbose`, and add a check for any that got worse.
 - The report shows what a broken case answered before and what it answers now; use that to explain the change.
 - While fixing one case, `--filter <part of its name>` (repeat it for several) reruns only the matching cases and compares them with the
-  same cases of the baseline; `--failed` reruns only what failed in the last run. Run the whole suite before calling the change safe. Don't use `--watch`: it is for
+  same cases of the baseline; `--failed` reruns only what failed in the last run, and `npx regressly show --failed` prints those answers in full, without a model call. Run the whole suite before calling the change safe. Don't use `--watch`: it is for
   people and never ends.
 - `npx regressly test --list` shows the cases that would run and checks every file loads and has its vars, and says how many calls a run would pay for, without
   calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it

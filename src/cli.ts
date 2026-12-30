@@ -13,7 +13,7 @@ import { amountOf, CONFIG_FILES, ConfigError, loadConfig, passRateOf, percentOf 
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
 import { providerFor, ProviderError } from "./providers.js";
-import { bold, dim, formatComparison, formatCost, formatMarkdown, formatRun, green, red } from "./report.js";
+import { bold, dim, formatAnswers, formatComparison, formatCost, formatMarkdown, formatRun, green, red } from "./report.js";
 import { loadEnv } from "./env.js";
 import { formatJUnit } from "./junit.js";
 import { formatHtml, formatModelsHtml } from "./html.js";
@@ -72,6 +72,10 @@ Usage
   regressly compare <before.json> <after.json>
                                         Show what changed between two saved runs
       --max-cost-increase, --max-slower, --markdown, --junit, --html, --json, --verbose   as for test
+  regressly show [run.json]             Read the answers of a saved run in full, without calling a model
+                                        (default: the last run)
+      --failed, --filter <text>  only the cases that failed, or whose name (or test file) contains the text
+      --markdown, --junit, --html, --json   write the run's reports, as test does
   regressly scan [folders]              List the prompts and tool lists in the app's Python and JS/TS code, and
                                         prompts in files of their own or in YAML and JSON files
                                         (default: .), each with the line that points a test at it
@@ -602,6 +606,40 @@ async function compareCommand(args: string[]) {
   if (result.regressed) process.exitCode = 1;
 }
 
+/** regressly show: a saved run again, with every answer in full. It only reads, so its exit code says nothing about the tests. */
+async function showCommand(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      failed: { type: "boolean" },
+      filter: { type: "string", multiple: true },
+      json: { type: "boolean" },
+      markdown: { type: "string" },
+      junit: { type: "string" },
+      html: { type: "string" },
+    },
+  });
+  if (positionals.length > 1) throw new UsageError("Give one saved run: regressly show .regressly/baseline.json");
+  const [file = LAST_RUN] = positionals;
+  const result = await load(file, positionals.length ? `Could not read ${file}.` : "There is no last run to show. Run: regressly test");
+  const filters = (values.filter ?? []).map((text) => text.trim().toLowerCase());
+  if (filters.some((text) => !text)) throw new UsageError("--filter takes part of a case or test file name");
+  const report = (["json", "markdown", "junit", "html"] as const).find((name) => values[name]);
+  // their totals are those of the whole run
+  if (report && (values.failed || filters.length)) throw new UsageError(`--${report} writes the whole run. Leave out --${values.failed ? "failed" : "filter"}.`);
+  await writeReports(values, result);
+  if (values.json) return console.log(JSON.stringify(result, null, 2));
+  if (report) return;
+  const named = (name: string) => !filters.length || filters.some((text) => name.toLowerCase().includes(text));
+  const suites = result.suites.map((s) => ({ ...s, cases: s.cases.filter((c) => (!values.failed || !c.pass) && (named(s.name) || named(c.name))) }));
+  const shown = suites.reduce((n, s) => n + s.cases.length, 0);
+  if (!shown && filters.length) throw new UsageError(`No ${values.failed ? "failed " : ""}case or test file name in ${file} contains "${filters.join('" or "')}".`);
+  if (!shown) return console.log(`No case failed in ${file}.`);
+  console.log(formatAnswers({ ...result, suites }));
+  console.log(dim(`${shown === result.total ? `${shown} case${shown === 1 ? "" : "s"}` : `${shown} of ${result.total} cases`} of the run saved ${result.ranAt.slice(0, 16).replace("T", " ")} UTC. Quality ${result.quality}/100, ${result.passed} passed.`));
+}
+
 /** --markdown, --junit and --html: the same run and comparison written as files for CI. */
 async function writeReports(files: { markdown?: string; junit?: string; html?: string }, result: RunResult, comparison?: Comparison, label?: string) {
   const write = async (file: string | undefined, text: () => string) => {
@@ -768,11 +806,12 @@ async function main() {
   }
   if (command === "test") return test(rest);
   if (command === "compare") return compareCommand(rest);
+  if (command === "show") return showCommand(rest);
   if (command === "init") return init(rest);
   if (command === "scan") return scanCommand(rest);
   if (command === "import") return importCommand(rest);
   if (command === "cache") return cacheCommand(rest);
-  const meant = closest(command, ["test", "compare", "init", "scan", "import", "cache", "help"]);
+  const meant = closest(command, ["test", "compare", "show", "init", "scan", "import", "cache", "help"]);
   throw new UsageError(`Unknown command "${command}". ${meant ? `Did you mean regressly ${meant}? ` : ""}Run regressly help to see the commands.`);
 }
 

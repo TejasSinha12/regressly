@@ -270,7 +270,8 @@ Good cases:
   for a known bug before fixing it.
 - While fixing one case, rerun only it: `npx regressly test --filter "refund" --compare main` runs the cases (or
   test files) whose name contains the text (give `--filter` again for a second case), and compares them with the same cases of the baseline. Run the whole
-  suite once more before saying the change is safe. `--failed` reruns only the cases that failed in the last run, which
+  suite once more before saying the change is safe. `npx regressly show --failed` prints the whole answers of the last run's failed cases,
+  which `test` cuts to a line; read them before changing a prompt or a check. `--failed` reruns only the cases that failed in the last run, which
   suits fixing several one after another. Neither can be combined with `--out`: a baseline holds every case. Don't use `--watch`,
   which is for people and never ends.
 - `npx regressly test --list` shows the files and cases that would run (with `--filter`, the ones that match), how many calls a run would pay for, and

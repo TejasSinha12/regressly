@@ -411,7 +411,7 @@ own answer to the one before, with its own checks:
 ```
 
 The checks at the top of the file count for every answer. A failure says which one it was (`answer 2 does not contain "$18"`), and
-`--html` shows the whole chat. Each answer is a call to the model; all of them are saved like any other. The chat ends
+`regressly show` prints the whole chat. Each answer is a call to the model; all of them are saved like any other. The chat ends
 early when the model refuses, says nothing or calls a tool; what was still to be asked then counts as failed.
 
 ### Images and PDFs
@@ -964,6 +964,9 @@ regressly test [files or folders]   run tests (default ./regressly)
     --concurrency <n>         model calls at once (default 4)
     --json / --verbose
 regressly compare <before.json> <after.json>   the same limits and report files as test
+regressly show [run.json]            read every answer of the last run (or a saved one) in full, for free
+    --failed, --filter <text>  only those cases
+    --html, --markdown, --junit, --json   write a report of a run after the fact
 regressly scan [folders]            list the prompts and tool lists in Python and JS/TS code, prompt files and YAML/JSON files, with the line to paste (--json)
     --untested                only the prompts no test file points at
 regressly import <promptfooconfig.yaml>        write test files from a promptfoo config, one per prompt
