@@ -737,7 +737,7 @@ async function writeWorkflow() {
   const { top, prefix } = await repoOf();
   const { text, files, secrets, local, apps } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
   // this workflow compares with the branch the pull request goes to, and an app can't be run as it was there
-  if (apps.length) throw new UsageError(`init --ci can't write a workflow for tests that run your app (${apps[0]}). Save a baseline and give the action "compare: .regressly/baseline.json": https://github.com/TejasSinha12/regressly#your-whole-app`);
+  if (apps.length) throw new UsageError(`init --ci can't write a workflow for tests that run your app (${apps[0]}). Save a baseline and give the action "compare: .regressly/baseline.json": https://github.com/TejasSinha12/regressly/blob/main/docs/models.md#your-whole-app`);
   const file = join(top, ".github/workflows/prompts.yml");
   if ((await exists(file)) && !(await readFile(file, "utf8")).includes(WRITTEN_BY)) throw new UsageError(`${file} already exists and was not written by regressly. Rename it first.`);
   await mkdir(dirname(file), { recursive: true });

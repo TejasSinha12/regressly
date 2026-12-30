@@ -2,7 +2,7 @@
 
 How regressly reads tool definitions from Python and JS/TS code, what it refuses, and how that was checked against
 the real libraries. For the checks themselves (`tool-call`, `no-tool-call`), see
-[Tool calls](../README.md#tool-calls) in the README.
+[Tool calls](test-files.md#tool-calls).
 
 - [Pointing a test at your tools](#pointing-a-test-at-your-tools)
 - [JavaScript and TypeScript: `tool()` and zod](#javascript-and-typescript-tool-and-zod)
