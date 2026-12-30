@@ -126,6 +126,7 @@ cases:
 | `tool-call: name` / `tool-call: { name, args, times }` | came with a call to that tool (with these arguments, exact or loose; exactly so many times); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `no-new: [numbers, links, emails]` | has no number, link or email address the model wasn't sent, see [below](#made-up-numbers-and-links) |
+| `links-to: acme.com` / `links-to: [acme.com, github.com/acme]` | links only to these sites, their subdomains, or pages under that path (no link at all is fine) |
 | `any-of: [checks]` | passes at least one of these checks, see [below](#either-of-several-answers) |
 | `run: command` | satisfies your own script, see [below](#your-own-checks) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |

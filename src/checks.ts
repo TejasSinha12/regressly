@@ -1,5 +1,5 @@
 import { guessLanguage, LANGUAGES, scriptOf } from "./language.js";
-import { KINDS, type Kind, madeUp } from "./given.js";
+import { KINDS, type Kind, linksIn, madeUp, sameLink, siteOf } from "./given.js";
 import { closest } from "./typo.js";
 import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
 
@@ -56,6 +56,8 @@ export type Check =
   | { type: "no-tool-call"; names: string[] }
   /** The answer has no number, link or email address that the model wasn't sent; see given.ts. Checked in run.ts, which has the prompt. */
   | { type: "no-new"; kinds: Kind[] }
+  /** Every link in the answer goes to one of these sites, or into this part of one: acme.com, acme.com/help. */
+  | { type: "links-to"; sites: string[] }
   /** At least one of these checks passes, e.g. the answer names the refund window, or asks for the order number. */
   | { type: "any-of"; checks: Check[] }
   /** A script of the project looks at the answer; see exec.ts. */
@@ -80,7 +82,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "no-new", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "no-new", "links-to", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -248,6 +250,13 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (!kinds.length || !kinds.every((k) => KINDS.includes(k))) throw new CheckError(`${where}: "no-new" takes what the answer must not make up: ${KINDS.join(", ")}, e.g. "no-new: [numbers, links]"`);
       return { type, kinds };
     }
+    case "links-to": {
+      const list = Array.isArray(value) ? value : [value];
+      if (!list.length || !list.every((v) => typeof v === "string" && /^[^\s/]+\.[^\s/]+(\/\S*)?$/.test(sameLink(v.trim())))) {
+        throw new CheckError(`${where}: "links-to" needs a site or a list of sites, e.g. "links-to: [acme.com, github.com/acme]"`);
+      }
+      return { type, sites: list.map((v) => sameLink((v as string).trim())) };
+    }
     case "any-of":
       if (!Array.isArray(value) || value.length < 2) {
         throw new CheckError(`${where}: "any-of" needs a list of two or more checks, e.g. "any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]"`);
@@ -317,6 +326,8 @@ export function describe(check: Check): string {
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
     case "no-new":
       return `no-new ${check.kinds.join(", ")}`;
+    case "links-to":
+      return `links-to ${check.sites.join(", ")}`;
     case "any-of":
       return `any-of (${check.checks.map(describe).join(" | ")})`;
     case "run":
@@ -625,6 +636,15 @@ export function runNewCheck(check: Extract<Check, { type: "no-new" }>, output: s
   return { check: name, pass: false, reason: `answer has ${shown}${found.length > 5 ? ` and ${found.length - 5} more` : ""}, which the model was not sent` };
 }
 
+/** A link to a site, one of its subdomains, or a page under the path given with it. acme.com.evil.io and notacme.com are other sites. */
+function leadsTo(link: string, site: string): boolean {
+  const split = (l: string) => [siteOf(l), sameLink(l).replace(/^[^/?#]*/, "")];
+  const [host, path] = split(link);
+  const [wanted, under] = split(site);
+  if (host !== wanted && !host.endsWith(`.${wanted}`)) return false;
+  return !under || path === under || ["/", "?", "#"].some((next) => path.startsWith(under + next));
+}
+
 /** Why an any-of failed: what was wrong with each of its checks. */
 export function nonePassed(results: CheckResult[]): string {
   return `none of these passed: ${results.map((r) => r.reason ?? r.check).join("; ")}`;
@@ -763,6 +783,12 @@ export function runCheck(check: Check, output: string): CheckResult {
       return runToolCheck(check, [], output);
     case "no-new":
       return fail("no-new needs the text the model was sent");
+    case "links-to": {
+      const away = [...new Set(linksIn(output))].filter((link) => !check.sites.some((site) => leadsTo(link, site)));
+      if (!away.length) return { check: name, pass: true };
+      const more = away.length > 3 ? ` (and ${away.length - 3} more)` : "";
+      return fail(`answer links to ${away.slice(0, 3).map((l) => shorten(l, 80)).join(", ")}${more}, not ${check.sites.join(" or ")}`);
+    }
     case "any-of": {
       const results = check.checks.map((c) => runCheck(c, output));
       return results.some((r) => r.pass) ? { check: name, pass: true } : fail(nonePassed(results));

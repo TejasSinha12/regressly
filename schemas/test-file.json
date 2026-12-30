@@ -911,6 +911,22 @@
             }
           ]
         },
+        "links-to": {
+          "description": "Every link in the answer goes to one of these sites (subdomains too), or under a path of one: acme.com, github.com/acme. No link at all is fine.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",
