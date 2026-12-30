@@ -125,6 +125,7 @@ cases:
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
 | `tool-call: name` / `tool-call: { name, args, times }` | came with a call to that tool (with these arguments, exact or loose; exactly so many times); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
+| `no-new: [numbers, links, emails]` | has no number, link or email address the model wasn't sent, see [below](#made-up-numbers-and-links) |
 | `any-of: [checks]` | passes at least one of these checks, see [below](#either-of-several-answers) |
 | `run: command` | satisfies your own script, see [below](#your-own-checks) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
@@ -732,6 +733,22 @@ expect:
 
 Any check can go in the list. The free ones are tried first, so a `judge` in it only costs a call when none of them
 passed. When all fail, the reason names what was wrong with each.
+
+### Made-up numbers and links
+
+A summary with a wrong amount, or a support answer with a page that doesn't exist, reads as well as a right one. `no-new` finds
+them without a second model:
+
+```yaml
+expect:
+  - no-new: [numbers, links, emails]       # or one: no-new: links
+```
+
+Every number, link and address in the answer must be somewhere in what the model was sent: the system prompt, the chat so far, the
+prompt, tool results. `1,200.00` and `1200` are the same number, `three` in the prompt allows `3` in the answer, and the numbers of a list
+(`1.`, `2.`) don't count. Leave `numbers` out when the answer is meant to calculate or count, or to know things the prompt doesn't say.
+
+With `exec:` models, only what the test sends is known, not what your app looked up.
 
 ### Judge checks
 

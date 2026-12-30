@@ -138,11 +138,14 @@ cases:
 
 Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
-`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `any-of`, `run`, and `judge`.
+`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `no-new`, `any-of`, `run`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`);
   `icontains-any:` and `icontains-all:` when upper and lower case don't matter.
+- `no-new: [numbers, links]` (also `emails`) for summaries, extraction and answers from documents: anything of that kind in the answer
+  that was not in the prompt, history or tool results is made up. Use it before a paid `judge: doesn't invent facts`. Leave out `numbers` when
+  the answer calculates or counts, and don't use it on cases with `attach:` or for an `exec:` app that looks things up itself.
 - `any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]` when two different answers are both right (it answers, or it asks
   for what is missing). Any check can be in the list; a `judge` there is only paid when the free ones fail. For several wordings of the
   same answer, `icontains-any` is shorter.

@@ -1,0 +1,88 @@
+/**
+ * What an answer can only know from what the model was sent: numbers, links and email addresses. A model that makes one up is wrong
+ * in the way that costs the most, and finding it needs no second model.
+ */
+export const KINDS = ["numbers", "links", "emails"] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** Links with their address, and bare ones like acme.com/help; not the end of an email address, or a file name like index.js. */
+const LINK = /(?:https?:\/\/|www\.)[^\s<>"'`|\\\]]+|(?<![@\p{L}\p{N}._-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|edu|gov)(?![\p{L}\p{N}_-]|\.\p{L})(?:\/[^\s<>"'`|\\\]]*)?/giu;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+
+/** The links in a text as they are written, without the punctuation of the sentence or the Markdown around them. */
+export function linksIn(text: string): string[] {
+  return [...text.matchAll(LINK)].map(([link]) => {
+    // [our page](https://acme.com/a) and "https://acme.com/a_(b)": a bracket is part of the link only when it opens there
+    let open = count(link, /[)}]/g) - count(link, /[({]/g);
+    let end = link.length;
+    for (; end > 0; end--) {
+      const last = link[end - 1];
+      if (/[)}]/.test(last) ? open-- <= 0 : !/[.,;:!?*_~…]/.test(last)) break;
+    }
+    return link.slice(0, end);
+  });
+}
+
+const count = (text: string, what: RegExp) => (text.match(what) ?? []).length;
+
+/** One spelling for links that lead to the same page. */
+export const sameLink = (link: string) => {
+  const [, host, rest] = /^([^/?#]*)(.*)$/s.exec(link.replace(/^https?:\/\//i, "").replace(/^www\./i, ""))!;
+  return host.toLowerCase() + rest.replace(/\/+$/, "");
+};
+
+/** The site of a link: https://www.acme.com:8080/help is on acme.com. */
+export const siteOf = (link: string) => sameLink(link).split(/[/?#]/)[0].replace(/^.*@/, "").replace(/^www\./, "").replace(/:\d+$/, "");
+
+const WORDS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+const TENS = "thirty forty fifty sixty seventy eighty ninety".split(" ");
+const NUMBER_WORDS = new Map([...WORDS.map((w, i) => [w, String(i)] as const), ...TENS.map((w, i) => [w, String(30 + 10 * i)] as const)]);
+
+/** ٣ and ३ are both 3. The digits of a script follow each other, so the first one before it that isn't a digit gives the value. */
+function plainDigits(text: string): string {
+  return text.replace(/(?![0-9])\p{Nd}/gu, (digit) => {
+    let zero = digit.codePointAt(0)!;
+    const start = zero;
+    while (start - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--;
+    return String(start - zero);
+  });
+}
+
+/** The numbers a text may mean by "1,200.50" or "1.200,50": both spellings, without the marks between thousands. */
+function readings(number: string): string[] {
+  const tidy = (n: string) => n.replace(/^0+(?=\d)/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  const out = [number];
+  for (const [thousands, decimal] of [[",", "."], [".", ","], ["'", "."], ["’", "."]]) {
+    const [whole, part, ...more] = number.split(decimal);
+    const groups = whole.split(thousands);
+    // 1,200 and 1,20,000, but not 3,5
+    if (more.length || (part !== undefined && /\D/.test(part)) || !/^\d+$/.test(groups.join(""))) continue;
+    if (groups.length > 1 && !(groups.at(-1)!.length === 3 && groups[0].length <= 3 && groups.slice(1, -1).every((g) => g.length === 2 || g.length === 3))) continue;
+    out.push(tidy(groups.join("") + (part === undefined ? "" : `.${part}`)));
+  }
+  return [...new Set(out)];
+}
+
+const numbersIn = (text: string) => plainDigits(text).match(/\d+(?:[.,'’]\d+)*/g) ?? [];
+
+/** What of these kinds the answer has and `given`, all the text the model was sent, has not. As written in the answer, each once. */
+export function madeUp(answer: string, given: string, kinds: Kind[]): string[] {
+  const out: string[] = [];
+  if (kinds.includes("links")) {
+    const known = new Set(linksIn(given).flatMap((link) => [sameLink(link), siteOf(link)]));
+    out.push(...linksIn(answer).filter((link) => !known.has(sameLink(link))));
+  }
+  if (kinds.includes("emails")) {
+    const known = new Set((given.match(EMAIL) ?? []).map((e) => e.toLowerCase()));
+    out.push(...(answer.match(EMAIL) ?? []).filter((e) => !known.has(e.toLowerCase())));
+  }
+  if (kinds.includes("numbers")) {
+    const known = new Set(numbersIn(given).flatMap(readings));
+    // "three days" in the prompt is a fair "3 days" in the answer
+    for (const word of given.toLowerCase().match(/\p{L}+/gu) ?? []) if (NUMBER_WORDS.has(word)) known.add(NUMBER_WORDS.get(word)!);
+    // the numbers of a list are the answer's own, and a link is looked at as a link
+    const text = answer.replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1");
+    out.push(...numbersIn(text).filter((n) => !readings(n).some((r) => known.has(r))));
+  }
+  return [...new Set(out)];
+}

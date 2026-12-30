@@ -1,4 +1,5 @@
 import { guessLanguage, LANGUAGES, scriptOf } from "./language.js";
+import { KINDS, type Kind, madeUp } from "./given.js";
 import { closest } from "./typo.js";
 import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
 
@@ -53,6 +54,8 @@ export type Check =
   | { type: "tool-call"; name: string; args?: Record<string, unknown>; times?: number }
   /** The model called none of these tools; with no names, no tool at all. */
   | { type: "no-tool-call"; names: string[] }
+  /** The answer has no number, link or email address that the model wasn't sent; see given.ts. Checked in run.ts, which has the prompt. */
+  | { type: "no-new"; kinds: Kind[] }
   /** At least one of these checks passes, e.g. the answer names the refund window, or asks for the order number. */
   | { type: "any-of"; checks: Check[] }
   /** A script of the project looks at the answer; see exec.ts. */
@@ -77,7 +80,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "no-new", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -240,6 +243,11 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, names: list.map((v) => (v as string).trim()) };
     }
+    case "no-new": {
+      const kinds = Array.isArray(value) ? value : [value];
+      if (!kinds.length || !kinds.every((k) => KINDS.includes(k))) throw new CheckError(`${where}: "no-new" takes what the answer must not make up: ${KINDS.join(", ")}, e.g. "no-new: [numbers, links]"`);
+      return { type, kinds };
+    }
     case "any-of":
       if (!Array.isArray(value) || value.length < 2) {
         throw new CheckError(`${where}: "any-of" needs a list of two or more checks, e.g. "any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]"`);
@@ -307,6 +315,8 @@ export function describe(check: Check): string {
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
+    case "no-new":
+      return `no-new ${check.kinds.join(", ")}`;
     case "any-of":
       return `any-of (${check.checks.map(describe).join(" | ")})`;
     case "run":
@@ -606,6 +616,15 @@ function valueProblem(check: FieldCheck, node: unknown, at: string): string | un
   return undefined;
 }
 
+/** The no-new check. `given` is every text the model was sent. */
+export function runNewCheck(check: Extract<Check, { type: "no-new" }>, output: string, given: string): CheckResult {
+  const found = madeUp(output, given, check.kinds);
+  const name = describe(check);
+  if (!found.length) return { check: name, pass: true };
+  const shown = found.slice(0, 5).map((f) => shorten(f, 80)).join(", ");
+  return { check: name, pass: false, reason: `answer has ${shown}${found.length > 5 ? ` and ${found.length - 5} more` : ""}, which the model was not sent` };
+}
+
 /** Why an any-of failed: what was wrong with each of its checks. */
 export function nonePassed(results: CheckResult[]): string {
   return `none of these passed: ${results.map((r) => r.reason ?? r.check).join("; ")}`;
@@ -742,6 +761,8 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "no-tool-call":
       // checked in run.ts with the tool calls; text alone has none
       return runToolCheck(check, [], output);
+    case "no-new":
+      return fail("no-new needs the text the model was sent");
     case "any-of": {
       const results = check.checks.map((c) => runCheck(c, output));
       return results.some((r) => r.pass) ? { check: name, pass: true } : fail(nonePassed(results));

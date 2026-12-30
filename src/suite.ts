@@ -918,6 +918,13 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   for (const c of cases) {
     if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
   }
+  // what a picture or a PDF says can't be read here, so every number the model takes from it would look made up
+  for (const c of cases) {
+    const files = c.attachments?.length || (c.history ?? []).some((t) => t.attachments?.length);
+    if (files && flatChecks([...shared, ...c.expect]).some((check) => check.type === "no-new")) {
+      throw new SuiteError(`${file}, case "${c.name}": "no-new" compares the answer with the text that was sent, and can't read the attached files. Use a "judge" check, which sees them`);
+    }
+  }
   // a tool check must name a tool the model is offered, or it could never pass (or never fail)
   const toolNames = tools.map((t) => t.name);
   for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, c.expect] as const)] as const) {

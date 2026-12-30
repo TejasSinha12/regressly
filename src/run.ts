@@ -1,7 +1,7 @@
 import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
-import { describe, dollars, flatChecks, nonePassed, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
+import { describe, dollars, flatChecks, nonePassed, runCheck, runNewCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
@@ -229,6 +229,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
   }
   if (check.type === "tool-call" || check.type === "no-tool-call") return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text) };
+  if (check.type === "no-new") return { result: runNewCheck(check, answer.text, textSent(request)) };
   if (check.type === "run") {
     const c = job.suite.cases[job.index];
     try {
@@ -254,6 +255,12 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     if (!(error instanceof ProviderError)) throw error;
     return { result: { check: name, pass: false, reason: "not run" }, error: `the judge could not be called: ${error.message}` };
   }
+}
+
+/** Every text a request sends, for no-new. A number in a tool's description or in the schema was sent as well. */
+function textSent(r: Request): string {
+  const results = (r.toolResults ?? []).flatMap((t) => [JSON.stringify(t.input), t.result]);
+  return [r.system, ...(r.history ?? []).map((t) => t.content), r.prompt, ...results, r.tools && JSON.stringify(r.tools), r.outputSchema && JSON.stringify(r.outputSchema)].filter(Boolean).join("\n");
 }
 
 /** What one case sends to the model, with its vars filled in. */

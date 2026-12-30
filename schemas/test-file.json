@@ -888,6 +888,29 @@
             }
           ]
         },
+        "no-new": {
+          "description": "The answer has none of these that the model was not sent: a number, link or email address it made up.",
+          "anyOf": [
+            {
+              "enum": [
+                "numbers",
+                "links",
+                "emails"
+              ]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "numbers",
+                  "links",
+                  "emails"
+                ]
+              }
+            }
+          ]
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",

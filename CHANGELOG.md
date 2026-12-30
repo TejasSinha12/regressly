@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Check `no-new: [numbers, links, emails]` fails when the answer has a number, link or email address the model was not sent: a made-up
+  amount or page, found without a judge.
 - Check `any-of: [checks]` passes when one of its checks does, for a prompt with more than one right answer. A `judge` in the list is only
   asked when the free checks fail.
 - Tools in the shape of OpenAI's Responses API (`type: function` beside the name) work as they are, and `scan` lists the tool
