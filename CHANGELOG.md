@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Check `no-markdown: true` for answers shown as plain text: it names the bold text, heading, bullet or table it found.
 - Check `links-to: [acme.com, github.com/acme]`: every link in the answer goes to one of these sites.
 - Check `no-new: [numbers, links, emails]` fails when the answer has a number, link or email address the model was not sent: a made-up
   amount or page, found without a judge.

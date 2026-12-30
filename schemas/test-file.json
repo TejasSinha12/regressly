@@ -927,6 +927,10 @@
             }
           ]
         },
+        "no-markdown": {
+          "description": "The answer is plain text: no **bold**, headings, bullets, code, links or tables. Numbered lists are fine.",
+          "const": true
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",
