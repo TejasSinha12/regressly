@@ -1,5 +1,6 @@
 import { access } from "node:fs/promises";
 import { answerFile, cacheKey } from "./cache.js";
+import { flatChecks } from "./checks.js";
 import { type Prices } from "./config.js";
 import { isExec } from "./exec.js";
 import { azureUrl, type Completion, type Request } from "./providers.js";
@@ -49,7 +50,7 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
         const request = requestOf(s, c);
         for (let round = 0; round < (options.repeat ?? 1); round++) {
           plan.answers++;
-          plan.judged += [...s.expect, ...c.expect].filter((check) => check.type === "judge").length;
+          plan.judged += flatChecks([...s.expect, ...c.expect]).filter((check) => check.type === "judge").length;
           const key = cacheKey(model, request, round, serverOf(model, options.env ?? process.env));
           // two cases that send the very same text share one call
           const free = options.useSaved === false ? false : asked.has(key) || (await access(answerFile(key)).then(() => true, () => false));

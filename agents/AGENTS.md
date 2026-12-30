@@ -68,7 +68,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   calling a model. With `--verbose` it prints the full text each case sends: check it against what the app sends. Run it
   after editing tests and before a paid run.
 - Use exact checks first (`contains`, `regex`, `json`, `max-words`, `max-sentences`...). `contains-all: [...]` for required
-  sections or labels, `contains-any: [...]` for several acceptable phrasings (`icontains-all` / `icontains-any` ignore case), `run: node regressly/check.mjs` for a rule only code can check (answer on standard input, exit 0 passes, the printed text is the reason), `not-regex:` for forbidden shapes
+  sections or labels, `contains-any: [...]` for several acceptable phrasings (`icontains-all` / `icontains-any` ignore case), `any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]` when two different answers are both right (any checks; a `judge` in it is only paid when the free ones fail), `run: node regressly/check.mjs` for a rule only code can check (answer on standard input, exit 0 passes, the printed text is the reason), `not-regex:` for forbidden shapes
   (e.g. `/^\s*[-*] /m` for "no bullet points"). For prompts that answer with one label (classifiers, routers), use
   `one-of: [positive, negative, neutral]` (ignores case, quotes and a final period); `starts-with: [Yes, No]` when
   the answer must open with a verdict. `not-icontains: [as an ai, ...]` for banned phrases, `max-chars: n` for

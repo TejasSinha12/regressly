@@ -21,7 +21,7 @@ When asked to test prompts or add LLM evals, or before changing a prompt or the 
    one field a case must produce (or `one-of`, `contains`, `icontains`, `regex`, `min` / `max`; quote paths with brackets; `"items[*].sku"` checks every item), `max-ms` / `max-cost` for speed and cost budgets per answer, `contains-all: [...]` for required sections, `contains-any` (`icontains-all` / `icontains-any` ignore case), `one-of: [label, ...]` when the answer is a single label (classifiers),
    `starts-with` for a required opening, `regex`, `not-regex` for forbidden
    shapes like bullets, `language: <code>` for "answer in the user's language", `similar-to` for drift from a
-   known good answer), `run: node regressly/check.mjs` for a rule only code can check (answer on standard input, exit 0 passes). For tone or
+   known good answer), `any-of: [checks]` when two different answers are both right, `run: node regressly/check.mjs` for a rule only code can check (answer on standard input, exit 0 passes). For tone or
    "doesn't invent facts", add `judge: <one yes/no rule>` with a cheap `judge-model:` (each is an extra paid call).
    Example inputs already in a CSV, JSONL or JSON file: `cases: { file: ../data/questions.csv }` (a case per row, a var
    per column); a shared check can use them, e.g. `- icontains: "{{expected}}"`, or

@@ -8,7 +8,7 @@ import { AGENT_NAMES, installAgent } from "./agents.js";
 import { type Attachment, bytesOf } from "./attach.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
-import { CheckError, describe, formatToolCall } from "./checks.js";
+import { CheckError, describe, flatChecks, formatToolCall } from "./checks.js";
 import { amountOf, CONFIG_FILES, ConfigError, loadConfig, passRateOf, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
@@ -500,7 +500,7 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
     providerFor(model);
   }
   // a file that names no model at all would have each model grade its own answers
-  const own = suites.find((s) => !(options.judgeModel ?? s.judgeModel ?? options.defaultJudgeModel ?? s.model ?? options.defaultModel) && [...s.expect, ...s.cases.flatMap((c) => c.expect)].some((c) => c.type === "judge"));
+  const own = suites.find((s) => !(options.judgeModel ?? s.judgeModel ?? options.defaultJudgeModel ?? s.model ?? options.defaultModel) && flatChecks([...s.expect, ...s.cases.flatMap((c) => c.expect)]).some((c) => c.type === "judge"));
   if (own) throw new UsageError(`${own.file} has judge checks but names no judge, so each model would grade its own answers. Pass --judge-model, or set judge-model in the file.`);
   const runs: ModelRun[] = [];
   for (const model of models) runs.push({ model, run: await run(suites, { ...options, model }) });

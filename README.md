@@ -125,6 +125,7 @@ cases:
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
 | `tool-call: name` / `tool-call: { name, args, times }` | came with a call to that tool (with these arguments, exact or loose; exactly so many times); needs `tools:`, see [Tool calls](#tool-calls) |
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
+| `any-of: [checks]` | passes at least one of these checks, see [below](#either-of-several-answers) |
 | `run: command` | satisfies your own script, see [below](#your-own-checks) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |
 
@@ -716,6 +717,21 @@ and the property counts. Any other keyword is an error rather than
 silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, tr, id, vi, hi, bn, ta, te, gu, pa, kn, ml, ur,
 fa, ar, he, ru, uk, el, th, zh, ja and ko; code blocks and links in the answer don't count. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
 and a `judge` check is the better tool when the wording is free to change.
+
+### Either of several answers
+
+Sometimes two different answers are both right. `any-of` holds a list of checks and passes when one of them does:
+
+```yaml
+expect:
+  - any-of:
+      - icontains: 30 days                 # it knows the answer
+      - regex: /order (number|id)/i        # or it asks for what it needs
+      - judge: says it will ask a colleague
+```
+
+Any check can go in the list. The free ones are tried first, so a `judge` in it only costs a call when none of them
+passed. When all fail, the reason names what was wrong with each.
 
 ### Judge checks
 

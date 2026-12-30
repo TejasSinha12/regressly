@@ -1,7 +1,7 @@
 import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
-import { describe, dollars, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
+import { describe, dollars, flatChecks, nonePassed, runCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
@@ -181,8 +181,39 @@ interface Job {
   round: number;
 }
 
-async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<{ result: CheckResult; judged?: { cost?: number }; error?: string }> {
+interface Graded {
+  result: CheckResult;
+  judged?: { cost?: number };
+  error?: string;
+}
+
+/**
+ * The checks of an any-of one after the other, until one passes. Those that need a judge or a script come last: a judge is
+ * only paid when the free checks could not settle it.
+ */
+async function gradeAny(name: string, checks: Check[], gradeOne: (check: Check) => Promise<Graded>): Promise<Graded> {
+  const slow = (c: Check) => Number(flatChecks([c]).some((x) => x.type === "judge")) * 2 + Number(flatChecks([c]).some((x) => x.type === "run"));
+  const tried = new Map<Check, Graded>();
+  let judged: { cost?: number } | undefined;
+  let passed = false;
+  for (const check of [...checks].sort((a, b) => slow(a) - slow(b))) {
+    const graded = await gradeOne(check);
+    tried.set(check, graded);
+    if (graded.judged) judged = { cost: judged ? sum([judged.cost, graded.judged.cost]) : graded.judged.cost };
+    passed = graded.result.pass;
+    if (passed) break;
+  }
+  const paid = judged ? { judged } : {};
+  if (passed) return { result: { check: name, pass: true }, ...paid };
+  // in the order they are written; one that could not be run might have passed, so then there is no verdict
+  const all = checks.map((c) => tried.get(c)!);
+  const error = all.find((g) => g.error)?.error;
+  return { result: { check: name, pass: false, reason: error ? "not run" : nonePassed(all.map((g) => g.result)) }, ...paid, ...(error ? { error } : {}) };
+}
+
+async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<Graded> {
   const name = describe(check);
+  if (check.type === "any-of") return gradeAny(name, check.checks, (c) => grade(c, request, answer, job, options));
   if (check.type === "max-ms") {
     if (answer.ms <= check.value) return { result: { check: name, pass: true } };
     // a saved answer keeps the time of the call that made it
@@ -343,7 +374,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
       throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5), set "model" in .regressly.yaml, or pass --model.`);
     }
     const provider = get(spec);
-    const usesJudge = [...suite.expect, ...suite.cases.flatMap((c) => c.expect)].some((c) => c.type === "judge");
+    const usesJudge = flatChecks([...suite.expect, ...suite.cases.flatMap((c) => c.expect)]).some((c) => c.type === "judge");
     const judge = usesJudge ? get(options.judgeModel ?? suite.judgeModel ?? options.defaultJudgeModel ?? suite.model ?? options.defaultModel ?? spec) : undefined;
     for (let round = 0; round < repeat; round++) {
       suite.cases.forEach((_, index) => jobs.push({ suite, provider, judge, index, round }));

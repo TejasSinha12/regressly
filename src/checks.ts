@@ -53,6 +53,8 @@ export type Check =
   | { type: "tool-call"; name: string; args?: Record<string, unknown>; times?: number }
   /** The model called none of these tools; with no names, no tool at all. */
   | { type: "no-tool-call"; names: string[] }
+  /** At least one of these checks passes, e.g. the answer names the refund window, or asks for the order number. */
+  | { type: "any-of"; checks: Check[] }
   /** A script of the project looks at the answer; see exec.ts. */
   | { type: "run"; command: string }
   /** Graded by a model against a rule in plain words; see judge.ts. */
@@ -75,7 +77,12 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "any-of", "run", "judge"] as const;
+
+/** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
+export function flatChecks(checks: Check[]): Check[] {
+  return checks.flatMap((c) => (c.type === "any-of" ? flatChecks(c.checks) : [c]));
+}
 
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
@@ -233,6 +240,11 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, names: list.map((v) => (v as string).trim()) };
     }
+    case "any-of":
+      if (!Array.isArray(value) || value.length < 2) {
+        throw new CheckError(`${where}: "any-of" needs a list of two or more checks, e.g. "any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]"`);
+      }
+      return { type, checks: value.map((v, i) => parseCheck(v, `${where}, any-of ${i + 1}`)) };
     case "run":
       if (typeof value !== "string" || !value.trim()) throw new CheckError(`${where}: "run" needs a command that reads the answer, e.g. "run: node regressly/valid-sql.mjs"`);
       return { type, command: value.trim() };
@@ -295,6 +307,8 @@ export function describe(check: Check): string {
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
+    case "any-of":
+      return `any-of (${check.checks.map(describe).join(" | ")})`;
     case "run":
       return `run "${shorten(check.command, 60)}"`;
     case "judge":
@@ -592,6 +606,11 @@ function valueProblem(check: FieldCheck, node: unknown, at: string): string | un
   return undefined;
 }
 
+/** Why an any-of failed: what was wrong with each of its checks. */
+export function nonePassed(results: CheckResult[]): string {
+  return `none of these passed: ${results.map((r) => r.reason ?? r.check).join("; ")}`;
+}
+
 export function runCheck(check: Check, output: string): CheckResult {
   const name = describe(check);
   const fail = (reason: string): CheckResult => ({ check: name, pass: false, reason });
@@ -723,6 +742,10 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "no-tool-call":
       // checked in run.ts with the tool calls; text alone has none
       return runToolCheck(check, [], output);
+    case "any-of": {
+      const results = check.checks.map((c) => runCheck(c, output));
+      return results.some((r) => r.pass) ? { check: name, pass: true } : fail(nonePassed(results));
+    }
     case "run":
       // run in run.ts; this function never waits
       return fail("a run check needs its command to be run");

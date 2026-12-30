@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
-import { isMatcher, parseCheck, type Check } from "./checks.js";
+import { flatChecks, isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
@@ -190,6 +190,7 @@ function varList(raw: unknown, vars: Record<string, string>, names: Set<string>)
  * JSON, like 2 or true, matches both the text and the value, and min and max get a number.
  */
 function fillEntry(entry: unknown, vars: Record<string, string>, names: Set<string>, where: string): unknown {
+  if (isMap(entry) && Array.isArray(entry["any-of"])) return { ...entry, "any-of": entry["any-of"].map((inner) => fillEntry(inner, vars, names, where)) };
   // a text from a CSV must never become part of a shell command
   const inCommand = isMap(entry) && typeof entry.run === "string" ? [...entry.run.matchAll(PLACEHOLDER)].find((m) => names.has(m[1])) : undefined;
   if (inCommand) throw new SuiteError(`${where}: "run" can't hold {{${inCommand[1]}}}, since the shell would run what is in it. The script finds the case's vars in the JSON file $REGRESSLY_CASE`);
@@ -343,6 +344,7 @@ function outputSchemaOf(value: unknown, file: string, read: ReadText): OutputSch
 function withSchemas(checks: unknown, where: string, file: string, read: ReadText): unknown {
   if (!Array.isArray(checks)) return checks;
   return checks.map((entry, i) => {
+    if (isMap(entry) && Array.isArray(entry["any-of"])) return { ...entry, "any-of": withSchemas(entry["any-of"], `${where}, check ${i + 1}`, file, read) };
     const ref = isMap(entry) ? entry["json-schema"] : undefined;
     if (!isSchemaRef(ref)) return entry;
     const found = readSchema(ref, `${where}, check ${i + 1}: "json-schema"`, file, read);
@@ -801,8 +803,11 @@ function parseYaml(text: string): unknown {
       const history = part.get("history", true);
       for (const turn of isSeq(history) ? history.items : []) if (isYamlMap(turn)) for (const pair of turn.items) keepWritten(pair.value);
       const expect = part.get("expect", true);
-      for (const check of isSeq(expect) ? expect.items : []) {
+      const checks = isSeq(expect) ? [...expect.items] : [];
+      // grows while it is read: the checks inside an any-of come after the others
+      for (const check of checks) {
         for (const pair of isYamlMap(check) ? check.items : []) {
+          if (String(pair.key) === "any-of" && isSeq(pair.value)) checks.push(...pair.value.items);
           if (!TEXT_CHECKS.includes(String(pair.key))) continue;
           if (isSeq(pair.value)) pair.value.items.forEach(keepWritten);
           else keepWritten(pair.value);
@@ -916,7 +921,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   // a tool check must name a tool the model is offered, or it could never pass (or never fail)
   const toolNames = tools.map((t) => t.name);
   for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, c.expect] as const)] as const) {
-    for (const check of checks) {
+    for (const check of flatChecks(checks)) {
       const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" ? check.names : [];
       if ((check.type === "tool-call" || check.type === "no-tool-call") && !tools.length) {
         throw new SuiteError(`${where}: "${check.type}" needs the tools the model may call; add a "tools:" list to the file`);
