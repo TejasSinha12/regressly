@@ -80,6 +80,20 @@ export interface Case {
   /** Tools the model already called after the prompt, with their results: the case tests what it does next. */
   toolResults?: ToolResult[];
   expect: Check[];
+  /** What the user says next, one message after each answer of the model. */
+  then?: Step[];
+}
+
+/** A user's next message in a chat that goes on, and the checks for the answer to it. The file's own checks count for it too. */
+export interface Step {
+  user: string;
+  attachments?: Attachment[];
+  expect: Check[];
+}
+
+/** Every check of a case: the file's, its own, and those for each later answer of its chat. */
+export function checksFor(suite: Suite, c: Case): Check[] {
+  return [...suite.expect, ...c.expect, ...(c.then ?? []).flatMap((step) => [...suite.expect, ...step.expect])];
 }
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -89,7 +103,7 @@ export class SuiteError extends Error {}
 
 // a new setting also goes in schemas/test-file.json, which editors read
 export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "output-schema", "app-files", "expect", "cases"];
-export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "expect"];
+export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "expect", "then"];
 
 /**
  * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever
@@ -282,6 +296,22 @@ function historyOf(value: unknown, where: string): WrittenTurn[] | undefined {
     throw new SuiteError(`${where}: history must end with an assistant message, since the prompt is the user's next message`);
   }
   return turns;
+}
+
+/** `then:` as written: - { user: And when does it arrive?, expect: [...] } */
+function stepsOf(value: unknown, where: string, ignoreUnknown?: boolean): { user: string; attach?: unknown; expect?: unknown }[] {
+  if (value === undefined || value === null) return [];
+  const shape = `"then" must be a list of the user's next messages, like - { user: And when does it arrive?, expect: [{ icontains: Friday }] }`;
+  if (!Array.isArray(value)) throw new SuiteError(`${where}: ${shape}`);
+  return value.map((entry, i) => {
+    const at = `${where}, then ${i + 1}`;
+    if (!isMap(entry)) throw new SuiteError(`${at}: ${shape}`);
+    if ("assistant" in entry) throw new SuiteError(`${at}: the model gives the answers in "then". To write an answer yourself, use "history"`);
+    if (!ignoreUnknown) checkKeys(entry, ["user", "attach", "expect"], at);
+    const user = typeof entry.user === "number" || typeof entry.user === "boolean" ? String(entry.user) : entry.user;
+    if (typeof user !== "string" || !user.trim()) throw new SuiteError(`${at}: ${shape}`);
+    return { user, attach: entry.attach, expect: entry.expect };
+  });
 }
 
 /** A schema in its own file (`{ file: schema.json }`), or a model in the app's code (`{ file: app/models.py, name: Ticket }`). */
@@ -804,6 +834,13 @@ function parseYaml(text: string): unknown {
       for (const turn of isSeq(history) ? history.items : []) if (isYamlMap(turn)) for (const pair of turn.items) keepWritten(pair.value);
       const expect = part.get("expect", true);
       const checks = isSeq(expect) ? [...expect.items] : [];
+      const then = part.get("then", true);
+      for (const step of isSeq(then) ? then.items : []) {
+        if (!isYamlMap(step)) continue;
+        for (const pair of step.items) if (String(pair.key) === "user") keepWritten(pair.value);
+        const own = step.get("expect", true);
+        if (isSeq(own)) checks.push(...own.items);
+      }
       // grows while it is read: the checks inside an any-of come after the others
       for (const check of checks) {
         for (const pair of isYamlMap(check) ? check.items : []) {
@@ -879,8 +916,9 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       vars[key] = render(vars[key], given, where);
     }
     const own = historyOf(entry.history, where);
+    const next = stepsOf(entry.then, where, options.ignoreUnknown);
     // every placeholder the case doesn't fill, named at once, so a prompt from code with several is fixed in one go
-    const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content)];
+    const texts = [s.prompt as string, ...(typeof s.system === "string" ? [s.system] : []), ...(own ?? history).map((t) => t.content), ...next.map((t) => t.user)];
     const missing = [...new Set(texts.flatMap((t) => (isJinja(t) ? jinjaMissing(t, vars, where) : placeholders(t))))].filter((key) => !Object.hasOwn(vars, key));
     if (missing.length === 1 && !Object.hasOwn(filled, missing[0])) {
       throw new SuiteError(`${where}: the prompt uses {{${missing[0]}}} but the case has no var called "${missing[0]}"`);
@@ -900,7 +938,15 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
-    return { name, vars, ...(chat ? { history: chat } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksOf(fillAll(withSchemas(entry.expect, where, from, read), vars, new Set(Object.keys(vars)), where), where) };
+    if (next.length && toolResults.length) throw new SuiteError(`${where}: "then" and "tool-results" don't go together yet. Test the answer after the tool in a case of its own`);
+    const caseVars = new Set(Object.keys(vars));
+    const checksAt = (checks: unknown, at: string) => checksOf(fillAll(withSchemas(checks, at, from, read), vars, caseVars, at), at);
+    const then = next.map((step, n): Step => {
+      const at = `${where}, then ${n + 1}`;
+      const files = attachmentsOf(step.attach, vars, at, from, read);
+      return { user: step.user, ...(files.length ? { attachments: files } : {}), expect: checksAt(step.expect, at) };
+    });
+    return { name, vars, ...(chat ? { history: chat } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksAt(entry.expect, where), ...(then.length ? { then } : {}) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case
@@ -913,21 +959,21 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const perCase = all.filter(usesVars);
   for (const c of cases) {
     const where = `${file}, case "${c.name}"`;
-    if (perCase.length) c.expect.unshift(...checksOf(fillAll(perCase, c.vars, known, where), where));
+    if (perCase.length) for (const { expect } of [c, ...(c.then ?? [])]) expect.unshift(...checksOf(fillAll(perCase, c.vars, known, where), where));
   }
   for (const c of cases) {
-    if (c.expect.length === 0 && shared.length === 0) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
+    if (!shared.length && ![c, ...(c.then ?? [])].some((part) => part.expect.length)) throw new SuiteError(`${file}, case "${c.name}": has nothing to check. Add an "expect" list.`);
   }
   // what a picture or a PDF says can't be read here, so every number the model takes from it would look made up
   for (const c of cases) {
-    const files = c.attachments?.length || (c.history ?? []).some((t) => t.attachments?.length);
-    if (files && flatChecks([...shared, ...c.expect]).some((check) => check.type === "no-new")) {
+    const files = c.attachments?.length || [...(c.history ?? []), ...(c.then ?? [])].some((t) => t.attachments?.length);
+    if (files && flatChecks([...shared, ...c.expect, ...(c.then ?? []).flatMap((t) => t.expect)]).some((check) => check.type === "no-new")) {
       throw new SuiteError(`${file}, case "${c.name}": "no-new" compares the answer with the text that was sent, and can't read the attached files. Use a "judge" check, which sees them`);
     }
   }
   // a tool check must name a tool the model is offered, or it could never pass (or never fail)
   const toolNames = tools.map((t) => t.name);
-  for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, c.expect] as const)] as const) {
+  for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, [c, ...(c.then ?? [])].flatMap((part) => part.expect)] as const)] as const) {
     for (const check of flatChecks(checks)) {
       const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" ? check.names : [];
       if ((check.type === "tool-call" || check.type === "no-tool-call") && !tools.length) {

@@ -18,6 +18,7 @@ it prints is the answer. Such answers are not saved; compare with a run saved by
 Name the code behind it in `app-files: ../app` (also for the script of a `run:` check), for the user's `--watch` and `init --ci`.
 For apps that read images or PDFs, `attach: fixtures/receipt.jpg` (or a list) in a case, or at the top of the file, sends the
 files with the prompt, and next to a `user:` message in `history:` with that message; use only files the user may share.
+For a chat that goes on, `then: [{ user: Make it three., expect: [...] }]` in a case sends the user's next messages after the model's own answers (a call each).
 For chat apps, a case's `history:` (`- user: ...` / `- assistant: ...`, taking turns, ending with the assistant)
 holds the earlier messages; the prompt is the user's next one. For apps that give the model tools (function
 calling, agents), add them under `tools:` (or `tools: { file: ../app/tools.json }` when the app keeps them in a

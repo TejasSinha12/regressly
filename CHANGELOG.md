@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `then:` in a case goes on with the chat: the user's next messages, each sent after the model's own answer to the one before, with
+  its own checks. Finds the bot that forgets the order by the third message.
 - Check `no-markdown: true` for answers shown as plain text: it names the bold text, heading, bullet or table it found.
 - Check `links-to: [acme.com, github.com/acme]`: every link in the answer goes to one of these sites.
 - Check `no-new: [numbers, links, emails]` fails when the answer has a number, link or email address the model was not sent: a made-up

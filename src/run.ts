@@ -5,7 +5,7 @@ import { describe, dollars, flatChecks, nonePassed, runCheck, runNewCheck, runTo
 import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
-import { render, type Case, type Suite } from "./suite.js";
+import { checksFor, render, type Case, type Step, type Suite } from "./suite.js";
 
 export interface CaseResult {
   name: string;
@@ -281,19 +281,39 @@ export function requestOf(suite: Suite, c: Case): Request {
   };
 }
 
-async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
-  const { suite, provider, index } = job;
-  const c = suite.cases[index];
-  const request = requestOf(suite, c);
-  const checks = [...suite.expect, ...c.expect];
+/** The user's next message in a chat: what was sent before, and the answer to it, become its history. */
+export function nextRequest(request: Request, answer: string, step: Step, vars: Record<string, string>, where: string): Request {
+  const { history = [], prompt, attachments, ...rest } = request;
+  return {
+    ...rest,
+    history: [...history, { role: "user", content: prompt, ...(attachments?.length ? { attachments } : {}) }, { role: "assistant", content: answer }],
+    prompt: render(step.user, vars, where),
+    ...(step.attachments?.length ? { attachments: step.attachments } : {}),
+  };
+}
+
+/** Why a chat can't go on after this answer, or undefined when it can. */
+export function chatEnd(answer: Pick<Completion, "text" | "refused" | "truncated" | "toolCalls">): string | undefined {
+  if (answer.refused) return "the model refused to answer";
+  if (answer.truncated) return "the answer was cut off";
+  if (answer.toolCalls?.length) return `the model called ${answer.toolCalls.map((c) => c.name).join(", ")}, and what the tool gives back is not known. Test that step in a case of its own, with tool-results`;
+  return answer.text.trim() ? undefined : "the answer is empty";
+}
+
+type Answered = Omit<CaseResult, "name">;
+
+const notRun = (checks: Check[], reason = "not run"): CheckResult[] => checks.map((check) => ({ check: describe(check), pass: false, reason }));
+
+/** One question to the model, and what the checks say about the answer. */
+async function ask(job: Job, request: Request, checks: Check[], options: RunOptions): Promise<Answered> {
   try {
-    const answer = await complete(provider, request, job.round, options);
+    const answer = await complete(job.provider, request, job.round, options);
     const graded = await Promise.all(checks.map((check) => grade(check, request, answer, job, options)));
     const results = graded.map((g) => g.result);
     // the judge's calls are part of what the case costs. If either price is unknown so is the total: half a cost
     // would pass for the whole one
     const judged = graded.flatMap((g) => (g.judged ? [g.judged.cost] : []));
-    const cost = judged.length ? sum([provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
+    const cost = judged.length ? sum([job.provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
     // max-words and not-contains pass on nothing at all, so an empty answer needs its own verdict, unless a check asks for it
@@ -305,7 +325,6 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
     const failed = results.some((r) => !r.pass && !graded.some((g) => g.error && g.result === r));
     if (unjudged && failed) for (const g of graded) if (g.error) g.result.reason = g.error;
     return {
-      name: c.name,
       pass: results.every((r) => r.pass),
       ...(unjudged && !failed ? { error: unjudged } : {}),
       checks: results,
@@ -322,14 +341,70 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     return {
-      name: c.name,
       pass: false,
-      checks: checks.map((check) => ({ check: describe(check), pass: false, reason: "not run" })),
+      checks: notRun(checks),
       output: "",
       ms: 0,
       error: error.message,
     };
   }
+}
+
+async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
+  const { suite } = job;
+  const c = suite.cases[job.index];
+  let request = requestOf(suite, c);
+  const first = await ask(job, request, [...suite.expect, ...c.expect], options);
+  if (!c.then?.length) return { name: c.name, ...first };
+  const parts = [first];
+  let asked = 1;
+  const said = [first.output];
+  let end = first.error ? "not run" : chatEnd({ ...first, text: first.output });
+  for (const step of c.then) {
+    const checks = [...suite.expect, ...step.expect];
+    if (end) {
+      // counted as failed, or a chat that ends early would score better than one that goes wrong later
+      parts.push({ pass: false, checks: checks.length ? notRun(checks, end === "not run" ? end : `not asked: ${end}`) : [{ check: "answered", pass: false, reason: `not asked: ${end}` }], output: "", ms: 0 });
+      continue;
+    }
+    request = nextRequest(request, parts.at(-1)!.output, step, c.vars, `${suite.file}, case "${c.name}"`);
+    const part = await ask(job, request, checks, options);
+    parts.push(part);
+    asked++;
+    said.push(`[user] ${request.prompt}`, part.output);
+    end = part.error ? "not run" : chatEnd({ ...part, text: part.output });
+  }
+  return { name: c.name, ...joinChat(parts, asked, said) };
+}
+
+/** The answers of one chat as one result, of which the first `count` were asked for. What it cost and how long it took is their sum. */
+function joinChat(parts: Answered[], count: number, said: string[]): Answered {
+  const asked = parts.slice(0, count);
+  const error = parts.find((p) => p.error)?.error;
+  // an answer that was wrong before the call failed is a verdict: the case is broken, whatever would have come next
+  const failed = asked.some((p) => !p.error && !p.pass);
+  const toolCalls = parts.flatMap((p) => p.toolCalls ?? []);
+  return {
+    pass: parts.every((p) => p.pass),
+    ...(error && !failed ? { error } : {}),
+    checks: parts.flatMap((p, i) =>
+      p.checks.map((r) => {
+        const reason = p.error && failed && r.reason === "not run" ? p.error : r.reason;
+        // "answer does not contain x" says which one: "answer 2 does not contain x"
+        const numbered = reason?.startsWith("answer ") ? `answer ${i + 1} ${reason.slice("answer ".length)}` : `answer ${i + 1}: ${reason}`;
+        return { ...r, check: `answer ${i + 1}: ${r.check}`, ...(reason ? { reason: numbered } : {}) };
+      }),
+    ),
+    output: said.filter((text) => text.trim()).join("\n\n"),
+    ...(toolCalls.length ? { toolCalls } : {}),
+    ms: asked.reduce((n, p) => n + p.ms, 0),
+    inputTokens: sum(asked.map((p) => p.inputTokens)),
+    outputTokens: sum(asked.map((p) => p.outputTokens)),
+    cost: sum(asked.map((p) => p.cost)),
+    refused: parts.some((p) => p.refused) || undefined,
+    truncated: parts.some((p) => p.truncated) || undefined,
+    cached: asked.every((p) => p.cached) || undefined,
+  };
 }
 
 /**
@@ -381,7 +456,7 @@ export async function run(suites: Suite[], options: RunOptions = {}): Promise<Ru
       throw new ProviderError(`${suite.file} has no "model". Add one (e.g. model: anthropic:claude-opus-5-5), set "model" in .regressly.yaml, or pass --model.`);
     }
     const provider = get(spec);
-    const usesJudge = flatChecks([...suite.expect, ...suite.cases.flatMap((c) => c.expect)]).some((c) => c.type === "judge");
+    const usesJudge = flatChecks(suite.cases.flatMap((c) => checksFor(suite, c))).some((c) => c.type === "judge");
     const judge = usesJudge ? get(options.judgeModel ?? suite.judgeModel ?? options.defaultJudgeModel ?? suite.model ?? options.defaultModel ?? spec) : undefined;
     for (let round = 0; round < repeat; round++) {
       suite.cases.forEach((_, index) => jobs.push({ suite, provider, judge, index, round }));

@@ -393,6 +393,27 @@ A `history:` at the top of the file applies to every case that has none of its o
 the user and end with the assistant. `judge` checks see the earlier messages too. A runnable version of both is in
 [examples/prompts-in-code](examples/prompts-in-code).
 
+To let the model hold the whole conversation, say what the user writes next in `then:`. Each message is sent after the model's
+own answer to the one before, with its own checks:
+
+```yaml
+  - name: keeps the order in mind
+    vars: { question: "I'd like two sourdough loaves for Saturday." }
+    expect:
+      - contains: $12
+    then:
+      - user: Make it three.
+        expect:
+          - contains: $18
+      - user: And what day was that for?
+        expect:
+          - icontains: Saturday
+```
+
+The checks at the top of the file count for every answer. A failure says which one it was (`answer 2 does not contain "$18"`), and
+`--html` shows the whole chat. Each answer is a call to the model; all of them are saved like any other. The chat ends
+early when the model refuses, says nothing or calls a tool; what was still to be asked then counts as failed.
+
 ### Images and PDFs
 
 For an app that reads receipts, screenshots or contracts, `attach:` sends the file with the prompt:

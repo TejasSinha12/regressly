@@ -8,7 +8,7 @@ import { AGENT_NAMES, installAgent } from "./agents.js";
 import { type Attachment, bytesOf } from "./attach.js";
 import { Budget } from "./budget.js";
 import { cacheContents, fileCache } from "./cache.js";
-import { CheckError, describe, flatChecks, formatToolCall } from "./checks.js";
+import { type Check, CheckError, describe, flatChecks, formatToolCall } from "./checks.js";
 import { amountOf, CONFIG_FILES, ConfigError, loadConfig, passRateOf, percentOf } from "./config.js";
 import { compare, type Comparison } from "./compare.js";
 import { formatModels, formatModelsMarkdown, type ModelRun } from "./models.js";
@@ -26,7 +26,7 @@ import { formatScan, promptRef, scan } from "./scan.js";
 import { fromPromptfoo, ImportError } from "./promptfoo.js";
 import { githubWorkflow, WRITTEN_BY } from "./workflow.js";
 import { findPrompt, starterFile, starterName } from "./starter.js";
-import { filterSuites, findSuiteFiles, loadSuites, parseSuite, pickCases, SuiteError, type Case, type Suite } from "./suite.js";
+import { checksFor, filterSuites, findSuiteFiles, loadSuites, parseSuite, pickCases, render, SuiteError, type Case, type Suite } from "./suite.js";
 import { closest } from "./typo.js";
 import { filesIn, MOST_FILES, nextChange } from "./watch.js";
 
@@ -366,7 +366,7 @@ async function test(args: string[], session?: Watching) {
         model: model(s),
         ...(s.tools.length ? { tools: s.tools.map((t) => t.name) } : {}),
         cases: s.cases.map((c) => {
-          const checks = [...s.expect, ...c.expect];
+          const checks = checksFor(s, c);
           return { name: c.name, checks: checks.length, ...(values.verbose ? { expect: checks.map(describe), request: shownRequest(s, c) } : {}) };
         }),
       }));
@@ -500,7 +500,7 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
     providerFor(model);
   }
   // a file that names no model at all would have each model grade its own answers
-  const own = suites.find((s) => !(options.judgeModel ?? s.judgeModel ?? options.defaultJudgeModel ?? s.model ?? options.defaultModel) && flatChecks([...s.expect, ...s.cases.flatMap((c) => c.expect)]).some((c) => c.type === "judge"));
+  const own = suites.find((s) => !(options.judgeModel ?? s.judgeModel ?? options.defaultJudgeModel ?? s.model ?? options.defaultModel) && flatChecks(s.cases.flatMap((c) => checksFor(s, c))).some((c) => c.type === "judge"));
   if (own) throw new UsageError(`${own.file} has judge checks but names no judge, so each model would grade its own answers. Pass --judge-model, or set judge-model in the file.`);
   const runs: ModelRun[] = [];
   for (const model of models) runs.push({ model, run: await run(suites, { ...options, model }) });
@@ -518,7 +518,8 @@ async function testModels(models: string[], suites: Suite[], options: RunOptions
 function shownRequest(suite: Suite, c: Case) {
   const request = requestOf(suite, c);
   const sized = <T extends { attachments?: Attachment[] }>(message: T) => (message.attachments ? { ...message, attachments: message.attachments.map((a) => ({ name: a.name, type: a.type, bytes: bytesOf(a) })) } : message);
-  return { ...sized(request), ...(request.history ? { history: request.history.map(sized) } : {}) };
+  const then = c.then?.map((step) => sized({ user: render(step.user, c.vars, suite.file), attachments: step.attachments }));
+  return { ...sized(request), ...(request.history ? { history: request.history.map(sized) } : {}), ...(then ? { then } : {}) };
 }
 
 /** One case as `--list --verbose` shows it: every message as the model would get it, uncut, then the checks. */
@@ -536,7 +537,13 @@ function sentLines(suite: Suite, c: Case): string[] {
   add("user", request.prompt);
   for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
   if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);
-  add("checks", [...suite.expect, ...c.expect].map(describe).join("\n"));
+  const addChecks = (own: Check[]) => add("checks", [...suite.expect, ...own].map(describe).join("\n"));
+  addChecks(c.expect);
+  for (const step of c.then ?? []) {
+    addFiles(step.attachments);
+    add("user, after the answer", render(step.user, c.vars, suite.file));
+    addChecks(step.expect);
+  }
   return [...lines, ""];
 }
 
@@ -549,7 +556,7 @@ function formatList(suites: Suite[], model: (s: Suite) => string, filter?: strin
     if (s.tools.length) lines.push(dim(`  tools: ${s.tools.map((t) => t.name).join(", ")}`));
     const width = Math.max(...s.cases.map((c) => c.name.length), 4) + 2;
     for (const c of s.cases) {
-      const n = s.expect.length + c.expect.length;
+      const n = checksFor(s, c).length;
       lines.push(`  ${c.name.padEnd(width)}${dim(`${n} check${n === 1 ? "" : "s"}`)}`);
       if (verbose) lines.push(...sentLines(s, c));
     }

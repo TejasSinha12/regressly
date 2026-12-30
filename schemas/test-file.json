@@ -431,6 +431,53 @@
         }
       }
     },
+    "step": {
+      "type": "object",
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "user": {
+          "description": "The user's next message.",
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "attach": {
+          "description": "Images (PNG, JPEG, GIF, WebP) and PDFs sent with this case's prompt, as paths from this file.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expect": {
+          "description": "Checks for the answer to this message, on top of the file's.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/check"
+          }
+        }
+      }
+    },
     "case": {
       "type": "object",
       "additionalProperties": false,
@@ -510,6 +557,16 @@
           ],
           "items": {
             "$ref": "#/definitions/check"
+          }
+        },
+        "then": {
+          "description": "What the user says after each answer of the model. The model's own answers become the chat, and the file's checks count for each of them.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/step"
           }
         }
       }

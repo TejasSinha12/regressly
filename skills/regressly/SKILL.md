@@ -74,6 +74,9 @@ the TODO check, which fails until you do, and add cases.
   Use it for what depends on earlier turns: remembering an order number, not asking again, staying in a role.
 - Long inputs (an article, a transcript, a document) go in files next to the test, e.g.
   `vars: { article: { file: fixtures/article.txt } }`.
+- **Chats of several messages:** `then: [{ user: Make it three., expect: [{ contains: $18 }] }, ...]` in a case sends the user's next
+  messages, each after the model's own answer to the one before. Use it for what has to survive a whole chat (an order, a name, a rule from the system
+  prompt); use `history:` when only one reply matters, since it costs one call instead of one per message. The file's `expect` counts for every answer.
 - **Apps that give the model tools (function calling, agents):** add the same tools to the test file under
   `tools:`. If the app keeps them in a JSON or YAML file, point at it: `tools: { file: ../app/tools.json }` (a list,
   or a request body with a `tools` list). If they are a constant written out in Python or JS/TS code, point at it
