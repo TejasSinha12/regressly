@@ -8,6 +8,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `scan` leaves out what the app says to the person using it: error messages, "Sorry, ...", "Welcome to ...", "You have reached your limit".
 - `regressly show` prints the answers of the last run, or of a saved one, in full and without a model call. `--failed` and `--filter` pick
   cases, and `--html`, `--markdown` and `--junit` write the report you didn't ask for when it ran.
 - `then:` in a case goes on with the chat: the user's next messages, each sent after the model's own answer to the one before, with

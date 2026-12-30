@@ -233,6 +233,12 @@ function candidates(source: string, path: string): string[] {
   return names.filter((n) => !["if", "for", "while", "switch", "catch", "return", "constructor", "super"].includes(n));
 }
 
+/** How no prompt starts: the app says sorry in its own voice, or shows a picture. */
+const SAID_BY_APP = /^\P{L}*(?:I(?:['’]m| am) (?:very |so |really )?sorry\b|I apologi[sz]e\b|I(?:['’]d| would) prefer (?:to not|not to)\b|(?:Oops|Sorry)\b)|^[\s#]*!\[/iu;
+/** How an app speaks to the person who uses it. A prompt by name may start like this too: an example, or a role to play. */
+const SAID_TO_PERSON =
+  /^\P{L}*(?:(?:Hey|Hi|Hello)\b[^.\n]{0,30}[,!] |Welcome (?:to|back)\b|Thank(?:s| you) for\b|I(?:['’]m| am) (?:glad|happy|unable|not (?:able|ready|sure))\b|I (?:can['’]?t|cannot|could ?n['’]?t|could not)\b|You(?:['’]ve| have) (?:\w+ )?(?:exceeded|reached|used up|run out)\b|Your (?:message|request|session|file|account|trial|subscription|plan) (?:exceed(?:s|ed)|has|is too|was|could|expired)\b)/iu;
+
 /** Is this text a prompt, rather than a log line, a URL or an error message? */
 export function looksLikePrompt(text: string, name: string, vars: string[]): boolean {
   // a page, a drawing or a style sheet, whose tags and rules can hold the same words. <document> and the like are prompts
@@ -243,6 +249,13 @@ export function looksLikePrompt(text: string, name: string, vars: string[]): boo
   if (/^\s*(?:import\s+(?:type\s+)?[\w*{][^\n]*?\bfrom\s*["']|import\s+\w[\w.]*(?:\s*,\s*\w[\w.]*)+\s*(?:\n|;)|(?:export\s+)?(?:const|let|var)\s+[\w${[][^\n]*?=|declare\s+(?:global|module|const|function)\b|async\s*\([^)\n]*\)\s*=>|(?:query|mutation|subscription)\b\s*\w*\s*[({]|MATCH\s*\(|CAST\(|CASE\s+WHEN\b|command -v\s|\{?\s*if\s+(?:\[|\(|!|mkdir|test\b|command\b)|<(?:div|section|article|table|span|ul|p|button|a)\s+(?:class|style|id|href)=)/.test(text)) return false;
   // what a person sees when something goes wrong or a command is typed wrong; a prompt by name may well start with these
   if (!/prompt|instruction|system|template/i.test(name) && /^\s*(?:(?:Failed|Unable) to\b|Could ?n[o']t\b|Can(?:no|')t\b|(?:Error|Warning|Usage)(?::|\s+\w+ing\b))/i.test(text)) return false;
+  if (SAID_BY_APP.test(text)) return false;
+  if (!/prompt|instruction|system|template/i.test(name) && !/(?<!\bif )\byou(?: are|['’]re) an? |\byour (?:task|job)\b/i.test(text)) {
+    if (SAID_TO_PERSON.test(text)) return false;
+    // ERROR_MESSAGE, limitErrorMessage, and the keywords of a web page
+    if (/error|exception/i.test(name) && /message|text|msg/i.test(name) && !/\b(?:fix|explain|the following|respond|reply|answer)\b/i.test(text)) return false;
+    if (/^(?:meta_?)?keywords$/i.test(name)) return false;
+  }
   // a shell or browser script, whose lines have words like "exit" and "json". A write_script() can be a prompt for a film
   const script = /(?:^|_)(?:command|cmd|script|sql|html|regex|url)$/i.test(name) || /[a-z](?:Command|Cmd|Script|Sql|SQL|Html|HTML|Regex|Url|URL)$/.test(name);
   if (script && !/prompt|instruction|system/i.test(name) && !/\byou(?: are|'re) an? /i.test(text)) return false;

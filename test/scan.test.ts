@@ -548,3 +548,24 @@ describe("tool lists in files of their own", () => {
     }
   });
 });
+
+describe("texts an app shows to people", () => {
+  const is = (name: string, text: string) => looksLikePrompt(text, name, []);
+
+  it("are not listed", () => {
+    // from khoj, azure-search-openai-demo and gpt-researcher
+    expect(is("ERROR_MESSAGE", "The app encountered an error processing your request. If you are an administrator of the app, view the full error in the logs of the task, with the question and its context.")).toBe(false);
+    expect(is("excalidrawMessage", "Hey, I'm not ready to show you diagrams yet here. But you can view it in the web app at the following address, with your question and the answer.")).toBe(false);
+    expect(is("getBackendStatusMessage", "🌈 Welcome to Khoj! Get your API key from the settings page and set it in the Khoj plugin settings to respond to the user.")).toBe(false);
+    expect(is("prompt_feedback", "I'd prefer to not respond to that due to safety issues with your question. Do not try again with the same question or task.")).toBe(false);
+    expect(is("ai_message", "I apologize, but I couldn't generate a proper response. Please try asking your question again, with more context for the task.")).toBe(false);
+    expect(is("common_message_prefix", "You've unfortunately exceeded your usage limit for today. The assistant can answer the next question tomorrow, with the same context.")).toBe(false);
+  });
+
+  it("still lists a prompt that starts the same way, or talks about errors", () => {
+    expect(is("GREETING_PROMPT", "Hello, you will answer the question of the user below. Do not use the context when it is empty, and reply in JSON.")).toBe(true);
+    expect(is("message", "Hi, you are a tutor. Your task is to answer the question of the student with the context below, step by step.")).toBe(true);
+    expect(is("error_message", "Explain the following error to the user in plain words, and answer with one task they can do next.")).toBe(true);
+    expect(is("content", "You have the following context. Answer the question of the user with it, and do not make things up when it is not there.")).toBe(true);
+  });
+});
