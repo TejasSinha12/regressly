@@ -93,6 +93,9 @@ describe("fromPromptfoo", () => {
       { name: "Where is Yosemite?", vars: { question: "Where is Yosemite?" }, expect: [{ contains: "a" }] },
     ]);
     expect(parseSuite(m.text, "regressly/prompt.yaml").cases[0].then).toHaveLength(2);
+    // the other way to write the user's message, as promptfoo's example has it
+    const last = prompt.replace("completion.input", "completion.prompt[completion.prompt.length - 1].content");
+    expect(made(config(test("a"), test("b")), { "evals/prompt.json": last })[0].suite.cases).toHaveLength(1);
     // without an id, all tests are one conversation
     expect(made(config(test("a"), test("b"), test("c")), { "evals/prompt.json": prompt })[0].suite.cases).toHaveLength(1);
     // a loop that does something else with the answers is left to the reader
@@ -110,6 +113,7 @@ describe("fromPromptfoo", () => {
     expect(suite).toMatchObject({ tools: [{ name: "find" }], outputSchema: { name: "t", strict: true } });
     expect(suite.cases[0].expect).toEqual([{ type: "tool-call", name: "find" }]);
     expect(with_("{ tools: file://tools.yaml, response_format: file://./format.json }").suite).toMatchObject({ tools: { file: "../evals/tools.yaml" }, "output-schema": { file: "../evals/format.json" } });
+    expect(with_("{ response_format: { type: json_schema, name: t, schema: file://schema.json } }").suite["output-schema"]).toEqual({ file: "../evals/schema.json" });
     // what the provider runs itself, JSON without a schema, and a forced tool are named
     const rest = with_("{ tools: [{ type: web_search_20250305, name: web_search }], response_format: { type: json_object }, tool_choice: required }");
     expect(rest.left).toEqual([expect.stringMatching(/config.tools/), expect.stringMatching(/config.response_format/), expect.stringMatching(/config.tool_choice/)]);
@@ -179,8 +183,8 @@ tests:
 
   it("makes a case for every value of a list, and fills vars into the checks", () => {
     expect(reply.suite.cases).toEqual([
-      { name: "free", vars: { plan: "free", question: "Can I cancel?" }, expect: [{ icontains: "free" }, { judge: "Is polite" }, { contains: "yes sir" }] },
-      { name: "free (2)", vars: { plan: "free", question: "Can I pay later?" }, expect: [{ icontains: "free" }, { judge: "Is polite" }, { contains: "yes sir" }] },
+      { name: "Can I cancel?", vars: { plan: "free", question: "Can I cancel?" }, expect: [{ icontains: "free" }, { judge: "Is polite" }, { contains: "yes sir" }] },
+      { name: "Can I pay later?", vars: { plan: "free", question: "Can I pay later?" }, expect: [{ icontains: "free" }, { judge: "Is polite" }, { contains: "yes sir" }] },
       { name: "long", vars: { plan: "pro", question: { file: "../evals/long.txt" } }, expect: [{ icontains: "pro" }] },
     ]);
   });

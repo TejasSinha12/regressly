@@ -166,6 +166,8 @@ function toolsFrom(value: unknown, refTo: (path: string) => string): unknown {
 /** response_format (OpenAI) or output_format (Claude) as an output-schema. */
 function schemaFrom(value: unknown, refTo: (path: string) => string): unknown {
   if (typeof value === "string") return /^file:\/\/[^{}*]+\.(?:json|ya?ml)$/.test(value) ? { file: refTo(value.slice(7)) } : undefined;
+  // the flat shape is strict, as a schema in a file of its own is here
+  if (isMap(value) && value.type === "json_schema" && value.json_schema === undefined && value.strict !== false && typeof value.schema === "string") return schemaFrom(value.schema, refTo);
   if (!isMap(value) || value.type !== "json_schema" || /file:\/\/|\{\{/.test(JSON.stringify(value))) return undefined;
   return isMap(isMap(value.json_schema) ? value.json_schema.schema : value.schema) ? value : undefined;
 }
@@ -191,10 +193,11 @@ function withoutConversation(text: string): string | undefined {
   const loop = CONVERSATION.exec(text);
   if (!loop) return undefined;
   const [whole, turn, body] = loop;
-  const said = (what: string) => new RegExp(`\\{\\{-?\\s*${turn}\\.${what}\\b[^{}]*\\}\\}`);
+  // the user's message is .input, or the last one of .prompt
+  const said = (what: string) => new RegExp(`\\{\\{-?\\s*${turn}\\.${what}[^{}]*\\}\\}`);
   const roles = [...body.matchAll(/role["']?\s*:\s*["']?(\w+)/g)].map((m) => m[1]).join();
   const rest = text.replace(whole, "");
-  return roles === "user,assistant" && said("input").test(body) && said("output").test(body) && !/_conversation/.test(rest) ? rest : undefined;
+  return roles === "user,assistant" && said(`(?:input\\b|prompt\\s*\\[\\s*${turn}\\.prompt\\.length\\s*-\\s*1\\s*\\]\\.content\\b)`).test(body) && said("output\\b").test(body) && !/_conversation/.test(rest) ? rest : undefined;
 }
 
 /**
@@ -336,7 +339,7 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
     const whole = isMap(defaults.options) && defaults.options.disableVarExpansion;
     return (whole ? [all] : spread(all)).map((vars) => {
       const checks = expectOf([...shared.filter((a) => templated(a.value)), ...assertions(t.assert)], vars, missing);
-      const named = String(t.description ?? Object.values(vars).find((v) => typeof v === "string" && v.trim()) ?? "case").replace(/^file:\/\/(?:.*\/)?/, "").replace(/\s+/g, " ").trim();
+      const named = String(t.description ?? [...Object.keys(own).map((k) => vars[k]), ...Object.values(vars)].find((v) => typeof v === "string" && v.trim()) ?? "case").replace(/^file:\/\/(?:.*\/)?/, "").replace(/\s+/g, " ").trim();
       const short = named.length > 70 ? `${named.slice(0, 67).trimEnd()}...` : named;
       const seen = (names.get(short) ?? 0) + 1;
       names.set(short, seen);
