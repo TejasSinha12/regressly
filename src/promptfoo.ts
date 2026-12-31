@@ -69,6 +69,7 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
   const left = (why: string) => ({ left: `${type || "an assertion without a type"}: ${why}` });
   if (typeof value === "string" && /^file:\/\//.test(value)) return left(/^(?:python|javascript|ruby)$/.test(type) ? `it runs code, ${value.slice(7)}; a run check can do that` : `its value is in ${value.slice(7)}`);
   if (assertion.transform) return left("it checks a changed answer (transform)");
+  if (/^(?:not-)?trajectory:|tools?-call/.test(type)) return toolChecks(type, value) ?? left(TOOL_LEFT[type.replace(/^not-/, "")] ?? "tool-call, no-tool-call, tool-order and max-tool-calls check the calls of tools");
   const not = type.startsWith("not-");
   const kind = not ? type.slice(4) : type;
   if (value === undefined && !/^(?:is-json|cost|latency)$/.test(kind)) return left("it has no value");
@@ -125,6 +126,48 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
     default:
       return left("regressly has no such check");
   }
+}
+
+const TOOL_LEFT: Record<string, string> = {
+  "trajectory:tool-sequence": "tool-order is close to it: it looks at the first call of each tool, and two calls made at once don't pass",
+  "trajectory:tool-args-match": "tool-call checks the arguments it names, each as a whole; write the match with regex, icontains, min or max",
+};
+
+/** promptfoo's assertions about called tools, those that mean the same here. */
+function toolChecks(type: string, value: unknown): { checks: Spec[] } | undefined {
+  // a pattern with * stands for several tools
+  const tool = (v: unknown) => (typeof v === "string" && /^[\w.-]+$/.test(v) ? v : undefined);
+  if (type === "not-trajectory:tool-used") return tool(value) ? { checks: [{ "no-tool-call": value }] } : undefined;
+  if (type === "trajectory:tool-used") {
+    if (!isMap(value)) return listOf(value).length && listOf(value).every(tool) ? { checks: listOf(value).map((name) => ({ "tool-call": name })) } : undefined;
+    const { pattern, name = pattern, min = 1, max } = value;
+    if (!tool(name)) return undefined;
+    if (max === 0) return { checks: [{ "no-tool-call": name }] };
+    if (min === 1 && max === undefined) return { checks: [{ "tool-call": name }] };
+    return min === max ? { checks: [{ "tool-call": { name, times: min } }] } : undefined;
+  }
+  if (type === "trajectory:tool-args-match" && isMap(value)) {
+    const { pattern, name = pattern, args, arguments: payload = args, mode = "partial", ...rest } = value;
+    // a map inside the arguments may have more keys there, and must be the same here
+    if (!tool(name) || !isMap(payload) || mode !== "partial" || Object.keys(rest).length || Object.values(payload).some((v) => v !== null && typeof v === "object")) return undefined;
+    return { checks: [{ "tool-call": { name, args: payload } }] };
+  }
+  if (type === "trajectory:step-count" && isMap(value) && value.type === "tool" && typeof value.max === "number" && Object.keys(value).length === 2) return { checks: [{ "max-tool-calls": value.max }] };
+  return undefined;
+}
+
+/** A provider's tools as a test file has them, or undefined for a kind regressly doesn't take: tools the provider runs itself, or in Google's shape. */
+function toolsFrom(value: unknown, refTo: (path: string) => string): unknown {
+  if (typeof value === "string") return /^file:\/\/[^{}*]+\.(?:json|ya?ml)$/.test(value) ? { file: refTo(value.slice(7)) } : undefined;
+  const known = (t: unknown) => isMap(t) && !templated(t) && (t.type === "function" || t.type === undefined || t.type === "custom") && (typeof t.name === "string" || (isMap(t.function) && typeof t.function.name === "string"));
+  return Array.isArray(value) && value.length && value.every(known) ? value : undefined;
+}
+
+/** response_format (OpenAI) or output_format (Claude) as an output-schema. */
+function schemaFrom(value: unknown, refTo: (path: string) => string): unknown {
+  if (typeof value === "string") return /^file:\/\/[^{}*]+\.(?:json|ya?ml)$/.test(value) ? { file: refTo(value.slice(7)) } : undefined;
+  if (!isMap(value) || value.type !== "json_schema" || /file:\/\/|\{\{/.test(JSON.stringify(value))) return undefined;
+  return isMap(isMap(value.json_schema) ? value.json_schema.schema : value.schema) ? value : undefined;
 }
 
 interface Prompt {
@@ -305,12 +348,20 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
     else if (!modelOf(p.id)) left.push(`provider ${p.id}: the command gets the prompt as its argument, as in promptfoo, but not the options and context after it`);
   }
   const first = providers.find((p) => idOf(p))?.config ?? {};
-  for (const key of ["tools", "response_format", "output_format", "tool_choice"]) if (first[key] !== undefined) left.push(`providers: config.${key}; see tools and output-schema in regressly's README`);
+  const tools = toolsFrom(first.tools, refTo);
+  const format = first.response_format ?? first.output_format;
+  const schema = schemaFrom(format, refTo);
+  if (first.tools !== undefined && !tools) left.push("providers: config.tools; regressly takes the app's own functions, in Claude's or OpenAI's shape, written out or in a JSON or YAML file: see tools in docs/test-files.md");
+  if (format !== undefined && !schema) left.push("providers: config.response_format; regressly takes a JSON schema, written out or in one file: see output-schema in docs/test-files.md");
+  const choice = isMap(first.tool_choice) ? first.tool_choice.type : first.tool_choice;
+  if (choice !== undefined && choice !== "auto") left.push("providers: config.tool_choice; in regressly the model always chooses itself");
 
   const settings: Dict = {
     ...(models[0] ? { model: models[0] } : {}),
     ...(typeof first.temperature === "number" ? { temperature: first.temperature } : {}),
     ...(typeof (first.max_tokens ?? first.max_completion_tokens) === "number" ? { "max-tokens": first.max_tokens ?? first.max_completion_tokens } : {}),
+    ...(tools ? { tools } : {}),
+    ...(schema ? { "output-schema": schema } : {}),
   };
   const prompts = listOf(config.prompts ?? "{{prompt}}").flatMap((p) => promptsOf(p, readHere, refTo));
   const taken = new Set<string>();

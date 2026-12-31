@@ -34,6 +34,23 @@ describe("a promptfoo assertion", () => {
       expect(checksOf(a), a.type).toHaveProperty("left");
     }
   });
+  it("about tool calls becomes a tool check when it means the same", () => {
+    const t = (kind: string, value: unknown) => checksOf({ type: kind, value });
+    expect(t("trajectory:tool-used", ["find", "reply"])).toEqual({ checks: [{ "tool-call": "find" }, { "tool-call": "reply" }] });
+    expect(t("trajectory:tool-used", { pattern: "find", min: 2, max: 2 })).toEqual({ checks: [{ "tool-call": { name: "find", times: 2 } }] });
+    expect(t("not-trajectory:tool-used", "refund")).toEqual({ checks: [{ "no-tool-call": "refund" }] });
+    expect(t("trajectory:tool-args-match", { name: "find", args: { id: "1" } })).toEqual({ checks: [{ "tool-call": { name: "find", args: { id: "1" } } }] });
+    expect(t("trajectory:step-count", { type: "tool", max: 3 })).toEqual({ checks: [{ "max-tool-calls": 3 }] });
+    for (const [kind, value] of [
+      ["trajectory:tool-used", "find*"],
+      ["trajectory:tool-used", { pattern: "find", min: 2, max: 3 }],
+      ["trajectory:tool-args-match", { name: "find", args: { a: { b: 1 } } }],
+      ["trajectory:tool-args-match", { name: "find", mode: "exact", args: { a: 1 } }],
+      ["trajectory:step-count", { type: "command", max: 3 }],
+      ["tool-call-f1", ["find"]],
+    ] as const) expect(t(kind, value), JSON.stringify(value)).toHaveProperty("left");
+    expect(t("trajectory:tool-sequence", { steps: ["a", "b"] })).toEqual({ left: expect.stringContaining("tool-order is close to it") });
+  });
   it("can be a CSV cell, where plain text is the whole answer", () => {
     expect(expectedCell("contains: Billing")).toEqual({ type: "contains", value: "Billing" });
     expect(expectedCell("similar(0.8): hello")).toEqual({ type: "similar", threshold: 0.8, value: "hello" });
@@ -53,6 +70,21 @@ describe("fromPromptfoo", () => {
       "provider exec: python chain.py --fast: the command gets the prompt as its argument, as in promptfoo, but not the options and context after it",
       expect.stringMatching(/^provider python:provider\.py: to test your own code, write a script .* exec:<command>$/),
     ]);
+  });
+
+  it("brings over the provider's tools and answer schema", () => {
+    const with_ = (config: string) => made(`prompts: ['{{q}}']\nproviders: [{ id: openai:gpt-x, config: ${config} }]\ntests: [{ vars: { q: hi }, assert: [{ type: trajectory:tool-used, value: find }] }]`)[0];
+    const format = { type: "json_schema", json_schema: { name: "t", strict: true, schema: { type: "object", properties: {} } } };
+    const m = with_(`{ tool_choice: auto, tools: [{ type: function, function: { name: find, parameters: { type: object, properties: {} } } }], response_format: ${JSON.stringify(format)} }`);
+    expect(m.left).toEqual([]);
+    const suite = parseSuite(m.text, "regressly/q.yaml");
+    expect(suite).toMatchObject({ tools: [{ name: "find" }], outputSchema: { name: "t", strict: true } });
+    expect(suite.cases[0].expect).toEqual([{ type: "tool-call", name: "find" }]);
+    expect(with_("{ tools: file://tools.yaml, response_format: file://./format.json }").suite).toMatchObject({ tools: { file: "../evals/tools.yaml" }, "output-schema": { file: "../evals/format.json" } });
+    // what the provider runs itself, JSON without a schema, and a forced tool are named
+    const rest = with_("{ tools: [{ type: web_search_20250305, name: web_search }], response_format: { type: json_object }, tool_choice: required }");
+    expect(rest.left).toEqual([expect.stringMatching(/config.tools/), expect.stringMatching(/config.response_format/), expect.stringMatching(/config.tool_choice/)]);
+    expect(rest.suite).not.toHaveProperty("tools");
   });
 
   it("brings over the images and PDFs of a chat prompt", () => {

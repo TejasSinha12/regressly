@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `regressly import` brings over a promptfoo provider's `tools` and `response_format`, and the `trajectory:` assertions about tools that
+  mean the same here.
 - Check `tool-order: [check_identity, refund_order]`: one tool was called only after the other had answered. Two calls made at the same
   time don't pass. Check `max-tool-calls: 4`: an agent that got there without going round in circles.
 - A user's message in `history:` can have `tool-results:`, the calls the model made before it answered, and a case with
