@@ -1,0 +1,25 @@
+# A chat of three messages. Each answer comes from the app, and the next message is sent after it.
+model: exec:node app/order-bot.mjs
+app-files: ../app
+system: { file: ../prompts/shop.md }
+prompt: "{{first}}"
+
+# these count for every answer of the chat
+expect:
+  - no-new: [numbers]
+  - max-sentences: 2
+
+cases:
+  - name: keeps the order in mind
+    vars: { first: "Hi! I'd like two loaves for Saturday, please." }
+    expect:
+      - contains: $12
+    then:
+      - user: Make it three.
+        expect:
+          - contains: $18
+          - contains: Saturday
+      - user: Great. What do I pay, and when can I pick them up?
+        expect:
+          - contains: $18
+          - contains: Saturday

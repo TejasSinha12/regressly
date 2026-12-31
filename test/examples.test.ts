@@ -35,4 +35,21 @@ describe("examples", () => {
     expect(shown).toContain("1 broke");
     expect(after.stdout).toContain(shown.trim());
   });
+
+  it("chat-that-remembers passes as it is, and shows what its README says when the bot forgets (built)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-chat-"));
+    await cp("examples/chat-that-remembers", dir, { recursive: true });
+    const cli = (...args: string[]) => promisify(execFile)("node", [resolve("dist/cli.js"), ...args], { cwd: dir }).then((r) => ({ code: 0, ...r }), (e) => e as { code: number; stdout: string });
+    expect((await cli("test")).code).toBe(0);
+    const app = join(dir, "app/order-bot.mjs");
+    const code = await readFile(app, "utf8");
+    expect(code).toContain("KEEP = 20;");
+    await writeFile(app, code.replace("KEEP = 20;", "KEEP = 1;"));
+    // the README's blocks without a language are the output
+    const [report, chat] = (await readFile("examples/chat-that-remembers/README.md", "utf8")).split("```").filter((part, i) => i % 2 && part.startsWith("\n")).map((part) => part.trim());
+    const after = await cli("test");
+    expect(after.code).toBe(1);
+    expect(after.stdout).toContain(report);
+    expect((await cli("show")).stdout).toContain(chat);
+  });
 });

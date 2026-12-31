@@ -252,6 +252,8 @@ own answer to the one before, with its own checks:
 The checks at the top of the file count for every answer. A failure says which one it was (`answer 2 does not contain "$18"`), and
 `regressly show` prints the whole chat. Each answer is a call to the model; all of them are saved like any other. The chat ends
 early when the model refuses, says nothing or calls a tool without a result under [`mock-tools:`](#tool-calls); what was still to be asked then counts as failed.
+[examples/chat-that-remembers](../examples/chat-that-remembers) is a small bot that runs without a key, and the forgotten order that
+its test catches.
 
 ## Images and PDFs
 
