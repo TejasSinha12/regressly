@@ -36,6 +36,7 @@ What a test can ask of an answer. All of them are exact and free, except `judge`
 | `no-tool-call: true` / `no-tool-call: [names]` | came with no tool call (or none to these tools) |
 | `tool-order: [check_identity, refund_order]` | called all of these tools, each for the first time after the one before it had given its result; other calls may come between |
 | `max-tool-calls: n` | took at most n tool calls in all, for an agent that searches again and again |
+| `valid-tool-calls: true` | made no call the app would choke on: each one names a tool from `tools:`, with arguments that fit its schema (no call at all is fine) |
 | `no-new: [numbers, links, emails]` | has no number, link or email address the model wasn't sent, see [below](#made-up-numbers-and-links) |
 | `links-to: acme.com` / `links-to: [acme.com, github.com/acme]` | links only to these sites, their subdomains, or pages under that path (no link at all is fine) |
 | `no-markdown: true` | is plain text, for SMS, email, voice or a text field: no `**bold**`, headings, bullets, code, links or tables (`1.` lists are fine) |

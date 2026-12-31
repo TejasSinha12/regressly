@@ -13,6 +13,7 @@ import { fromFormat } from "./format.js";
 import { ConfigTextError, configText, isConfigFile } from "./config-prompts.js";
 import { type Blocks, asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
+import { SchemaError, validateSchema } from "./schema.js";
 import { closest } from "./typo.js";
 import { yamlProblem } from "./yaml-error.js";
 
@@ -1031,6 +1032,16 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" || check.type === "tool-order" ? check.names : [];
       if (isToolCheck(check) && !tools.length) {
         throw new SuiteError(`${where}: "${check.type}" needs the tools the model may call; add a "tools:" list to the file`);
+      }
+      if (check.type === "valid-tool-calls") {
+        for (const tool of tools) {
+          try {
+            validateSchema(tool.schema);
+          } catch (error) {
+            if (!(error instanceof SchemaError)) throw error;
+            throw new SuiteError(`${where}: "valid-tool-calls" can't check ${tool.name}: ${error.message}`);
+          }
+        }
       }
       const unknown = named.find((n) => !toolNames.includes(n));
       if (unknown) throw new SuiteError(`${where}: "${check.type}" names "${unknown}", but the file's tools are ${toolNames.join(", ")}`);

@@ -57,6 +57,8 @@ export type Check =
   | { type: "no-tool-call"; names: string[] }
   /** All of these tools were called, and the first call of each came after the results of the one before it in the list. */
   | { type: "tool-order"; names: string[] }
+  /** Every call names a tool the model was offered, with arguments that fit that tool's schema. */
+  | { type: "valid-tool-calls" }
   /** The model asked for at most this many tool calls, on the way to its answer. */
   | { type: "max-tool-calls"; value: number }
   /** The answer has no number, link or email address that the model wasn't sent; see given.ts. Checked in run.ts, which has the prompt. */
@@ -89,7 +91,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "no-new", "links-to", "no-markdown", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "valid-tool-calls", "no-new", "links-to", "no-markdown", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -253,6 +255,9 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, names: list.map((v) => (v as string).trim()) };
     }
+    case "valid-tool-calls":
+      if (value !== true) throw new CheckError(`${where}: "valid-tool-calls" takes true`);
+      return { type };
     case "tool-order": {
       if (!Array.isArray(value) || value.length < 2 || !value.every((v) => typeof v === "string" && v.trim())) {
         throw new CheckError(`${where}: "tool-order" needs a list of two or more tools, in the order they must be called, e.g. "tool-order: [check_identity, refund_order]"`);
@@ -345,6 +350,8 @@ export function describe(check: Check): string {
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
+    case "valid-tool-calls":
+      return "valid-tool-calls";
     case "tool-order":
       return `tool-order ${check.names.join(", ")}`;
     case "no-new":
@@ -376,16 +383,26 @@ export function answerWithCalls(output: string, calls: { name: string; input: un
 }
 
 /** The tool checks, which look at the tool calls instead of the answer text. */
-export type ToolCheck = Extract<Check, { type: "tool-call" | "no-tool-call" | "tool-order" | "max-tool-calls" }>;
+export type ToolCheck = Extract<Check, { type: "tool-call" | "no-tool-call" | "tool-order" | "max-tool-calls" | "valid-tool-calls" }>;
 export const isToolCheck = (check: Check): check is ToolCheck => /tool/.test(check.type);
 
-/** `together` marks a call made in the same message as the one before it. */
-export function runToolCheck(check: ToolCheck, calls: { name: string; input: unknown; together?: true }[], output: string): CheckResult {
+/** `together` marks a call made in the same message as the one before it. `tools` are those the model was offered. */
+export function runToolCheck(check: ToolCheck, calls: { name: string; input: unknown; together?: true }[], output: string, tools: { name: string; schema: Schema }[] = []): CheckResult {
   const name = describe(check);
   const fail = (reason: string): CheckResult => ({ check: name, pass: false, reason });
   if (check.type === "no-tool-call") {
     const bad = calls.filter((c) => !check.names.length || check.names.includes(c.name));
     return bad.length ? fail(`the model called ${bad.map((c) => formatToolCall(c, 60)).join(", ")}`) : { check: name, pass: true };
+  }
+  if (check.type === "valid-tool-calls") {
+    const problems = calls.flatMap((call) => {
+      const tool = tools.find((t) => t.name === call.name);
+      if (!tool) return [`the model called ${call.name}, which is not one of its tools`];
+      if (typeof call.input === "string") return [`${call.name}'s arguments are not valid JSON: "${shorten(call.input, 40)}"`];
+      return schemaErrors(tool.schema, call.input, call.name);
+    });
+    const more = problems.length > 3 ? ` (and ${problems.length - 3} more)` : "";
+    return problems.length ? fail(problems.slice(0, 3).join("; ") + more) : { check: name, pass: true };
   }
   if (check.type === "max-tool-calls") {
     if (calls.length <= check.value) return { check: name, pass: true };
@@ -832,6 +849,7 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "no-tool-call":
     case "tool-order":
     case "max-tool-calls":
+    case "valid-tool-calls":
       // checked in run.ts with the tool calls; text alone has none
       return runToolCheck(check, [], output);
     case "no-new":

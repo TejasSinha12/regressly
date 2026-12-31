@@ -61,6 +61,12 @@ describe("mock-tools", () => {
     expect(atOnce.checks[0].reason).toBe("the model called refund at the same time as find");
   });
 
+  it("checks every call against the tools the model was offered", async () => {
+    const cases = `[{ name: a, vars: { q: x, id: 7 }, expect: [{ valid-tool-calls: true }] }]`;
+    const c = await only(cases, says({ toolCalls: [call("find")] }, { toolCalls: [call("find_all")] }));
+    expect(c.checks[0].reason).toBe("the model called find_all, which is not one of its tools");
+  });
+
   it("stops at a tool the test has no result for", async () => {
     const model = says({ toolCalls: [call("find")] }, { toolCalls: [call("refund", { id: 7 })] });
     expect(await only(`[{ name: a, vars: { q: x, id: 7 }, expect: [{ tool-call: refund }] }]`, model)).toMatchObject({ pass: true });

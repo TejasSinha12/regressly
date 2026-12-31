@@ -231,7 +231,7 @@ async function grade(check: Check, request: Request, answer: Answer, job: Job, o
     if (cost <= check.value) return { result: { check: name, pass: true } };
     return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
   }
-  if (isToolCheck(check)) return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text) };
+  if (isToolCheck(check)) return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text, request.tools) };
   if (check.type === "no-new") return { result: runNewCheck(check, answer.text, textSent(request)) };
   if (check.type === "run") {
     const c = job.suite.cases[job.index];

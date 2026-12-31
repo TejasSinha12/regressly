@@ -1001,6 +1001,10 @@
             }
           ]
         },
+        "valid-tool-calls": {
+          "description": "Every call names a tool from the list, with arguments that fit its schema. No call at all is fine.",
+          "const": true
+        },
         "no-new": {
           "description": "The answer has none of these that the model was not sent: a number, link or email address it made up.",
           "anyOf": [

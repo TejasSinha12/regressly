@@ -69,7 +69,7 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
   const left = (why: string) => ({ left: `${type || "an assertion without a type"}: ${why}` });
   if (typeof value === "string" && /^file:\/\//.test(value)) return left(/^(?:python|javascript|ruby)$/.test(type) ? `it runs code, ${value.slice(7)}; a run check can do that` : `its value is in ${value.slice(7)}`);
   if (assertion.transform) return left("it checks a changed answer (transform)");
-  if (/^(?:not-)?trajectory:|tools?-call/.test(type)) return toolChecks(type, value) ?? left(TOOL_LEFT[type.replace(/^not-/, "")] ?? "tool-call, no-tool-call, tool-order and max-tool-calls check the calls of tools");
+  if (/^(?:not-)?trajectory:|tools?-call|function-call/.test(type)) return toolChecks(type, value) ?? left(TOOL_LEFT[type.replace(/^not-/, "")] ?? "tool-call, no-tool-call, tool-order and max-tool-calls check the calls of tools");
   const not = type.startsWith("not-");
   const kind = not ? type.slice(4) : type;
   if (value === undefined && !/^(?:is-json|cost|latency)$/.test(kind)) return left("it has no value");
@@ -129,6 +129,8 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
 }
 
 const TOOL_LEFT: Record<string, string> = {
+  "is-valid-openai-tools-call": "valid-tool-calls is close to it: it also passes when the model calls no tool",
+  "is-valid-openai-function-call": "valid-tool-calls is close to it: it also passes when the model calls no tool",
   "trajectory:tool-sequence": "tool-order is close to it: it looks at the first call of each tool, and two calls made at once don't pass",
   "trajectory:tool-args-match": "tool-call checks the arguments it names, each as a whole; write the match with regex, icontains, min or max",
 };

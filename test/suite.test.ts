@@ -395,6 +395,7 @@ cases:
     expect(parseSuite(file("{ tool-call: get_order }"), "t.yaml").cases[0].expect[0].type).toBe("tool-call");
     expect(() => parseSuite(file("{ tool-call: getOrder }"), "t.yaml")).toThrow('t.yaml, case "a": "tool-call" names "getOrder", but the file\'s tools are get_order');
     expect(() => parseSuite(file("{ no-tool-call: [refund] }"), "t.yaml")).toThrow(/"refund"/);
+    expect(() => parseSuite("prompt: a\ntools: [{ name: x, input_schema: { type: object, unevaluatedProperties: false } }]\ncases: [{ expect: [{ valid-tool-calls: true }] }]", "t.yaml")).toThrow(/"valid-tool-calls" can't check x: .*unevaluatedProperties/);
     expect(() => parseSuite(file("{ tool-order: [refund, cancel] }"), "t.yaml")).toThrow(/"tool-order" names "refund"/);
     expect(() => parseSuite(file("{ max-tool-calls: 2 }", ""), "t.yaml")).toThrow(/add a "tools:" list/);
     expect(() => parseSuite(file("{ no-tool-call: true }", ""), "t.yaml")).toThrow(/add a "tools:" list/);

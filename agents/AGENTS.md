@@ -87,7 +87,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   results (text, `{ file: ... }`, or a map sent as JSON; calls made at once go in a list inside the list); cover an empty
   result and an error. To test an agent's whole loop, say what each tool gives back in `mock-tools:` (file or case):
   `mock-tools: { get_order: [{ args: { order_id: "123" }, result: {...} }, { result: { error: not found } }] }`, or just the result
-  for every call; the model goes on until it answers, tool checks see all its calls, the others the final answer. `tool-order: [check_identity, refund_order]` and `max-tool-calls: 4` check the steps. If the app sends a schema for structured output, send the same one with `output-schema:` (the
+  for every call; the model goes on until it answers, tool checks see all its calls, the others the final answer. `tool-order: [check_identity, refund_order]` and `max-tool-calls: 4` check the steps, and `valid-tool-calls: true` in the file's `expect` holds every call to its tool's schema. If the app sends a schema for structured output, send the same one with `output-schema:` (the
   schema, `{ file: schema.json }`, or `{ file: ../app/models.py, name: Ticket }` for the Pydantic model, TypedDict or zod schema a
   helper like `parse()`, `zodResponseFormat` or `generateObject` is given). For tone or "doesn't invent facts", add
   `judge: <one clear yes/no rule>` and a cheap `judge-model:`; each judge check is an extra paid call.

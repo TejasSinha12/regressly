@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Check `valid-tool-calls: true`: every call names a tool the model was offered, with arguments that fit that tool's schema. Finds the
+  missing field and the number sent as text without writing a check for each tool.
 - `regressly import` turns promptfoo tests that share a chat (`_conversation`, by `conversationId`) into one case with `then:`.
   Cases without a description are named after the test's own vars, not after one from `defaultTest`.
 - `regressly import` brings over a promptfoo provider's `tools` and `response_format`, and the `trajectory:` assertions about tools that

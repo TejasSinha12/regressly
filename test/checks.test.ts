@@ -274,6 +274,17 @@ group("tool checks", () => {
     expect(() => parseCheck({ "tool-order": ["a", "b", "a"] }, "t")).toThrow(/a only once/);
   });
 
+  it("valid-tool-calls: offered tools only, with arguments that fit their schema", () => {
+    const tools = [{ name: "find", schema: { type: "object", properties: { q: { type: "string" }, limit: { type: "integer" } }, required: ["q"], additionalProperties: false } }];
+    const valid = (...calls: { name: string; input: unknown }[]) => runToolCheck({ type: "valid-tool-calls" }, calls, "", tools).reason;
+    expect(valid()).toBeUndefined();
+    expect(valid({ name: "find", input: { q: "a", limit: 3 } })).toBeUndefined();
+    expect(valid({ name: "find", input: { limit: "3" } })).toMatch(/find.*q.*; find\.limit must be an integer/);
+    expect(valid({ name: "search", input: {} })).toBe("the model called search, which is not one of its tools");
+    expect(valid({ name: "find", input: '{"q": ' })).toMatch(/not valid JSON/);
+    expect(() => parseCheck({ "valid-tool-calls": false }, "t")).toThrow(/takes true/);
+  });
+
   it("max-tool-calls: counts them all, and says which", () => {
     const calls = ["find", "find", "find", "get"].map((name) => ({ name, input: {} }));
     expect(tool({ "max-tool-calls": 4 }, calls).pass).toBe(true);
