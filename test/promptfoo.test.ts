@@ -72,6 +72,35 @@ describe("fromPromptfoo", () => {
     ]);
   });
 
+  it("makes one case of a conversation, with each later test as the next message", () => {
+    // the prompt of promptfoo's own documentation
+    const prompt = `[
+  { "role": "system", "content": "Be brief." },
+  {% for completion in _conversation %}
+    { "role": "user", "content": "{{ completion.input }}" },
+    { "role": "assistant", "content": "{{ completion.output }}" },
+  {% endfor %}
+  { "role": "user", "content": "{{ question }}" }
+]`;
+    const test = (question: string, id?: string) => `  - { vars: { question: ${question} }, assert: [{ type: contains, value: a }]${id ? `, metadata: { conversationId: ${id} }` : ""} }`;
+    const config = (...tests: string[]) => `prompts: [file://prompt.json]\nproviders: [openai:gpt-x]\ntests:\n${tests.join("\n")}`;
+    const [m] = made(config(test("Who founded Facebook?", "one"), test("Where is Yosemite?", "two"), test("Where does he live?", "one"), test("Which state?", "one")), { "evals/prompt.json": prompt });
+    expect(m.left).toEqual([]);
+    expect(m.suite).toMatchObject({ system: "Be brief.", prompt: "{{ question }}" });
+    expect(m.suite).not.toHaveProperty("history");
+    expect(m.suite.cases).toEqual([
+      { name: "Who founded Facebook?", vars: { question: "Who founded Facebook?" }, expect: [{ contains: "a" }], then: [{ user: "Where does he live?", expect: [{ contains: "a" }] }, { user: "Which state?", expect: [{ contains: "a" }] }] },
+      { name: "Where is Yosemite?", vars: { question: "Where is Yosemite?" }, expect: [{ contains: "a" }] },
+    ]);
+    expect(parseSuite(m.text, "regressly/prompt.yaml").cases[0].then).toHaveLength(2);
+    // without an id, all tests are one conversation
+    expect(made(config(test("a"), test("b"), test("c")), { "evals/prompt.json": prompt })[0].suite.cases).toHaveLength(1);
+    // a loop that does something else with the answers is left to the reader
+    const [odd] = made(config(test("a"), test("b")), { "evals/prompt.json": prompt.replace("{{ completion.input }}", "Earlier") });
+    expect(odd.suite.cases).toHaveLength(2);
+    expect(odd.left).toEqual([expect.stringContaining("(_conversation): write them as the messages of one case")]);
+  });
+
   it("brings over the provider's tools and answer schema", () => {
     const with_ = (config: string) => made(`prompts: ['{{q}}']\nproviders: [{ id: openai:gpt-x, config: ${config} }]\ntests: [{ vars: { q: hi }, assert: [{ type: trajectory:tool-used, value: find }] }]`)[0];
     const format = { type: "json_schema", json_schema: { name: "t", strict: true, schema: { type: "object", properties: {} } } };

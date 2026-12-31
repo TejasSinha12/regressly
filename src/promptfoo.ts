@@ -179,6 +179,22 @@ interface Prompt {
   from?: Record<string, string>;
   /** The vars that hold an image or a PDF: the prompt sends it as a file, so the var is its path. */
   files?: string[];
+  /** The prompt sends the tests before it as a chat, through promptfoo's _conversation: each test is the next message. */
+  chat?: true;
+}
+
+/** The loop that puts the earlier tests of a conversation into a chat prompt, as promptfoo's documentation writes it. */
+const CONVERSATION = /\{%-?\s*for\s+(\w+)\s+in\s+_conversation\s*-?%\}([\s\S]*?)\{%-?\s*endfor\s*-?%\}/;
+
+/** A chat prompt without that loop, when all it does is repeat what was said. */
+function withoutConversation(text: string): string | undefined {
+  const loop = CONVERSATION.exec(text);
+  if (!loop) return undefined;
+  const [whole, turn, body] = loop;
+  const said = (what: string) => new RegExp(`\\{\\{-?\\s*${turn}\\.${what}\\b[^{}]*\\}\\}`);
+  const roles = [...body.matchAll(/role["']?\s*:\s*["']?(\w+)/g)].map((m) => m[1]).join();
+  const rest = text.replace(whole, "");
+  return roles === "user,assistant" && said("input").test(body) && said("output").test(body) && !/_conversation/.test(rest) ? rest : undefined;
 }
 
 /**
@@ -277,6 +293,7 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
   if (typeof config.defaultTest === "string") left.push(`defaultTest: it is in ${strip(config.defaultTest)}`);
   const shared = assertions(defaults.assert);
   const optionsLeft = (options: unknown, where: string) => {
+    if (isMap(options) && options.storeOutputAs !== undefined) left.push(`${where}options.storeOutputAs: to send an answer on, write the later messages of the chat under then:`);
     for (const key of ["transform", "prefix", "suffix"]) if (isMap(options) && options[key] !== undefined) left.push(`${where}options.${key}: regressly checks what the model wrote, as it wrote it`);
   };
   optionsLeft(defaults.options, "defaultTest.");
@@ -308,6 +325,7 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
   const varFile = (v: unknown) => (typeof v === "string" && v.startsWith("file://") ? { file: refTo(strip(v)) } : v);
   const names = new Map<string, number>();
   const byCase = new Map<string, string[]>();
+  const talks = new Map<object, string>();
   const cases = tests.flatMap((t) => {
     const missing = new Set<string>();
     const own = isMap(t.vars) ? t.vars : {};
@@ -324,7 +342,9 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
       names.set(short, seen);
       const name = seen > 1 ? `${short} (${seen})` : short;
       for (const m of missing) byCase.set(m, [...(byCase.get(m) ?? []), name]);
-      return { name, ...(Object.keys(vars).length ? { vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, varFile(v)])) } : {}), ...(checks.length ? { expect: checks } : {}) };
+      const made: Dict = { name, ...(Object.keys(vars).length ? { vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, varFile(v)])) } : {}), ...(checks.length ? { expect: checks } : {}) };
+      talks.set(made, isMap(t.metadata) && t.metadata.conversationId !== undefined ? textOf(t.metadata.conversationId) : "");
+      return made;
     });
   });
   for (const [m, of] of byCase) left.push(`${m} (${of.length === 1 ? `case "${of[0]}"` : of.length === cases.length ? "every case" : `${of.length} cases, the first is "${of[0]}"`})`);
@@ -332,7 +352,7 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
   const expect = expectOf(shared.filter((a) => !templated(a.value)), {}, forAll);
   for (const m of forAll) left.push(`${m} (defaultTest)`);
   // a case that lost its only check would pass on anything
-  if (!expect.length) for (const c of cases as Dict[]) if (!c.expect) c.expect = [{ icontains: TO_FILL }];
+  if (!expect.length) for (const c of cases) if (!c.expect) c.expect = [{ icontains: TO_FILL }];
 
   const providers = listOf(config.providers ?? config.targets).map((p) => {
     if (typeof p === "string") return { id: p, config: {} as Dict };
@@ -370,15 +390,35 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
     let name = words;
     for (let n = 2; taken.has(name); n++) name = `${words}-${n}`;
     taken.add(name);
-    const missing = [...new Set([...left, ...p.left])];
+    const alone: string[] = [];
+    const talked = p.chat ? asChats(cases, talks, p, alone) : cases;
+    const missing = [...new Set([...left, ...p.left, ...alone])];
     const head = [`# Made from ${file.split(sep).join("/")} by: regressly import`];
     if (models.length > 1) head.push(`# It ran on more models. To compare them: regressly test ${models.map((m) => `--model ${shellWord(m)}`).join(" ")}`);
     if (missing.length) head.push("# Not brought over:", ...missing.map((m) => `#   ${m.replace(/\s+/g, " ")}`));
     const from = Object.entries(p.from ?? {});
     const paths = (vars: Dict) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, p.files?.includes(k) && isMap(v) ? v.file : v]));
-    const own = from.length || p.files?.length ? cases.map((c) => ({ ...c, ...("vars" in c ? { vars: paths(renamed(c.vars as Dict, from)) } : {}) })) : cases;
+    const own = from.length || p.files?.length ? talked.map((c) => ({ ...c, ...("vars" in c ? { vars: paths(renamed(c.vars as Dict, from)) } : {}) })) : talked;
     const body = { name: p.name, ...settings, ...p.spec, ...(expect.length ? { expect } : {}), cases: own };
     return { name: `${name}.yaml`, text: `${head.join("\n")}\n${stringify(body, { lineWidth: 0, aliasDuplicateObjects: false })}`, left: missing };
+  });
+}
+
+/** The tests of each conversation as one case: the first one starts it, and the others are what the user says next. */
+function asChats(cases: Dict[], talks: Map<object, string>, p: Prompt, left: string[]): Dict[] {
+  const chats = new Map<string, Dict[]>();
+  for (const c of cases) chats.set(talks.get(c)!, [...(chats.get(talks.get(c)!) ?? []), c]);
+  return [...chats.values()].map(([first, ...next]) => {
+    if (!next.length) return first;
+    const then = next.map((c) => {
+      const vars = (c.vars ?? {}) as Dict;
+      const shown = (text: string) => fill(text, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, isMap(v) && p.files?.includes(k) ? v.file : v])));
+      const user = shown(String(p.spec.prompt));
+      if (/\{\{/.test(user)) left.push(`case "${c.name}": a var of this message is in a file; write its text in then:`);
+      const attach = p.spec.attach === undefined ? [] : listOf(p.spec.attach).map((ref) => shown(String(ref)));
+      return { user, ...(attach.length ? { attach } : {}), ...(c.expect ? { expect: c.expect } : {}) };
+    });
+    return { ...first, then };
   });
 }
 
@@ -434,7 +474,9 @@ function partsOf(content: unknown, refTo: (path: string) => string): { text: str
 }
 
 /** A prompt written as a chat, [{ role: system, content: ... }], in its parts. */
-function chatOr(text: string, refTo: (path: string) => string, name: string): Prompt[] {
+function chatOr(written: string, refTo: (path: string) => string, name: string): Prompt[] {
+  const once = withoutConversation(written);
+  const text = once ?? written;
   let turns: unknown;
   if (/^\s*(?:\[|- )/.test(text)) {
     try {
@@ -447,8 +489,9 @@ function chatOr(text: string, refTo: (path: string) => string, name: string): Pr
   const read = Array.isArray(turns) ? turns.map((t) => (isMap(t) && typeof t.role === "string" ? { role: t.role, parts: partsOf(t.content, refTo) } : undefined)) : [];
   if (!read.length || !read.every((t) => t?.parts)) {
     if (read.length && read.every(Boolean)) left.push("the chat has a message with a part regressly can't read, so it is sent as one text: write it as system, history, attach and prompt");
-    if (/\{%/.test(text)) left.push('the prompt has {% ... %} in it: put it in a .j2 file and use prompt: { file: ..., format: true }');
-    return [{ name, spec: { prompt: text }, left }];
+    if (/_conversation/.test(written)) left.push("the prompt repeats the tests before it (_conversation): write them as the messages of one case, with then:");
+    else if (/\{%/.test(text)) left.push('the prompt has {% ... %} in it: put it in a .j2 file and use prompt: { file: ..., format: true }');
+    return [{ name, spec: { prompt: written }, left }];
   }
   const chat = read.map((t) => ({ role: t!.role, content: t!.parts!.text, attach: t!.parts!.attach }));
   const system = chat.filter((t) => /^(?:system|developer)$/.test(t.role)).map((t) => t.content);
@@ -459,6 +502,7 @@ function chatOr(text: string, refTo: (path: string) => string, name: string): Pr
   if (rest.some((t) => t.role === "assistant" && t.attach.length)) left.push("an image in a message of the assistant");
   return [{
     name,
+    ...(once !== undefined ? { chat: true as const } : {}),
     files: chat.flatMap((t) => t.attach.flatMap((ref) => /^\{\{\s*([\w.]+)/.exec(ref)?.[1] ?? [])),
     spec: {
       ...(system.length ? { system: system.join("\n\n") } : {}),
