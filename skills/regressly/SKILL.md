@@ -141,7 +141,7 @@ cases:
 
 Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
-`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `no-new`, `links-to`, `no-markdown`, `any-of`, `run`, and `judge`.
+`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `tool-order`, `max-tool-calls`, `no-new`, `links-to`, `no-markdown`, `any-of`, `run`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`);
@@ -200,6 +200,8 @@ For files with `tools:`:
   on. To match a map that looks like these (`{ min: 1 }`) exactly, wrap it: `{ equals: { min: 1 } }`.
 - `no-tool-call: [refund_order]` for tools the model must not use on this input (a refund without a person's OK, a
   delete), and `no-tool-call: true` when it should just answer (small talk, a question the prompt already answers).
+- `tool-order: [check_identity, refund_order]` when the prompt says one tool must come before another, and `max-tool-calls: 4` to
+  catch an agent that repeats itself. Both need `mock-tools` (or an `exec:` app), since they look at several steps.
 - A tool check can only name a tool in the file's `tools:`; a typo is an error before any model call.
 - **Test the step after the tool too.** Give the case `tool-results:`, the calls already made and what came back, and
   check what the model does next: `tool-results: [{ call: get_order, args: { order_id: "77" }, result: { error: order

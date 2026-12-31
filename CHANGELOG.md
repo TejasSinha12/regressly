@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Check `tool-order: [check_identity, refund_order]`: one tool was called only after the other had answered. Two calls made at the same
+  time don't pass. Check `max-tool-calls: 4`: an agent that got there without going round in circles.
 - A user's message in `history:` can have `tool-results:`, the calls the model made before it answered, and a case with
   `tool-results:` can go on with `then:`.
 - `mock-tools:` says what each tool gives back when the model calls it, by its arguments if you like. The model goes on until it

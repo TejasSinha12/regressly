@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
-import { CheckError, checkMatcher, flatChecks, isMatcher, parseCheck, type Check } from "./checks.js";
+import { CheckError, checkMatcher, flatChecks, isMatcher, isToolCheck, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
@@ -1028,8 +1028,8 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   const toolNames = tools.map((t) => t.name);
   for (const [where, checks] of [[file, shared], ...cases.map((c) => [`${file}, case "${c.name}"`, [c, ...(c.then ?? [])].flatMap((part) => part.expect)] as const)] as const) {
     for (const check of flatChecks(checks)) {
-      const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" ? check.names : [];
-      if ((check.type === "tool-call" || check.type === "no-tool-call") && !tools.length) {
+      const named = check.type === "tool-call" ? [check.name] : check.type === "no-tool-call" || check.type === "tool-order" ? check.names : [];
+      if (isToolCheck(check) && !tools.length) {
         throw new SuiteError(`${where}: "${check.type}" needs the tools the model may call; add a "tools:" list to the file`);
       }
       const unknown = named.find((n) => !toolNames.includes(n));

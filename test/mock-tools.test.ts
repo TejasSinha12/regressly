@@ -54,6 +54,13 @@ describe("mock-tools", () => {
     expect(shown).toContain('get_order({"id":"120"}) -> not found');
   });
 
+  it("knows which calls were made at once", async () => {
+    const cases = `[{ name: a, vars: { q: x, id: 7 }, expect: [{ tool-order: [find, refund] }, { max-tool-calls: 2 }] }]`;
+    expect((await only(cases, says({ toolCalls: [call("find")] }, { toolCalls: [call("refund")] }))).pass).toBe(true);
+    const atOnce = await only(cases, says({ toolCalls: [call("find"), call("refund")] }));
+    expect(atOnce.checks[0].reason).toBe("the model called refund at the same time as find");
+  });
+
   it("stops at a tool the test has no result for", async () => {
     const model = says({ toolCalls: [call("find")] }, { toolCalls: [call("refund", { id: 7 })] });
     expect(await only(`[{ name: a, vars: { q: x, id: 7 }, expect: [{ tool-call: refund }] }]`, model)).toMatchObject({ pass: true });

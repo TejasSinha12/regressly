@@ -55,6 +55,10 @@ export type Check =
   | { type: "tool-call"; name: string; args?: Record<string, unknown>; times?: number }
   /** The model called none of these tools; with no names, no tool at all. */
   | { type: "no-tool-call"; names: string[] }
+  /** All of these tools were called, and the first call of each came after the results of the one before it in the list. */
+  | { type: "tool-order"; names: string[] }
+  /** The model asked for at most this many tool calls, on the way to its answer. */
+  | { type: "max-tool-calls"; value: number }
   /** The answer has no number, link or email address that the model wasn't sent; see given.ts. Checked in run.ts, which has the prompt. */
   | { type: "no-new"; kinds: Kind[] }
   /** Every link in the answer goes to one of these sites, or into this part of one: acme.com, acme.com/help. */
@@ -85,7 +89,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "no-new", "links-to", "no-markdown", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "no-new", "links-to", "no-markdown", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -162,6 +166,7 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "min-words":
     case "max-chars":
     case "min-chars":
+    case "max-tool-calls":
       return { type, value: wholeNumber(value, where, type) };
     case "max-ms": {
       const ms = wholeNumber(value, where, type);
@@ -248,6 +253,15 @@ export function parseCheck(entry: unknown, where: string): Check {
       }
       return { type, names: list.map((v) => (v as string).trim()) };
     }
+    case "tool-order": {
+      if (!Array.isArray(value) || value.length < 2 || !value.every((v) => typeof v === "string" && v.trim())) {
+        throw new CheckError(`${where}: "tool-order" needs a list of two or more tools, in the order they must be called, e.g. "tool-order: [check_identity, refund_order]"`);
+      }
+      const names = value.map((v) => (v as string).trim());
+      const twice = names.find((n, i) => names.indexOf(n) !== i);
+      if (twice) throw new CheckError(`${where}: "tool-order" looks at the first call of each tool, so it can name ${twice} only once`);
+      return { type, names };
+    }
     case "no-new": {
       const kinds = Array.isArray(value) ? value : [value];
       if (!kinds.length || !kinds.every((k) => KINDS.includes(k))) throw new CheckError(`${where}: "no-new" takes what the answer must not make up: ${KINDS.join(", ")}, e.g. "no-new: [numbers, links]"`);
@@ -304,6 +318,7 @@ export function describe(check: Check): string {
     case "min-words":
     case "max-chars":
     case "min-chars":
+    case "max-tool-calls":
     case "max-ms":
       return `${check.type} ${check.value}`;
     case "max-cost":
@@ -330,6 +345,8 @@ export function describe(check: Check): string {
     }
     case "no-tool-call":
       return check.names.length ? `no-tool-call ${check.names.join(", ")}` : "no-tool-call";
+    case "tool-order":
+      return `tool-order ${check.names.join(", ")}`;
     case "no-new":
       return `no-new ${check.kinds.join(", ")}`;
     case "links-to":
@@ -359,14 +376,37 @@ export function answerWithCalls(output: string, calls: { name: string; input: un
 }
 
 /** The tool checks, which look at the tool calls instead of the answer text. */
-export function runToolCheck(check: Extract<Check, { type: "tool-call" | "no-tool-call" }>, calls: { name: string; input: unknown }[], output: string): CheckResult {
+export type ToolCheck = Extract<Check, { type: "tool-call" | "no-tool-call" | "tool-order" | "max-tool-calls" }>;
+export const isToolCheck = (check: Check): check is ToolCheck => /tool/.test(check.type);
+
+/** `together` marks a call made in the same message as the one before it. */
+export function runToolCheck(check: ToolCheck, calls: { name: string; input: unknown; together?: true }[], output: string): CheckResult {
   const name = describe(check);
   const fail = (reason: string): CheckResult => ({ check: name, pass: false, reason });
   if (check.type === "no-tool-call") {
     const bad = calls.filter((c) => !check.names.length || check.names.includes(c.name));
     return bad.length ? fail(`the model called ${bad.map((c) => formatToolCall(c, 60)).join(", ")}`) : { check: name, pass: true };
   }
+  if (check.type === "max-tool-calls") {
+    if (calls.length <= check.value) return { check: name, pass: true };
+    const counts = [...new Set(calls.map((c) => c.name))].map((n) => `${n} ${times(calls.filter((c) => c.name === n).length)}`);
+    return fail(`the model made ${calls.length} tool calls (max ${check.value}): ${counts.join(", ")}`);
+  }
   if (!calls.length) return fail(`the model called no tool${output.trim() ? ` (it answered "${shorten(output, 50)}")` : ""}`);
+  if (check.type === "tool-order") {
+    // which message each call was in: a call made next to another one can't have waited for its result
+    let message = 0;
+    const at = calls.map((c, i) => (i && !c.together ? ++message : message));
+    const firsts = check.names.map((n) => calls.findIndex((c) => c.name === n));
+    const missing = check.names.find((_, i) => firsts[i] < 0);
+    if (missing) return fail(`the model called ${[...new Set(calls.map((c) => c.name))].join(", ")}, not ${missing}`);
+    for (let i = 1; i < firsts.length; i++) {
+      const [before, after] = [firsts[i - 1], firsts[i]];
+      if (at[after] > at[before]) continue;
+      return fail(`the model called ${check.names[i]} ${at[after] === at[before] ? "at the same time as" : "before"} ${check.names[i - 1]}`);
+    }
+    return { check: name, pass: true };
+  }
   const mine = calls.filter((c) => c.name === check.name);
   if (!mine.length) return fail(`the model called ${[...new Set(calls.map((c) => c.name))].join(", ")}, not ${check.name}`);
   if (check.times) {
@@ -790,6 +830,8 @@ export function runCheck(check: Check, output: string): CheckResult {
       return fail("max-cost needs the model's answer cost");
     case "tool-call":
     case "no-tool-call":
+    case "tool-order":
+    case "max-tool-calls":
       // checked in run.ts with the tool calls; text alone has none
       return runToolCheck(check, [], output);
     case "no-new":

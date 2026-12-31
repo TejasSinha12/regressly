@@ -980,6 +980,27 @@
             }
           ]
         },
+        "tool-order": {
+          "description": "All of these tools were called, each for the first time after the one before it in the list had given its result.",
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "max-tool-calls": {
+          "description": "At most this many tool calls in all.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/filled"
+            }
+          ]
+        },
         "no-new": {
           "description": "The answer has none of these that the model was not sent: a number, link or email address it made up.",
           "anyOf": [

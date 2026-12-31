@@ -1,11 +1,14 @@
 import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
-import { calledWith, describe, dollars, formatToolCall, flatChecks, nonePassed, runCheck, runNewCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
+import { calledWith, describe, dollars, formatToolCall, flatChecks, isToolCheck, nonePassed, runCheck, runNewCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
 import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall, type ToolResult } from "./providers.js";
 import { checksFor, render, type Case, type Mock, type Step, type Suite } from "./suite.js";
+
+/** A tool call of the model, with what mock-tools gave back. `together`: made in the same message as the one before it. */
+export type MadeCall = ToolCall & { result?: string; together?: true };
 
 export interface CaseResult {
   name: string;
@@ -13,7 +16,7 @@ export interface CaseResult {
   checks: CheckResult[];
   output: string;
   /** The tools the model asked to call, with their arguments, and with mock-tools what they gave back. */
-  toolCalls?: (ToolCall & { result?: string })[];
+  toolCalls?: MadeCall[];
   ms: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -228,7 +231,7 @@ async function grade(check: Check, request: Request, answer: Answer, job: Job, o
     if (cost <= check.value) return { result: { check: name, pass: true } };
     return { result: { check: name, pass: false, reason: `answer cost ${dollars(cost)} (max ${dollars(check.value)})` } };
   }
-  if (check.type === "tool-call" || check.type === "no-tool-call") return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text) };
+  if (isToolCheck(check)) return { result: runToolCheck(check, answer.toolCalls ?? [], answer.text) };
   if (check.type === "no-new") return { result: runNewCheck(check, answer.text, textSent(request)) };
   if (check.type === "run") {
     const c = job.suite.cases[job.index];
@@ -315,7 +318,7 @@ export function mockResults(answer: Pick<Completion, "toolCalls" | "message">, m
 /** The model's answer, after all the tools it called on the way. Tokens, cost and time are those of every call to it. */
 interface Answer extends Completion {
   cached?: boolean;
-  toolCalls?: (ToolCall & { result?: string })[];
+  toolCalls?: MadeCall[];
   /** The calls of its last message: the tools it still waits for. */
   open?: ToolCall[];
 }
@@ -326,12 +329,13 @@ async function converse(job: Job, first: Request, options: RunOptions): Promise<
   const mocks = isExec(job.provider.id) ? [] : job.suite.cases[job.index].mocks;
   let request = first;
   const answers: Answer[] = [];
-  const calls: Answer["toolCalls"] = [];
+  const calls: MadeCall[] = [];
   for (;;) {
     const answer = await complete(job.provider, request, job.round, options);
     answers.push(answer);
     const results = answer.refused || answer.truncated || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks);
-    calls.push(...(results ? results.map(({ name, input, result }) => ({ name, input, result })) : (answer.toolCalls ?? [])));
+    // an app only says which tools it called, one after the other
+    calls.push(...(answer.toolCalls ?? []).map((call, i) => ({ ...call, ...(results ? { result: results[i].result } : {}), ...(i && !isExec(job.provider.id) ? { together: true as const } : {}) })));
     if (!results) break;
     request = { ...request, toolResults: [...(request.toolResults ?? []), ...results] };
   }

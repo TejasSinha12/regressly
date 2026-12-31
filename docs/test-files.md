@@ -442,6 +442,8 @@ May 9." No real model was called.)*
 - `mock-tools:` stands at the top of the file or in a case. A tool named in the case doesn't use the file's results.
 - Tool checks see every call on the way. The other checks look at the answer after the last one, not at what the model says
   between its calls. Time and cost are those of all calls together.
+- `tool-order: [check_identity, refund_order]` checks that one tool waited for the other, and `max-tool-calls: 4` that the model
+  doesn't go round in circles.
 - A tool that isn't named under `mock-tools:` ends the test there, so you can stop at `refund_order` and check it was called.
   A call whose arguments fit none of the results fails the case, and so does a model that still calls tools after 20 rounds.
 - Every round is a call to the model, saved like any other. `regressly show` prints what each tool gave back.

@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countChars, countWords, describe, formatToolCall, parseCheck, runCheck, runToolCheck, similarity, sentences } from "../src/checks.js";
+import { CheckError, countChars, countWords, describe, formatToolCall, isToolCheck, parseCheck, runCheck, runToolCheck, similarity, sentences } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -202,7 +202,7 @@ group("checks", () => {
 group("tool checks", () => {
   const tool = (entry: unknown, calls: { name: string; input: unknown }[], output = "") => {
     const check = parseCheck(entry, "t");
-    if (check.type !== "tool-call" && check.type !== "no-tool-call") throw new Error("not a tool check");
+    if (!isToolCheck(check)) throw new Error("not a tool check");
     return runToolCheck(check, calls, output);
   };
   const order = { name: "get_order", input: { order_id: "123", include: { items: true } } };
@@ -259,6 +259,26 @@ group("tool checks", () => {
     expect(bad({ min: "1" })).toThrow(/min needs a number/);
     expect(bad({ "one-of": [] })).toThrow(/one-of needs a list/);
     expect(bad({ exists: false })).toThrow(/exists takes true/);
+  });
+
+  it("tool-order: each tool first called after the one before it had answered", () => {
+    const calls = (...names: string[]) => names.map((n) => ({ name: n.replace("+", ""), input: {}, ...(n.startsWith("+") ? { together: true as const } : {}) }));
+    const order = (...names: string[]) => tool({ "tool-order": ["verify", "refund"] }, calls(...names)).reason;
+    expect(order("find", "verify", "find", "refund", "verify")).toBeUndefined();
+    expect(order("refund", "verify", "refund")).toBe("the model called refund before verify");
+    expect(order("verify", "+refund")).toBe("the model called refund at the same time as verify");
+    expect(order("find", "+verify", "refund")).toBeUndefined();
+    expect(order("verify")).toBe("the model called verify, not refund");
+    expect(order()).toBe("the model called no tool");
+    expect(() => parseCheck({ "tool-order": ["a"] }, "t")).toThrow(/two or more/);
+    expect(() => parseCheck({ "tool-order": ["a", "b", "a"] }, "t")).toThrow(/a only once/);
+  });
+
+  it("max-tool-calls: counts them all, and says which", () => {
+    const calls = ["find", "find", "find", "get"].map((name) => ({ name, input: {} }));
+    expect(tool({ "max-tool-calls": 4 }, calls).pass).toBe(true);
+    expect(tool({ "max-tool-calls": 0 }, []).pass).toBe(true);
+    expect(tool({ "max-tool-calls": 2 }, calls).reason).toBe("the model made 4 tool calls (max 2): find 3 times, get once");
   });
 
   it("no-tool-call: none at all, or none of the named tools", () => {
