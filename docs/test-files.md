@@ -227,7 +227,9 @@ message:
 ```
 
 A `history:` at the top of the file applies to every case that has none of its own. Messages take turns, start with
-the user and end with the assistant. `judge` checks see the earlier messages too. A runnable version of both is in
+the user and end with the assistant. When the model called a tool before one of those answers, put `tool-results:` on the user's
+message, as the app would send it: `- { user: Where is order 7?, tool-results: [{ call: get_order, args: { id: 7 }, result: shipped }] }`
+(more under [Tool calls](#tool-calls)). `judge` checks see the earlier messages too. A runnable version of both is in
 [examples/prompts-in-code](../examples/prompts-in-code).
 
 To let the model hold the whole conversation, say what the user writes next in `then:`. Each message is sent after the model's

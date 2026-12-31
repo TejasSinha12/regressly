@@ -77,8 +77,8 @@ export interface Mock {
   result: string;
 }
 
-/** A turn as written: which files `attach` names can depend on the case's vars. */
-type WrittenTurn = Turn & { attach?: unknown };
+/** A turn as written: which files `attach` names, and what is in its tool results, can depend on the case's vars. */
+type WrittenTurn = Turn & { attach?: unknown; results?: unknown };
 
 export interface Case {
   name: string;
@@ -281,13 +281,14 @@ function isMap(value: unknown): value is Record<string, unknown> {
  *     - assistant: Thanks! What's the order number?
  * They must take turns, start with the user and end with the assistant, since the prompt is the next user message.
  * A user's message can have files: - { user: Here is my receipt., attach: fixtures/receipt.jpg }
+ * and the tools the model called before it answered: - { user: Where is it?, tool-results: [...] }
  */
 function historyOf(value: unknown, where: string): WrittenTurn[] | undefined {
   if (value === undefined || value === null) return undefined;
   const shape = `"history" must be a list like - user: ... / - assistant: ..., taking turns`;
   if (!Array.isArray(value)) throw new SuiteError(`${where}: ${shape}`);
   const turns = value.map((entry, i): WrittenTurn => {
-    const keys = isMap(entry) ? Object.keys(entry).filter((k) => k !== "attach") : [];
+    const keys = isMap(entry) ? Object.keys(entry).filter((k) => k !== "attach" && k !== "tool-results") : [];
     const role = keys[0];
     let content = keys.length === 1 ? (entry as Record<string, unknown>)[role] : undefined;
     // "- user: 1234" is an order number someone typed
@@ -295,10 +296,11 @@ function historyOf(value: unknown, where: string): WrittenTurn[] | undefined {
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
       throw new SuiteError(`${where}: history message ${i + 1}: ${shape}`);
     }
-    const { attach } = entry as Record<string, unknown>;
-    if (attach === undefined || attach === null) return { role, content };
+    const { attach, "tool-results": results } = entry as Record<string, unknown>;
+    if (role === "assistant" && results) throw new SuiteError(`${where}: history message ${i + 1}: "tool-results" goes with the user's message before this one: the model called the tools first, and then wrote this`);
+    if (attach === undefined || attach === null) return { role, content, ...(results ? { results } : {}) };
     if (role === "assistant") throw new SuiteError(`${where}: history message ${i + 1}: "attach" goes with a user's message, since models answer in text`);
-    return { role, content, attach };
+    return { role, content, attach, ...(results ? { results } : {}) };
   });
   turns.forEach((turn, i) => {
     const expected = i % 2 === 0 ? "user" : "assistant";
@@ -415,7 +417,7 @@ function appFiles(path: string, read: ReadText): AppFiles {
  * A list inside the list holds calls the model made at once, in one message.
  * A result is text, { file: path } or any other value, which is sent as JSON. Texts can use the case's vars.
  */
-function toolResultsOf(value: unknown, vars: Record<string, string>, where: string, file: string, read: ReadText): ToolResult[] {
+function toolResultsOf(value: unknown, vars: Record<string, string>, tools: Tool[], where: string, file: string, read: ReadText): ToolResult[] {
   if (value === undefined || value === null) return [];
   const shape = `"tool-results" must be a list like - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }`;
   if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: ${shape}`);
@@ -425,9 +427,11 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, where: stri
     const at = `${where}, tool result ${i + 1}`;
     if (!isMap(entry) || typeof entry.call !== "string" || !entry.call.trim() || entry.result === undefined) throw new SuiteError(`${at}: ${shape}`);
     checkKeys(entry, ["call", "args", "result"], at);
+    const name = entry.call.trim();
+    if (!tools.some((tool) => tool.name === name)) throw new SuiteError(`${where}: "tool-results" names "${name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
     const args = entry.args ?? {};
     if (!isMap(args)) throw new SuiteError(`${at}: "args" must be a map of argument: value`);
-    return { name: entry.call.trim(), input: fillDeep(args, vars, where), result: resultText(entry.result, vars, at, file, read), ...(together ? { together: true as const } : {}) };
+    return { name, input: fillDeep(args, vars, where), result: resultText(entry.result, vars, at, file, read), ...(together ? { together: true as const } : {}) };
   });
 }
 
@@ -726,11 +730,13 @@ function appFilesOf(value: unknown, file: string): string[] {
   });
 }
 
-/** A chat with the files its messages name, for a case with these vars. */
-function withFiles(turns: WrittenTurn[], vars: Record<string, string>, where: string, file: string, read: ReadText): Turn[] {
-  return turns.map(({ attach, ...turn }, i) => {
-    const attachments = attachmentsOf(attach, vars, `${where}, history message ${i + 1}`, file, read);
-    return attachments.length ? { ...turn, attachments } : turn;
+/** A chat with the files its messages name and the tool results they have, for a case with these vars. */
+function filledChat(turns: WrittenTurn[], vars: Record<string, string>, tools: Tool[], where: string, file: string, read: ReadText): Turn[] {
+  return turns.map(({ attach, results, ...turn }, i) => {
+    const at = `${where}, history message ${i + 1}`;
+    const attachments = attachmentsOf(attach, vars, at, file, read);
+    const toolResults = toolResultsOf(results, vars, tools, at, file, read);
+    return { ...turn, ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}) };
   });
 }
 
@@ -979,16 +985,13 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       throw new SuiteError(`${where}: the prompt is empty, and a model needs something to answer. Give ${empty.map((key) => `"${key}"`).join(" and ")} a text`);
     }
     const ownFiles = entry.attach !== undefined;
-    // the file's own chat is copied to the case only when it has files, which can differ by case
-    const chat = own ? withFiles(own, vars, where, from, read) : history.some((t) => t.attach) ? withFiles(history, vars, where, file, read) : undefined;
+    // the file's own chat is copied to the case only when it has files or tool results, which can differ by case
+    const chat = own ? filledChat(own, vars, tools, where, from, read) : history.some((t) => t.attach || t.results) ? filledChat(history, vars, tools, where, file, read) : undefined;
     const attachments = ownFiles ? attachmentsOf(entry.attach, vars, where, from, read) : attachmentsOf(s.attach, vars, where, file, read);
-    const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
-    const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
-    if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
+    const toolResults = toolResultsOf(entry["tool-results"], vars, tools, where, from, read);
     const ownMocks = mocksOf(entry["mock-tools"], vars, tools, where, from, read);
     // a tool the case answers for itself doesn't fall back on the file's results
     const mocks = [...ownMocks, ...mocksOf(s["mock-tools"], vars, tools, where, file, read).filter((m) => !ownMocks.some((o) => o.tool === m.tool))];
-    if (next.length && toolResults.length) throw new SuiteError(`${where}: "then" and "tool-results" don't go together yet. Test the answer after the tool in a case of its own`);
     const caseVars = new Set(Object.keys(vars));
     const checksAt = (checks: unknown, at: string) => checksOf(fillAll(withSchemas(checks, at, from, read), vars, caseVars, at), at);
     const then = next.map((step, n): Step => {
@@ -1043,7 +1046,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     temperature,
     maxTokens,
     effort: s.effort as Effort | undefined,
-    history: history.map(({ attach: _, ...turn }) => turn),
+    history: history.map(({ role, content }) => ({ role, content })),
     tools,
     ...(outputSchema ? { outputSchema } : {}),
     ...(appPaths.length ? { appFiles: appPaths } : {}),

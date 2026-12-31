@@ -389,6 +389,27 @@
               "type": "null"
             }
           ]
+        },
+        "tool-results": {
+          "description": "The tools the model called after this message of the user, with their results, before it answered.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/toolResult"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/toolResult"
+                }
+              }
+            ]
+          }
         }
       },
       "oneOf": [

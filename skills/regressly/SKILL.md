@@ -207,6 +207,7 @@ For files with `tools:`:
   the app's tool really returns. Cover the normal result, an empty one and an error: that is where models make things
   up. `judge: says only what the lookup returned` sees the results. If the app lets the model call several tools in one
   message, put those calls in a list of their own inside the list: `[[{ call: a, ... }, { call: b, ... }]]`.
+- Tools called earlier in the chat go on the user's message in `history:`: `- { user: ..., tool-results: [...] }`.
 - **Test an agent's whole loop** with `mock-tools:` (file or case): what each tool gives back when the model calls it, until the model
   writes its answer. `mock-tools: { get_order: { status: shipped } }` for every call, or by arguments, first fit wins:
   `get_order: [{ args: { order_id: "123" }, result: {...} }, { result: { error: not found } }]`. Tool checks see all calls, the other

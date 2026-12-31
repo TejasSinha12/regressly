@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- A user's message in `history:` can have `tool-results:`, the calls the model made before it answered, and a case with
+  `tool-results:` can go on with `then:`.
 - `mock-tools:` says what each tool gives back when the model calls it, by its arguments if you like. The model goes on until it
   writes its answer, so a test covers an agent's whole loop: which tools it calls, with what, and what it says in the end. Works in
   the later messages of `then:` too.

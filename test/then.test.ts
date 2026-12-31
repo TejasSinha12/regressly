@@ -82,6 +82,34 @@ describe("then", () => {
     expect(again.sent).toHaveLength(0);
   });
 
+  it("goes on after tool results written in the test, and in the chat before it", async () => {
+    const chat = parseSuite(
+      `model: fake:a
+prompt: "And {{id}}?"
+tools: [{ name: get }]
+history:
+  - { user: Where is 1?, tool-results: [{ call: get, args: { id: 1 }, result: "{{id}} not asked" }] }
+  - assistant: On its way.
+cases:
+  - name: x
+    vars: { id: 2 }
+    tool-results: [{ call: get, args: { id: 2 }, result: lost }]
+    expect: [{ contains: lost }]
+    then: [{ user: Why?, expect: [{ no-new: [numbers] }] }]`,
+      "a.yaml",
+    );
+    const model = says("It is lost", "2 is lost, 1 is not");
+    expect((await run([chat], { providerFor: model.providerFor })).passed).toBe(1);
+    expect(model.sent[1].history).toEqual([
+      { role: "user", content: "Where is 1?", toolResults: [{ name: "get", input: { id: 1 }, result: "2 not asked" }] },
+      { role: "assistant", content: "On its way." },
+      { role: "user", content: "And 2?", toolResults: [{ name: "get", input: { id: 2 }, result: "lost" }] },
+      { role: "assistant", content: "It is lost" },
+    ]);
+    expect(model.sent[1]).not.toHaveProperty("toolResults");
+    expect(chat.history[0]).toEqual({ role: "user", content: "Where is 1?" });
+  });
+
   it("refuses what can't work", () => {
     const one = (more: string) => () => parseSuite(`prompt: Hi\ntools: [{ name: a }]\ncases: [{ name: x, ${more} }]`, "a.yaml");
     expect(one("then: [{ user: a }]")).toThrow(/nothing to check/);
@@ -89,7 +117,8 @@ describe("then", () => {
     expect(one("then: [{ user: a, expects: [] }]")).toThrow(/then 1: unknown setting "expects"/);
     expect(one('then: [{ user: "{{who}}", expect: [{ contains: a }] }]')).toThrow(/no var called "who"/);
     expect(one("then: [{ user: a, expect: [{ tool-call: b }] }]")).toThrow(/names "b"/);
-    expect(one("tool-results: [{ call: a, result: 1 }], then: [{ user: a, expect: [{ contains: a }] }]")).toThrow(/don't go together/);
+    expect(one("history: [{ user: a, tool-results: [{ call: b, result: 1 }] }, { assistant: a }]")).toThrow(/history message 1: "tool-results" names "b"/);
+    expect(one("history: [{ user: a }, { assistant: a, tool-results: [{ call: a, result: 1 }] }]")).toThrow(/goes with the user's message before/);
   });
 
   it("is planned as a call for each answer, and follows the saved ones", async () => {

@@ -164,6 +164,15 @@ describe("anthropic provider", () => {
     ]);
   });
 
+  it("sends the tool calls of earlier messages where they were made, each with an id of its own", async () => {
+    reply = { status: 200, body: message("ok") };
+    const toolResults = [{ name: "find", input: {}, result: "1" }];
+    const history = [{ role: "user" as const, content: "a", toolResults }, { role: "assistant" as const, content: "b" }, { role: "user" as const, content: "c", toolResults }, { role: "assistant" as const, content: "d" }];
+    await anthropicProvider("claude-opus-5-5", client).complete({ ...request, history, toolResults });
+    const ids = (lastBody.messages as { content: string | { id?: string; tool_use_id?: string }[] }[]).map((m) => (typeof m.content === "string" ? m.content : (m.content[0].id ?? m.content[0].tool_use_id)));
+    expect(ids).toEqual(["a", "call_1_1", "call_1_1", "b", "c", "call_3_1", "call_3_1", "d", "Hi", "call_1", "call_1"]);
+  });
+
   it("sends tools called at once in one message, as Claude asks for them", async () => {
     reply = { status: 200, body: message("Both ship Friday.") };
     const toolResults = [
