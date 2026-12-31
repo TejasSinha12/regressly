@@ -161,6 +161,13 @@
         "null"
       ]
     },
+    "mock-tools": {
+      "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "output-schema": {
       "description": "The JSON Schema the app asks its answer in: written out, { file: schema.json }, or { file: app/models.py, name: Ticket } for a Pydantic model or zod schema in the code.",
       "type": [
@@ -548,6 +555,13 @@
               }
             ]
           }
+        },
+        "mock-tools": {
+          "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. A tool named here doesn't use the file's results.",
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "expect": {
           "description": "Checks this case must pass, on top of the file's.",

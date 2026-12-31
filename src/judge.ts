@@ -27,11 +27,12 @@ export function judgeRequest(rule: string, prompt: string, answer: string, histo
   const names = (list: Attachment[]) => list.map((a) => inside(a.name)).join(", ");
   const before = history.flatMap((t) => t.attachments ?? []);
   const all = [...before, ...attachments];
+  const looked = (list: ToolResult[]) => list.map((t) => inside(`${formatToolCall(t, 2000)} returned:\n${t.result}`)).join("\n\n");
   const earlier = history.length
-    ? `<earlier_messages>\n${history.map((t) => `${t.role}${t.attachments?.length ? ` (sent ${names(t.attachments)})` : ""}: ${inside(t.content)}`).join("\n\n")}\n</earlier_messages>\n\n`
+    ? `<earlier_messages>\n${history.map((t) => `${t.role}${t.attachments?.length ? ` (sent ${names(t.attachments)})` : ""}: ${inside(t.content)}${t.toolResults?.length ? `\n\n(assistant called) ${looked(t.toolResults)}` : ""}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";
   const calls = toolCalls.length ? `\n\n<tool_calls>\n${toolCalls.map((c) => inside(formatToolCall(c, 2000))).join("\n")}\n</tool_calls>` : "";
-  const results = toolResults.length ? `<tool_results>\n${toolResults.map((t) => inside(`${formatToolCall(t, 2000)} returned:\n${t.result}`)).join("\n\n")}\n</tool_results>\n\n` : "";
+  const results = toolResults.length ? `<tool_results>\n${looked(toolResults)}\n</tool_results>\n\n` : "";
   const sent = before.length ? `You see the ${before.length === 1 ? "file" : `${before.length} files`} of the earlier messages too${attachments.length ? ", first" : ""}: ${names(before)}.\n\n` : "";
   const files = attachments.length ? `The question came with ${attachments.length === 1 ? "this file" : `these ${attachments.length} files`}, which you see too: ${names(attachments)}.\n\n` : "";
   return {

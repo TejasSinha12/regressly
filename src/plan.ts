@@ -5,7 +5,7 @@ import { type Prices } from "./config.js";
 import { isExec } from "./exec.js";
 import { azureUrl, type Completion, type Request } from "./providers.js";
 import { formatCost } from "./report.js";
-import { chatEnd, nextRequest, requestOf, withPrice } from "./run.js";
+import { chatEnd, MAX_ROUNDS, mockResults, nextRequest, requestOf, withPrice } from "./run.js";
 import { checksFor, type Suite } from "./suite.js";
 
 /** What a run would do with one model. */
@@ -21,6 +21,8 @@ export interface Plan {
   files?: number;
   /** What reading them costs, when the price is known. */
   cost?: number;
+  /** The model may call tools that have a result under mock-tools, and every round of that is one more call than counted here. */
+  mocked?: true;
   /** Checks a judge model grades: each is a call of its own, saved or not. */
   judged: number;
 }
@@ -32,7 +34,7 @@ export function aboutTokens(text: string): number {
 }
 
 const textOf = (r: Request) =>
-  [r.system, ...(r.history ?? []).map((t) => t.content), r.prompt, r.tools && JSON.stringify(r.tools), r.outputSchema && JSON.stringify(r.outputSchema), ...(r.toolResults ?? []).map((t) => t.result)].filter(Boolean).join("\n");
+  [r.system, ...(r.history ?? []).map((t) => t.content), r.prompt, r.tools && JSON.stringify(r.tools), r.outputSchema && JSON.stringify(r.outputSchema), ...[...(r.history ?? []), r].flatMap((m) => m.toolResults ?? []).map((t) => t.result)].filter(Boolean).join("\n");
 
 /** The server a model is asked at, when the user chose one: it is part of what a saved answer is found by. */
 const serverOf = (model: string, env: NodeJS.ProcessEnv) => (model.startsWith("openai:") ? env.OPENAI_BASE_URL : model.startsWith("azure:") ? azureUrl(env.AZURE_OPENAI_ENDPOINT) : model.startsWith("ollama:") ? env.OLLAMA_HOST : undefined)?.replace(/\/+$/, "") || undefined;
@@ -64,22 +66,29 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
           let answer: Completion | undefined;
           for (const step of [undefined, ...(c.then ?? [])]) {
             if (step) request = nextRequest(request, answer?.text ?? "", step, c.vars, s.file);
-            plan.answers++;
-            const key = cacheKey(model, request, round, serverOf(model, options.env ?? process.env));
-            const saved: Completion | undefined = options.useSaved === false || !known ? undefined : await savedAnswer(key, options.cacheDir);
-            // two cases that send the very same text share one call
-            const free = !!saved || (options.useSaved !== false && known && asked.has(key));
-            if (known) asked.add(key);
-            if (free) plan.saved++;
-            else {
-              plan.tokens += aboutTokens(textOf(request));
-              const files = [request, ...(request.history ?? [])].reduce((n, m) => n + (m.attachments?.length ?? 0), 0);
-              if (files) plan.files = (plan.files ?? 0) + files;
+            // one call, and one more for each round of tool calls that the test answers
+            for (let calls = 1; ; calls++) {
+              plan.answers++;
+              const key = cacheKey(model, request, round, serverOf(model, options.env ?? process.env));
+              const saved: Completion | undefined = options.useSaved === false || !known ? undefined : await savedAnswer(key, options.cacheDir);
+              // two cases that send the very same text share one call
+              const free = !!saved || (options.useSaved !== false && known && asked.has(key));
+              if (known) asked.add(key);
+              if (free) plan.saved++;
+              else {
+                plan.tokens += aboutTokens(textOf(request));
+                const files = [request, ...(request.history ?? [])].reduce((n, m) => n + (m.attachments?.length ?? 0), 0);
+                if (files) plan.files = (plan.files ?? 0) + files;
+              }
+              answer = saved;
+              known = !!saved;
+              if (!saved && c.mocks?.length && !isExec(model)) plan.mocked = true;
+              const results = saved && !saved.refused && !saved.truncated && calls <= MAX_ROUNDS && !isExec(model) ? mockResults(saved, c.mocks) : undefined;
+              if (!results) break;
+              request = { ...request, toolResults: [...(request.toolResults ?? []), ...results] };
             }
-            answer = saved;
-            known = !!saved;
             // the run would end the chat here as well
-            if (saved && chatEnd(saved)) break;
+            if (answer && chatEnd(answer)) break;
           }
         }
       }
@@ -92,13 +101,14 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
 }
 
 /** "anthropic:x: 3 of 5 answers are saved and free. 2 calls to make, about 900 tokens to read ($0.0001) plus what the model writes." */
-export function formatPlan({ model, answers, saved, tokens, files, cost, judged }: Plan): string {
+export function formatPlan({ model, answers, saved, tokens, files, cost, judged, mocked }: Plan): string {
   if (isExec(model)) return `${model}: runs ${answers === 1 ? "once" : `${answers} times`}. What the app pays for its own model calls is not known here.${judged ? ` ${judged} judge check${judged === 1 ? "" : "s"} can add ${judged === 1 ? "a call" : "a call each"}.` : ""}`;
   const judge = judged ? ` ${judged} judge check${judged === 1 ? "" : "s"} can add ${judged === 1 ? "a call" : "a call each"}.` : "";
   const calls = answers - saved;
+  const rounds = mocked ? " Every time the model calls tools from mock-tools adds a call." : "";
   if (!calls) return `${model}: ${answers === 1 ? "the answer is" : `all ${answers} answers are`} saved, so a run is free.${judge}`;
   const some = saved ? `${saved} of ${answers} answers ${saved === 1 ? "is" : "are"} saved and free. ` : "";
-  return `${model}: ${some}${calls} call${calls === 1 ? "" : "s"} to make, about ${rounded(tokens).toLocaleString("en-US")} tokens to read${cost ? ` (${formatCost(cost)})` : ""} plus ${files ? `${files} image${files === 1 ? "" : "s"} or PDF${files === 1 ? "" : "s"} and ` : ""}what the model writes.${judge}`;
+  return `${model}: ${some}${calls} call${calls === 1 ? "" : "s"} to make, about ${rounded(tokens).toLocaleString("en-US")} tokens to read${cost ? ` (${formatCost(cost)})` : ""} plus ${files ? `${files} image${files === 1 ? "" : "s"} or PDF${files === 1 ? "" : "s"} and ` : ""}what the model writes.${rounds}${judge}`;
 }
 
 /** An estimate with two digits that count, so it doesn't look exact. */

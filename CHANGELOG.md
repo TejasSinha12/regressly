@@ -8,6 +8,9 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `mock-tools:` says what each tool gives back when the model calls it, by its arguments if you like. The model goes on until it
+  writes its answer, so a test covers an agent's whole loop: which tools it calls, with what, and what it says in the end. Works in
+  the later messages of `then:` too.
 - The README is a page again. The reference is in `docs/`: test files, checks, models, commands and settings, CI.
 - `scan` leaves out what the app says to the person using it: error messages, "Sorry, ...", "Welcome to ...", "You have reached your limit".
 - `regressly show` prints the answers of the last run, or of a saved one, in full and without a model call. `--failed` and `--filter` pick

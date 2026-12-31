@@ -523,7 +523,7 @@ function shownRequest(suite: Suite, c: Case) {
   const request = requestOf(suite, c);
   const sized = <T extends { attachments?: Attachment[] }>(message: T) => (message.attachments ? { ...message, attachments: message.attachments.map((a) => ({ name: a.name, type: a.type, bytes: bytesOf(a) })) } : message);
   const then = c.then?.map((step) => sized({ user: render(step.user, c.vars, suite.file), attachments: step.attachments }));
-  return { ...sized(request), ...(request.history ? { history: request.history.map(sized) } : {}), ...(then ? { then } : {}) };
+  return { ...sized(request), ...(request.history ? { history: request.history.map(sized) } : {}), ...(c.mocks ? { mockTools: c.mocks } : {}), ...(then ? { then } : {}) };
 }
 
 /** One case as `--list --verbose` shows it: every message as the model would get it, uncut, then the checks. */
@@ -536,10 +536,12 @@ function sentLines(suite: Suite, c: Case): string[] {
   for (const turn of request.history ?? []) {
     addFiles(turn.attachments);
     add(turn.role, turn.content);
+    for (const t of turn.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
   }
   addFiles(request.attachments);
   add("user", request.prompt);
   for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
+  for (const m of c.mocks ?? []) add(`if the model calls ${m.tool}${m.args ? ` with ${JSON.stringify(m.args)}` : ""}, it gets`, m.result);
   if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);
   const addChecks = (own: Check[]) => add("checks", [...suite.expect, ...own].map(describe).join("\n"));
   addChecks(c.expect);

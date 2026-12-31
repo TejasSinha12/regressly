@@ -399,7 +399,7 @@ export function isMatcher(want: unknown): want is Record<string, unknown> {
   return keys.length > 0 && keys.every((k) => MATCHERS.includes(k));
 }
 
-function checkMatcher(want: unknown, where: string): void {
+export function checkMatcher(want: unknown, where: string): void {
   if (!isMatcher(want)) return;
   const m = want;
   const keys = Object.keys(m);
@@ -455,6 +455,9 @@ function matches(got: unknown, want: unknown): boolean {
   const { pattern, flags } = splitRegex(want.regex as string);
   return new RegExp(pattern, flags).test(text);
 }
+
+/** Whether a tool was called with these arguments, matched as in a tool-call check. */
+export const calledWith = (call: { name: string; input: unknown }, args: Record<string, unknown>) => !argumentProblem(call, args);
 
 function argumentProblem(call: { name: string; input: unknown }, expected: Record<string, unknown>): string | undefined {
   if (typeof call.input === "string") return `${call.name}'s arguments are not valid JSON: "${shorten(call.input, 40)}"`;

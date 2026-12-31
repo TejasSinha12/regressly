@@ -109,7 +109,7 @@ export function formatAnswers(result: RunResult): string {
       if (c.error) lines.push(red(`    ${plain(c.error)}`));
       for (const reason of failReasons(c.checks)) lines.push(red(`    - ${plain(reason)}`));
       if (c.output.trim()) add("answer", c.output);
-      if (c.toolCalls?.length) add("called", c.toolCalls.map((call) => formatToolCall(call, Infinity)).join("\n"));
+      if (c.toolCalls?.length) add("called", c.toolCalls.map((call) => `${formatToolCall(call, Infinity)}${call.result === undefined ? "" : ` -> ${call.result}`}`).join("\n"));
       if (!c.output.trim() && !c.toolCalls?.length && !c.error) lines.push(dim("    no answer"));
       lines.push("");
     }

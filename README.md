@@ -41,7 +41,7 @@ regressly is the test suite for that:
   copying them, so the test can't drift from the app. `regressly scan` finds them and prints the line to paste.
 - **Fast exact checks**: contains, not-contains, regex, valid JSON with the keys your code reads, word limits.
 - **Tool calls**: check that an agent picks the right tool with the right arguments, and never calls the ones it
-  mustn't (`no-tool-call: refund_order`).
+  mustn't (`no-tool-call: refund_order`). With `mock-tools:` it runs an agent's whole loop on results you write, up to the answer.
 - **AI-judged checks** for what exact checks can't see: `judge: never promises a refund after 30 days`.
 - **A baseline, not a pass mark.** `--compare main` fails only when something that passed on `main` now fails, or
   quality drops. Known problems never block an unrelated change.

@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, relative, reso
 import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
-import { flatChecks, isMatcher, parseCheck, type Check } from "./checks.js";
+import { CheckError, checkMatcher, flatChecks, isMatcher, parseCheck, type Check } from "./checks.js";
 import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
@@ -65,6 +65,16 @@ export interface Turn {
   content: string;
   /** Images and PDFs the user sent with this message. */
   attachments?: Attachment[];
+  /** The tools the model called after this message of the user, with their results, before it answered. */
+  toolResults?: ToolResult[];
+}
+
+/** What a tool gives back when the model calls it: a stand-in for the app's own tool, which regressly never runs. */
+export interface Mock {
+  tool: string;
+  /** Only for calls with these arguments, matched as in a tool-call check. */
+  args?: Record<string, unknown>;
+  result: string;
 }
 
 /** A turn as written: which files `attach` names can depend on the case's vars. */
@@ -79,6 +89,8 @@ export interface Case {
   attachments?: Attachment[];
   /** Tools the model already called after the prompt, with their results: the case tests what it does next. */
   toolResults?: ToolResult[];
+  /** What the tools give back when the model calls them, so it can go on to its answer: the case's own first, then the file's. */
+  mocks?: Mock[];
   expect: Check[];
   /** What the user says next, one message after each answer of the model. */
   then?: Step[];
@@ -102,8 +114,8 @@ export type Effort = (typeof EFFORTS)[number];
 export class SuiteError extends Error {}
 
 // a new setting also goes in schemas/test-file.json, which editors read
-export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "output-schema", "app-files", "expect", "cases"];
-export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "expect", "then"];
+export const SUITE_KEYS = ["name", "model", "judge-model", "system", "prompt", "temperature", "max-tokens", "effort", "vars", "history", "attach", "tools", "mock-tools", "output-schema", "app-files", "expect", "cases"];
+export const CASE_KEYS = ["name", "vars", "history", "attach", "tool-results", "mock-tools", "expect", "then"];
 
 /**
  * A setting regressly doesn't know is an error: a case with "expects:" would otherwise pass without its checks ever
@@ -407,12 +419,6 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, where: stri
   if (value === undefined || value === null) return [];
   const shape = `"tool-results" must be a list like - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }`;
   if (!Array.isArray(value) || !value.length) throw new SuiteError(`${where}: ${shape}`);
-  // filled before it becomes JSON, so a value with quotes in it can't break the JSON
-  const fill = (v: unknown): unknown => {
-    if (typeof v === "string") return render(v, vars, where);
-    if (Array.isArray(v)) return v.map(fill);
-    return isMap(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
-  };
   if (value.some((step) => Array.isArray(step) && !step.length)) throw new SuiteError(`${where}: ${shape}`);
   const calls = value.flatMap((step) => (Array.isArray(step) ? step.map((entry, n) => ({ entry, together: n > 0 })) : [{ entry: step, together: false }]));
   return calls.map(({ entry, together }, i): ToolResult => {
@@ -421,19 +427,60 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, where: stri
     checkKeys(entry, ["call", "args", "result"], at);
     const args = entry.args ?? {};
     if (!isMap(args)) throw new SuiteError(`${at}: "args" must be a map of argument: value`);
-    let result: string;
-    if (isFileRef(entry.result)) {
-      const path = resolveFileRef(entry.result.file, file);
-      try {
-        result = read(path);
-      } catch {
-        throw new SuiteError(`${at}: "result" points to ${entry.result.file}, which could not be read (looked for ${path})`);
-      }
-    } else {
-      const filled = fill(entry.result);
-      result = typeof filled === "string" ? filled : JSON.stringify(filled);
+    return { name: entry.call.trim(), input: fillDeep(args, vars, where), result: resultText(entry.result, vars, at, file, read), ...(together ? { together: true as const } : {}) };
+  });
+}
+
+/** The case's vars in every text of a value. Done before it becomes JSON, so a value with quotes in it can't break the JSON. */
+function fillDeep(v: unknown, vars: Record<string, string>, where: string): unknown {
+  if (typeof v === "string") return render(v, vars, where);
+  if (Array.isArray(v)) return v.map((x) => fillDeep(x, vars, where));
+  return isMap(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillDeep(x, vars, where)])) : v;
+}
+
+/** What a tool gave back, as the model gets it: text, a file's text, or any other value as JSON. */
+function resultText(value: unknown, vars: Record<string, string>, at: string, file: string, read: ReadText): string {
+  if (isFileRef(value)) {
+    const path = resolveFileRef(value.file, file);
+    try {
+      return read(path);
+    } catch {
+      throw new SuiteError(`${at}: "result" points to ${value.file}, which could not be read (looked for ${path})`);
     }
-    return { name: entry.call.trim(), input: fill(args), result, ...(together ? { together: true as const } : {}) };
+  }
+  const filled = fillDeep(value, vars, at);
+  return typeof filled === "string" ? filled : JSON.stringify(filled);
+}
+
+/**
+ * `mock-tools:` what each tool gives back when the model calls it:
+ *   mock-tools:
+ *     get_order: { status: shipped, eta: Friday }       # text, { file: ... } or any other value, for every call
+ *     find_customer:                                    # or by the arguments; the first that fits is used
+ *       - { args: { email: { icontains: "@acme.com" } }, result: { id: 7 } }
+ *       - { result: { error: not found } }
+ */
+function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], where: string, file: string, read: ReadText): Mock[] {
+  if (value === undefined || value === null) return [];
+  if (!isMap(value)) throw new SuiteError(`${where}: "mock-tools" must be a map of tool: what it gives back, e.g. get_order: { status: shipped }`);
+  return Object.entries(value).flatMap(([tool, given]): Mock[] => {
+    const at = `${where}, mock-tools ${tool}`;
+    if (!tools.some((t) => t.name === tool)) throw new SuiteError(`${where}: "mock-tools" names "${tool}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
+    // a list of other things is what the tool gives back, like search results
+    const byArgs = Array.isArray(given) && given.length > 0 && given.every((g) => isMap(g) && "result" in g && Object.keys(g).every((k) => k === "args" || k === "result"));
+    if (!byArgs) return [{ tool, result: resultText(given, vars, at, file, read) }];
+    return (given as { args?: unknown; result: unknown }[]).map(({ args, result }, i) => {
+      const nth = `${at}, result ${i + 1}`;
+      if (args !== undefined && !isMap(args)) throw new SuiteError(`${nth}: "args" must be a map of argument: value`);
+      // filled as in a tool-call check, where a var that reads as a number also matches the number
+      const wanted = args && ((fillEntry({ "tool-call": { name: tool, args } }, vars, new Set(Object.keys(vars)), nth) as { "tool-call": { args: Record<string, unknown> } })["tool-call"].args);
+      try {
+        for (const [arg, want] of Object.entries(wanted ?? {})) checkMatcher(want, `${nth}: args.${arg}`);
+      } catch (error) {
+        throw error instanceof CheckError ? new SuiteError(error.message) : error;
+      }
+      return { tool, ...(wanted ? { args: wanted } : {}), result: resultText(result, vars, nth, file, read) };
+    });
   });
 }
 
@@ -938,6 +985,9 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
     const toolResults = toolResultsOf(entry["tool-results"], vars, where, from, read);
     const unknown = toolResults.find((t) => !tools.some((tool) => tool.name === t.name));
     if (unknown) throw new SuiteError(`${where}: "tool-results" names "${unknown.name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
+    const ownMocks = mocksOf(entry["mock-tools"], vars, tools, where, from, read);
+    // a tool the case answers for itself doesn't fall back on the file's results
+    const mocks = [...ownMocks, ...mocksOf(s["mock-tools"], vars, tools, where, file, read).filter((m) => !ownMocks.some((o) => o.tool === m.tool))];
     if (next.length && toolResults.length) throw new SuiteError(`${where}: "then" and "tool-results" don't go together yet. Test the answer after the tool in a case of its own`);
     const caseVars = new Set(Object.keys(vars));
     const checksAt = (checks: unknown, at: string) => checksOf(fillAll(withSchemas(checks, at, from, read), vars, caseVars, at), at);
@@ -946,7 +996,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
       const files = attachmentsOf(step.attach, vars, at, from, read);
       return { user: step.user, ...(files.length ? { attachments: files } : {}), expect: checksAt(step.expect, at) };
     });
-    return { name, vars, ...(chat ? { history: chat } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), expect: checksAt(entry.expect, where), ...(then.length ? { then } : {}) };
+    return { name, vars, ...(chat ? { history: chat } : {}), ...(attachments.length ? { attachments } : {}), ...(toolResults.length ? { toolResults } : {}), ...(mocks.length ? { mocks } : {}), expect: checksAt(entry.expect, where), ...(then.length ? { then } : {}) };
   });
 
   // a shared check that uses a case's var, e.g. - icontains: "{{expected}}", becomes a check of each case

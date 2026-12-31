@@ -1,19 +1,19 @@
 import type { Budget } from "./budget.js";
 import { cacheKey, type AnswerCache } from "./cache.js";
 import type { Prices } from "./config.js";
-import { describe, dollars, flatChecks, nonePassed, runCheck, runNewCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
+import { calledWith, describe, dollars, formatToolCall, flatChecks, nonePassed, runCheck, runNewCheck, runToolCheck, type Check, type CheckResult } from "./checks.js";
 import { isExec, runScript } from "./exec.js";
 import { judgeRequest, judgeResult } from "./judge.js";
-import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall } from "./providers.js";
-import { checksFor, render, type Case, type Step, type Suite } from "./suite.js";
+import { priceOf, providerFor, ProviderError, type Completion, type Provider, type Request, type ToolCall, type ToolResult } from "./providers.js";
+import { checksFor, render, type Case, type Mock, type Step, type Suite } from "./suite.js";
 
 export interface CaseResult {
   name: string;
   pass: boolean;
   checks: CheckResult[];
   output: string;
-  /** The tools the model asked to call, with their arguments. */
-  toolCalls?: ToolCall[];
+  /** The tools the model asked to call, with their arguments, and with mock-tools what they gave back. */
+  toolCalls?: (ToolCall & { result?: string })[];
   ms: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -211,7 +211,7 @@ async function gradeAny(name: string, checks: Check[], gradeOne: (check: Check) 
   return { result: { check: name, pass: false, reason: error ? "not run" : nonePassed(all.map((g) => g.result)) }, ...paid, ...(error ? { error } : {}) };
 }
 
-async function grade(check: Check, request: Request, answer: Completion & { cached?: boolean }, job: Job, options: RunOptions): Promise<Graded> {
+async function grade(check: Check, request: Request, answer: Answer, job: Job, options: RunOptions): Promise<Graded> {
   const name = describe(check);
   if (check.type === "any-of") return gradeAny(name, check.checks, (c) => grade(c, request, answer, job, options));
   if (check.type === "max-ms") {
@@ -249,7 +249,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
     return { result: { check: name, pass: false, reason: 'the app can\'t judge its own answers. Set "judge-model" (e.g. anthropic:claude-haiku-5-5)' } };
   }
   try {
-    const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history, answer.toolCalls, request.toolResults, request.attachments), job.round, options);
+    const reply = await complete(job.judge, judgeRequest(check.rule, request.prompt, answer.text, request.history, answer.open, request.toolResults, request.attachments), job.round, options);
     return { result: judgeResult(name, reply), judged: { cost: reply.cost } };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
@@ -259,7 +259,7 @@ async function grade(check: Check, request: Request, answer: Completion & { cach
 
 /** Every text a request sends, for no-new. A number in a tool's description or in the schema was sent as well. */
 function textSent(r: Request): string {
-  const results = (r.toolResults ?? []).flatMap((t) => [JSON.stringify(t.input), t.result]);
+  const results = [...(r.history ?? []), r].flatMap((m) => m.toolResults ?? []).flatMap((t) => [JSON.stringify(t.input), t.result]);
   return [r.system, ...(r.history ?? []).map((t) => t.content), r.prompt, ...results, r.tools && JSON.stringify(r.tools), r.outputSchema && JSON.stringify(r.outputSchema)].filter(Boolean).join("\n");
 }
 
@@ -283,10 +283,10 @@ export function requestOf(suite: Suite, c: Case): Request {
 
 /** The user's next message in a chat: what was sent before, and the answer to it, become its history. */
 export function nextRequest(request: Request, answer: string, step: Step, vars: Record<string, string>, where: string): Request {
-  const { history = [], prompt, attachments, ...rest } = request;
+  const { history = [], prompt, attachments, toolResults, ...rest } = request;
   return {
     ...rest,
-    history: [...history, { role: "user", content: prompt, ...(attachments?.length ? { attachments } : {}) }, { role: "assistant", content: answer }],
+    history: [...history, { role: "user", content: prompt, ...(attachments?.length ? { attachments } : {}), ...(toolResults?.length ? { toolResults } : {}) }, { role: "assistant", content: answer }],
     prompt: render(step.user, vars, where),
     ...(step.attachments?.length ? { attachments: step.attachments } : {}),
   };
@@ -296,8 +296,75 @@ export function nextRequest(request: Request, answer: string, step: Step, vars: 
 export function chatEnd(answer: Pick<Completion, "text" | "refused" | "truncated" | "toolCalls">): string | undefined {
   if (answer.refused) return "the model refused to answer";
   if (answer.truncated) return "the answer was cut off";
-  if (answer.toolCalls?.length) return `the model called ${answer.toolCalls.map((c) => c.name).join(", ")}, and what the tool gives back is not known. Test that step in a case of its own, with tool-results`;
+  if (answer.toolCalls?.length) return `the model called ${answer.toolCalls.map((c) => c.name).join(", ")}, and the test doesn't say what the tool gives back. Add it under mock-tools`;
   return answer.text.trim() ? undefined : "the answer is empty";
+}
+
+/** How often in a row the model may call tools. One that goes on after that is most likely going round in circles. */
+export const MAX_ROUNDS = 20;
+
+/** What the test gives back for these calls, made in one message; undefined when it has nothing for one of them. */
+export function mockResults(answer: Pick<Completion, "toolCalls" | "message">, mocks: Mock[] = []): ToolResult[] | undefined {
+  const results = (answer.toolCalls ?? []).map((call, i): ToolResult | undefined => {
+    const mock = mocks.find((m) => m.tool === call.name && (!m.args || calledWith(call, m.args)));
+    return mock && { ...call, result: mock.result, ...(i ? { together: true as const } : answer.message ? { message: answer.message } : {}) };
+  });
+  return results.length && results.every((r) => r !== undefined) ? results : undefined;
+}
+
+/** The model's answer, after all the tools it called on the way. Tokens, cost and time are those of every call to it. */
+interface Answer extends Completion {
+  cached?: boolean;
+  toolCalls?: (ToolCall & { result?: string })[];
+  /** The calls of its last message: the tools it still waits for. */
+  open?: ToolCall[];
+}
+
+/** Ask the model, and as long as it calls tools the test has results for, give it those and ask again. */
+async function converse(job: Job, first: Request, options: RunOptions): Promise<{ answer: Answer; request: Request }> {
+  // an app calls its own tools: what it reports has already happened
+  const mocks = isExec(job.provider.id) ? [] : job.suite.cases[job.index].mocks;
+  let request = first;
+  const answers: Answer[] = [];
+  const calls: Answer["toolCalls"] = [];
+  for (;;) {
+    const answer = await complete(job.provider, request, job.round, options);
+    answers.push(answer);
+    const results = answer.refused || answer.truncated || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks);
+    calls.push(...(results ? results.map(({ name, input, result }) => ({ name, input, result })) : (answer.toolCalls ?? [])));
+    if (!results) break;
+    request = { ...request, toolResults: [...(request.toolResults ?? []), ...results] };
+  }
+  const last = answers.at(-1)!;
+  return {
+    request,
+    answer: {
+      ...last,
+      inputTokens: sum(answers.map((a) => a.inputTokens)),
+      outputTokens: sum(answers.map((a) => a.outputTokens)),
+      cost: sum(answers.map((a) => a.cost)),
+      ms: answers.reduce((n, a) => n + a.ms, 0),
+      cached: answers.every((a) => a.cached) || undefined,
+      ...(calls.length ? { toolCalls: calls } : {}),
+      open: last.toolCalls,
+    },
+  };
+}
+
+/** Why a model that waits for a tool gets no further, when that is a mistake of the model or a gap in the test. */
+function stuck(open: ToolCall[], mocks: Mock[] = [], rounds: number): CheckResult | undefined {
+  if (rounds > MAX_ROUNDS) return { check: "finished", pass: false, reason: `the model still calls tools after ${MAX_ROUNDS} rounds of them` };
+  // a tool without any result is where the test wants to stop, e.g. before the refund
+  if (open.some((call) => !mocks.some((m) => m.tool === call.name))) return undefined;
+  const call = open.find((c) => !mocks.some((m) => m.tool === c.name && (!m.args || calledWith(c, m.args))));
+  return call && { check: "mock-tools", pass: false, reason: `the model called ${formatToolCall(call)}, and no result under mock-tools fits these arguments. Add one without args for any other call` };
+}
+
+/** The result of one question, the request with every tool result it took, and the calls the model still waits for. */
+interface Asked {
+  result: Answered;
+  request: Request;
+  open?: ToolCall[];
 }
 
 type Answered = Omit<CaseResult, "name">;
@@ -305,10 +372,10 @@ type Answered = Omit<CaseResult, "name">;
 const notRun = (checks: Check[], reason = "not run"): CheckResult[] => checks.map((check) => ({ check: describe(check), pass: false, reason }));
 
 /** One question to the model, and what the checks say about the answer. */
-async function ask(job: Job, request: Request, checks: Check[], options: RunOptions): Promise<Answered> {
+async function ask(job: Job, request: Request, checks: Check[], options: RunOptions): Promise<Asked> {
   try {
-    const answer = await complete(job.provider, request, job.round, options);
-    const graded = await Promise.all(checks.map((check) => grade(check, request, answer, job, options)));
+    const { answer, request: sent } = await converse(job, request, options);
+    const graded = await Promise.all(checks.map((check) => grade(check, sent, answer, job, options)));
     const results = graded.map((g) => g.result);
     // the judge's calls are part of what the case costs. If either price is unknown so is the total: half a cost
     // would pass for the whole one
@@ -320,11 +387,15 @@ async function ask(job: Job, request: Request, checks: Check[], options: RunOpti
     else if (!answer.text.trim() && !answer.toolCalls?.length && !checks.some((c) => c.type === "equals" && !c.value.trim())) {
       results.unshift({ check: "answered", pass: false, reason: "the answer is empty" });
     }
+    const mocks = isExec(job.provider.id) ? undefined : job.suite.cases[job.index].mocks;
+    const rounds = mocks ? (sent.toolResults ?? []).slice(request.toolResults?.length ?? 0).filter((t) => !t.together).length + 1 : 0;
+    const gap = mocks && answer.open?.length && !answer.refused && !answer.truncated ? stuck(answer.open, mocks, rounds) : undefined;
+    if (gap) results.unshift(gap);
     // without its judge a case has no verdict, so it must not count as broken; unless another check failed anyway
     const unjudged = graded.find((g) => g.error)?.error;
     const failed = results.some((r) => !r.pass && !graded.some((g) => g.error && g.result === r));
     if (unjudged && failed) for (const g of graded) if (g.error) g.result.reason = g.error;
-    return {
+    const result: Answered = {
       pass: results.every((r) => r.pass),
       ...(unjudged && !failed ? { error: unjudged } : {}),
       checks: results,
@@ -338,28 +409,22 @@ async function ask(job: Job, request: Request, checks: Check[], options: RunOpti
       truncated: answer.truncated,
       cached: answer.cached,
     };
+    return { result, request: sent, open: answer.open };
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
-    return {
-      pass: false,
-      checks: notRun(checks),
-      output: "",
-      ms: 0,
-      error: error.message,
-    };
+    return { request, result: { pass: false, checks: notRun(checks), output: "", ms: 0, error: error.message } };
   }
 }
 
 async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
   const { suite } = job;
   const c = suite.cases[job.index];
-  let request = requestOf(suite, c);
-  const first = await ask(job, request, [...suite.expect, ...c.expect], options);
+  let { result: first, request, open } = await ask(job, requestOf(suite, c), [...suite.expect, ...c.expect], options);
   if (!c.then?.length) return { name: c.name, ...first };
   const parts = [first];
   let asked = 1;
   const said = [first.output];
-  let end = first.error ? "not run" : chatEnd({ ...first, text: first.output });
+  let end = first.error ? "not run" : chatEnd({ ...first, text: first.output, toolCalls: open });
   for (const step of c.then) {
     const checks = [...suite.expect, ...step.expect];
     if (end) {
@@ -368,11 +433,13 @@ async function runCase(job: Job, options: RunOptions): Promise<CaseResult> {
       continue;
     }
     request = nextRequest(request, parts.at(-1)!.output, step, c.vars, `${suite.file}, case "${c.name}"`);
-    const part = await ask(job, request, checks, options);
+    const next = await ask(job, request, checks, options);
+    const part = next.result;
+    request = next.request;
     parts.push(part);
     asked++;
     said.push(`[user] ${request.prompt}`, part.output);
-    end = part.error ? "not run" : chatEnd({ ...part, text: part.output });
+    end = part.error ? "not run" : chatEnd({ ...part, text: part.output, toolCalls: next.open });
   }
   return { name: c.name, ...joinChat(parts, asked, said) };
 }

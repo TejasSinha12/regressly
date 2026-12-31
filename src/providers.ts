@@ -17,6 +17,11 @@ export interface Completion {
   truncated?: boolean;
   /** The tools the model asked to call, in order, with the arguments it chose. */
   toolCalls?: ToolCall[];
+  /**
+   * With tool calls: the model's whole message as its API sent it. It goes back unchanged with the results, since it can hold
+   * more than the calls, such as signed thinking, that the model needs to go on.
+   */
+  message?: unknown;
 }
 
 /** A tool (function) the app offers the model, from the test file's `tools:` list. */
@@ -49,13 +54,15 @@ export interface ToolResult extends ToolCall {
   result: string;
   /** Called in the same message as the entry before it: models often ask for several tools at once. */
   together?: true;
+  /** On the first call of a message the model itself wrote in this run: that message, see Completion. */
+  message?: unknown;
 }
 
 /** The earlier tool calls grouped into the model's messages, each call with the id that ties it to its result. */
-function steps(results: ToolResult[] = []): (ToolResult & { id: string })[][] {
+function steps(results: ToolResult[] = [], prefix = "call"): (ToolResult & { id: string })[][] {
   const out: (ToolResult & { id: string })[][] = [];
   results.forEach((r, i) => {
-    const call = { ...r, id: `call_${i + 1}` };
+    const call = { ...r, id: `${prefix}_${i + 1}` };
     if (r.together && out.length) out[out.length - 1].push(call);
     else out.push([call]);
   });
@@ -161,6 +168,37 @@ function withText<T>(files: Attachment[] | undefined, block: (file: Attachment) 
   return files?.length ? [...files.map(block), { type: "text", text }] : text;
 }
 
+/** Tool calls and their results as Claude's messages. A message the model wrote in this run goes back as it was. */
+function claudeSteps(results?: ToolResult[], prefix?: string): Anthropic.MessageParam[] {
+  return steps(results, prefix).flatMap((step): Anthropic.MessageParam[] => {
+    const written = step[0].message as Anthropic.ContentBlockParam[] | undefined;
+    const ids = written?.flatMap((block) => (block.type === "tool_use" ? [block.id] : [])) ?? step.map((t) => t.id);
+    return [
+      { role: "assistant", content: written ?? step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
+      { role: "user", content: step.map((t, i) => ({ type: "tool_result", tool_use_id: ids[i], content: t.result })) },
+    ];
+  });
+}
+
+/** A tool call as OpenAI's chat API sends it. */
+interface OpenaiCall {
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+
+/** The same for OpenAI's chat API. */
+function openaiSteps(results?: ToolResult[], prefix?: string) {
+  return steps(results, prefix).flatMap((step) => {
+    const written = step[0].message as { tool_calls: OpenaiCall[] } | undefined;
+    // some servers send calls without an id, and then want one with the result
+    const calls = written?.tool_calls.map((call, i) => ({ ...call, id: call.id || step[i].id })) ?? step.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } }));
+    return [
+      { ...(written ?? { content: null }), role: "assistant", tool_calls: calls },
+      ...step.map((t, i) => ({ role: "tool", tool_call_id: calls[i].id, content: t.result })),
+    ];
+  });
+}
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
 export function anthropicProvider(model: string, client?: Anthropic): Provider {
   return {
@@ -184,12 +222,9 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
             ? { tools: request.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.schema as Anthropic.Tool.InputSchema })) }
             : {}),
           messages: [
-            ...(request.history ?? []).map((t) => ({ role: t.role, content: withText(t.attachments, claudeFile, t.content) })),
+            ...(request.history ?? []).flatMap((t, i): Anthropic.MessageParam[] => [{ role: t.role, content: withText(t.attachments, claudeFile, t.content) }, ...claudeSteps(t.toolResults, `call_${i + 1}`)]),
             { role: "user", content: withText(request.attachments, claudeFile, request.prompt) },
-            ...steps(request.toolResults).flatMap((step): Anthropic.MessageParam[] => [
-              { role: "assistant", content: step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
-              { role: "user", content: step.map((t) => ({ type: "tool_result", tool_use_id: t.id, content: t.result })) },
-            ]),
+            ...claudeSteps(request.toolResults),
           ],
         };
         const response = request.maxTokens > STREAM_ABOVE ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
@@ -204,7 +239,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           ms: Math.round(performance.now() - start),
           refused: response.stop_reason === "refusal" || undefined,
           truncated: response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded" || undefined,
-          ...(toolCalls.length ? { toolCalls } : {}),
+          ...(toolCalls.length ? { toolCalls, message: response.content } : {}),
         };
       } catch (error) {
         if (error instanceof Anthropic.AuthenticationError) throw new ProviderError("Claude rejected the API key. Set ANTHROPIC_API_KEY to a valid key.");
@@ -237,12 +272,9 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
     async complete(request) {
       const messages = [
         ...(request.system ? [{ role: "system", content: request.system }] : []),
-        ...(request.history ?? []).map((t) => ({ role: t.role, content: withText(t.attachments, openaiFile, t.content) })),
+        ...(request.history ?? []).flatMap((t, i) => [{ role: t.role, content: withText(t.attachments, openaiFile, t.content) }, ...openaiSteps(t.toolResults, `call_${i + 1}`)]),
         { role: "user", content: withText(request.attachments, openaiFile, request.prompt) },
-        ...steps(request.toolResults).flatMap((step) => [
-          { role: "assistant", content: null, tool_calls: step.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } })) },
-          ...step.map((t) => ({ role: "tool", tool_call_id: t.id, content: t.result })),
-        ]),
+        ...openaiSteps(request.toolResults),
       ];
       const tools = request.tools?.length
         ? { tools: request.tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.schema } })) }
@@ -303,7 +335,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           throw new ProviderError(`${id} returned ${response.status}: ${detail}${pull}`);
         }
         let data: {
-          choices?: { message?: { content?: unknown; refusal?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[];
+          choices?: { message?: { content?: unknown; refusal?: string | null; tool_calls?: OpenaiCall[] }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
           error?: { message?: string };
         };
@@ -316,7 +348,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         const choice = data?.choices?.[0];
         // some servers report a failed call with status 200; without this it would be graded as an empty answer
         if (!choice) throw new ProviderError(`${id} sent no answer: ${data?.error?.message ?? reply.slice(0, 200)}`);
-        const toolCalls = (choice.message?.tool_calls ?? []).flatMap((call) => (call.function?.name ? [{ name: call.function.name, input: parseArguments(call.function.arguments) }] : []));
+        const named = (choice.message?.tool_calls ?? []).filter((call) => call.function?.name);
+        const toolCalls = named.map((call) => ({ name: call.function!.name!, input: parseArguments(call.function!.arguments) }));
         return {
           text: contentText(choice.message?.content ?? choice.message?.refusal),
           inputTokens: data.usage?.prompt_tokens,
@@ -324,7 +357,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           ms: Math.round(performance.now() - start),
           refused: !!choice.message?.refusal || choice.finish_reason === "content_filter" || undefined,
           truncated: choice.finish_reason === "length" || undefined,
-          ...(toolCalls.length ? { toolCalls } : {}),
+          ...(toolCalls.length ? { toolCalls, message: { ...choice.message, tool_calls: named } } : {}),
         };
       }
     },

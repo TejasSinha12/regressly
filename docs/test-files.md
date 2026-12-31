@@ -249,7 +249,7 @@ own answer to the one before, with its own checks:
 
 The checks at the top of the file count for every answer. A failure says which one it was (`answer 2 does not contain "$18"`), and
 `regressly show` prints the whole chat. Each answer is a call to the model; all of them are saved like any other. The chat ends
-early when the model refuses, says nothing or calls a tool; what was still to be asked then counts as failed.
+early when the model refuses, says nothing or calls a tool without a result under [`mock-tools:`](#tool-calls); what was still to be asked then counts as failed.
 
 ## Images and PDFs
 
@@ -399,6 +399,51 @@ A `result` is text, `{ file: fixtures/order.json }`, or a map or list, which is 
 one after the other, as steps. Tools the model asked for at once, in one message, go in a list of their own:
 `- [{ call: get_order, ... }, { call: get_customer, ... }]`. `judge` checks see the results, so `judge: says only what the lookup returned` works. A
 runnable version is in [examples/after-a-tool-call](../examples/after-a-tool-call).
+
+**The whole loop.** `tool-results:` fixes the calls that were made. With `mock-tools:` the model makes them itself: say what each
+tool gives back, and regressly hands that over every time the model calls one, until it writes its answer. The app's own tools
+still never run.
+
+```yaml
+mock-tools:
+  get_order:
+    - { args: { order_id: "123" }, result: { status: shipped, eta: Tuesday } }
+    - { result: { error: order not found } }        # any other order
+
+cases:
+  - name: tells when the order arrives
+    vars: { question: Where is order 123? }
+    expect:
+      - tool-call: { name: get_order, args: { order_id: "123" } }
+      - contains: Tuesday
+
+  - name: admits it when the order isn't found
+    vars: { question: Where is order 77? }
+    expect:
+      - no-new: [numbers]
+      - not-icontains: [arrives, shipped]
+```
+
+```
+  order-agent   ✗ 1/2     quality  50  openai:shop-bot
+    ✗ admits it when the order isn't found
+      - answer has 9, which the model was not sent
+      - answer contains "arrives"
+      called: get_order({"order_id":"77"})
+```
+
+*(Real regressly output against a local stand-in model that makes up a day when a lookup fails: "Order 77 arrives on Friday,
+May 9." No real model was called.)*
+
+- A tool's result is text, `{ file: fixtures/order.json }`, or any other value, sent as JSON. A list of `{ args, result }`
+  picks one by the arguments: the first that fits is used, `args` match as in `tool-call`, and one without `args` fits every call.
+- `mock-tools:` stands at the top of the file or in a case. A tool named in the case doesn't use the file's results.
+- Tool checks see every call on the way. The other checks look at the answer after the last one, not at what the model says
+  between its calls. Time and cost are those of all calls together.
+- A tool that isn't named under `mock-tools:` ends the test there, so you can stop at `refund_order` and check it was called.
+  A call whose arguments fit none of the results fails the case, and so does a model that still calls tools after 20 rounds.
+- Every round is a call to the model, saved like any other. `regressly show` prints what each tool gave back.
+- An `exec:` app calls its own tools, so it doesn't use these.
 
 **Tools kept in code.** Most apps define their tools in code, not in a JSON file. Point the test at them by name, the
 same way as prompts, and it always offers the model what the app offers:

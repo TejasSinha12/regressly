@@ -207,6 +207,11 @@ For files with `tools:`:
   the app's tool really returns. Cover the normal result, an empty one and an error: that is where models make things
   up. `judge: says only what the lookup returned` sees the results. If the app lets the model call several tools in one
   message, put those calls in a list of their own inside the list: `[[{ call: a, ... }, { call: b, ... }]]`.
+- **Test an agent's whole loop** with `mock-tools:` (file or case): what each tool gives back when the model calls it, until the model
+  writes its answer. `mock-tools: { get_order: { status: shipped } }` for every call, or by arguments, first fit wins:
+  `get_order: [{ args: { order_id: "123" }, result: {...} }, { result: { error: not found } }]`. Tool checks see all calls, the other
+  checks the final answer. Prefer it to `tool-results` when the choice of tools matters too. End each list with an entry without
+  `args`: a call that fits none fails the case. Leave out tools that act (a refund): the test stops there, and `tool-call` can check it.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the
