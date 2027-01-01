@@ -167,3 +167,29 @@ describe("{% raw %} in a Jinja prompt", () => {
     expect(() => asJinja("{% raw %}{{ a }}")).toThrow("no {% endraw %}");
   });
 });
+
+describe("with and block", () => {
+  const filled = (template: string, vars: Record<string, string> = {}) => fillJinja(asJinja(template), vars).text;
+
+  it("give names to one part only", () => {
+    const template = "{% for o in orders %}{% with id=o.id, tone = 'kind, calm' %}{{ id }} ({{ tone }}) {% endwith %}{% endfor %}{{ id }}";
+    expect(filled(template, { orders: '[{"id":1},{"id":2}]', id: "outer" })).toBe("1 (kind, calm) 2 (kind, calm) outer");
+    expect(jinjaVars(template)).toEqual(["orders", "id"]);
+    // a value sees the names outside, not its neighbor
+    expect(filled("{% with a=b, b=a %}{{ a }}{{ b }}{% endwith %}", { a: "1", b: "2" })).toBe("21");
+    expect(filled("{% with %}{% set x = 'in' %}{{ x }}{% endwith %}{{ x }}", { x: "out" })).toBe("inout");
+  });
+
+  it("print a block where it stands", () => {
+    expect(filled("Be an expert in {% block expert %}baking{% endblock %}.{% block rest %}{% endblock rest %} Hi {{ name }}.", { name: "Ada" })).toBe("Be an expert in baking. Hi Ada.");
+    expect(filled("{% for r in rules %}{% block rule scoped %}- {{ r }} {% endblock %}{% endfor %}", { rules: '["a","b"]' })).toBe("- a - b ");
+  });
+
+  it("are refused when they can't be read", () => {
+    expect(() => asJinja("{% with a %}x{% endwith %}")).toThrow("a template with {% with a %}, which only the app fills in");
+    expect(() => asJinja("{% with a=1 %}x")).toThrow("a template with a {% with %} that has no {% endwith %}");
+    expect(() => asJinja("{% for r in rules %}{% block rule %}{{ r }}{% endblock %}{% endfor %}")).toThrow("{% block rule %}");
+    expect(() => asJinja("{% extends 'base.j2' %}{% block a %}x{% endblock %}")).toThrow("{% extends 'base.j2' %}");
+    expect(() => asJinja("{% if a %}x")).toThrow("a template with an {% if %} that has no {% endif %}");
+  });
+});

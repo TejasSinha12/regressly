@@ -38,6 +38,8 @@ type Node =
   /** {{ name }}, or {{ items | join(", ") }} with what it asks in `of`. Anything else is the var of that very name. */
   | { kind: "value"; name: string; of?: Expression }
   | { kind: "set"; name: string; to: Expression }
+  /** {% with a = b, c = d %}: names for the part inside it only. {% block name %} is one without names. */
+  | { kind: "with"; names: [string, Expression][]; body: Node[] }
   | { kind: "if"; branches: { when?: Expression; body: Node[] }[] }
   /**
    * {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `part` is list[-2:], `when` the items
@@ -295,6 +297,7 @@ const FOR_ENDS = /^(?:else|endfor)$/;
 function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}): Node[] {
   const pieces = piecesOf(template, blocks);
   let at = 0;
+  let loops = 0;
   const refuse = (tag: string): never => {
     const shown = `{% ${tag.replace(/\s+/g, " ")} %}`;
     throw new JinjaError(`a template with ${shown.length > 40 ? shown.slice(0, 37) + "..." : shown}, which only the app fills in`);
@@ -311,6 +314,8 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
         else if (word === "for") nodes.push(loop());
         else if (word === "set") nodes.push(named());
         else if (word === "include") nodes.push(...included());
+        else if (word === "with") nodes.push(scoped());
+        else if (word === "block") nodes.push(block());
         else return refuse(text);
         continue;
       }
@@ -318,7 +323,8 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       const of = kind === "value" && /[|~[]|\.get\(|\sif\s/.test(text) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
-    if (ends) throw new JinjaError(ends === IF_ENDS ? "a template with an {% if %} that has no {% endif %}" : "a template with a {% for %} that has no {% endfor %}");
+    const open = ends && (ends === IF_ENDS ? "if" : /end(\w+)/.exec(ends.source)![1]);
+    if (open) throw new JinjaError(`a template with a${open === "if" ? "n" : ""} {% ${open} %} that has no {% end${open} %}`);
     return nodes;
   };
   const named = (): Node => {
@@ -326,6 +332,33 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     const m = /^set\s+([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(tag);
     const to = m && expressionOf(m[2]);
     return m && to ? { kind: "set", name: m[1], to } : refuse(tag);
+  };
+  const scoped = (): Node => {
+    const tag = pieces[at++].text;
+    const names: [string, Expression][] = [];
+    // a comma may also stand inside a value, so a part that is no whole value takes the next one with it
+    let left = "";
+    for (const part of tag.slice(4).split(",")) {
+      left += left ? `,${part}` : part;
+      const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(left);
+      const to = m && expressionOf(m[2]);
+      if (!m || !to) continue;
+      names.push([m[1], to]);
+      left = "";
+    }
+    if (left.trim()) return refuse(tag);
+    const inside = body(/^endwith$/);
+    at++;
+    return { kind: "with", names, body: inside };
+  };
+  // a template that is not built on another one prints its blocks where they stand
+  const block = (): Node => {
+    const tag = pieces[at++].text;
+    // in a loop such a block doesn't see the loop's names, unless it says so
+    if (!/^block\s+\w+(?:\s+scoped)?$/.test(tag) || (loops && !/\sscoped$/.test(tag))) return refuse(tag);
+    const inside = body(/^endblock$/);
+    at++;
+    return { kind: "with", names: [], body: inside };
   };
   const included = (): Node[] => {
     const tag = pieces[at++].text;
@@ -353,7 +386,9 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     const when = m?.[6] === undefined ? undefined : expressionOf(m[6]);
     if (!m || (m[6] !== undefined && !when) || (m[3] && /\)\s*\[/.test(tag))) return refuse(tag);
     const part = [m[4], m[5]].map((n) => (n === undefined ? undefined : Number(n))) as [number?, number?];
+    loops++;
     const inside = body(FOR_ENDS);
+    loops--;
     const none = pieces[at].text === "else" ? (at++, body(/^endfor$/)) : [];
     at++;
     return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], ...(part.some((n) => n !== undefined) ? { part } : {}), ...(when ? { when } : {}), body: inside, none };
@@ -388,6 +423,10 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
         asked(node.to, own);
         // the template's own from here on, also after the if it stands in
         own.push(node.name);
+      }
+      if (node.kind === "with") {
+        for (const [, to] of node.names) asked(to, own);
+        walk(node.body, [...own, ...node.names.map(([name]) => name)]);
       }
       if (node.kind === "if") {
         for (const { when, body } of node.branches) {
@@ -612,6 +651,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         if (node.kind === "text") return node.text;
         if (node.kind === "value") return printed(node.of && !Object.hasOwn(vars, node.name) ? read(node.of, scope) : get(node.name, scope));
         if (node.kind === "for") return repeat(node, scope);
+        // the values are read before any of the names is there, as Jinja does
+        if (node.kind === "with") return write(node.body, { ...scope, ...Object.fromEntries(node.names.map(([name, to]) => [name, read(to, scope)])) });
         if (node.kind === "set") {
           scope[node.name] = read(node.to, scope);
           return "";

@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Jinja prompts may use `{% with a = b %}` and `{% block name %}` (in a template that does not extend another one).
 - A prompt that the code cuts, `"..."[:500]`, is refused. It was read as if it were whole.
 - The same list joined into a variable first, `prompt = "\n".join(parts)` and then `return prompt`, is read too.
 - A text of the class itself is filled in: `{self.ROLE}` or `{cls.ROLE}` in Python and `${this.role}` in JS, when the class sets it once and nothing in the file changes it.
