@@ -205,7 +205,7 @@ counts the answer, not the judge's calls, and fails when the model has no known 
 
 `json-schema` supports what Pydantic and zod write: `type`, `properties`, `required`, `additionalProperties`, `items`,
 `prefixItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
-email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `contains`, `patternProperties`, `dependentRequired`
+email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `if` / `then` / `else`, `contains`, `patternProperties`, `dependentRequired`
 and the property counts. Any other keyword is an error rather than
 silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, tr, id, vi, hi, bn, ta, te, gu, pa, kn, ml, ur,
 fa, ar, he, ru, uk, el, th, zh, ja and ko; code blocks and links in the answer don't count. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,

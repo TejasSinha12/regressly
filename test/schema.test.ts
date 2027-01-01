@@ -34,7 +34,7 @@ describe("json-schema", () => {
   });
 
   it("refuses schema keywords it does not understand instead of skipping them", () => {
-    expect(() => validateSchema({ type: "object", if: {} })).toThrow(/"if"/);
+    expect(() => validateSchema({ type: "object", unevaluatedProperties: false })).toThrow(/"unevaluatedProperties"/);
     expect(() => validateSchema({ type: "string", format: "phone" })).toThrow(/unknown format "phone"/);
     expect(() => validateSchema({ properties: { a: { $ref: "#/$defs/Gone" } } })).toThrow(/schema.properties.a: "\$ref" points to "#\/\$defs\/Gone"/);
     expect(() => validateSchema({ anyOf: [] })).toThrow(/anyOf must be a list/);
@@ -202,5 +202,28 @@ describe("patterns written for Python", () => {
   it("still refuses a pattern that is wrong", () => {
     expect(() => validateSchema({ type: "string", pattern: "(a" })).toThrow(/not a valid regex/);
     expect(() => validateSchema({ type: "string", pattern: "\\A(?P<x>a)" })).toThrow(/not a valid regex/);
+  });
+});
+
+describe("if, then and else", () => {
+  const refund = {
+    type: "object",
+    properties: { action: { type: "string" }, amount: { type: "number" }, why: { type: "string" } },
+    if: { properties: { action: { const: "refund" } }, required: ["action"] },
+    then: { required: ["amount"] },
+    else: { required: ["why"] },
+  };
+
+  it("asks for what the case needs", () => {
+    validateSchema(refund);
+    expect(schemaErrors(refund, { action: "refund", amount: 5 })).toEqual([]);
+    expect(schemaErrors(refund, { action: "refund", why: "late" })).toEqual(['$ is missing "amount"']);
+    expect(schemaErrors(refund, { action: "deny" })).toEqual(['$ is missing "why"']);
+    expect(schemaErrors({ ...refund, else: undefined }, { action: "deny" })).toEqual([]);
+  });
+
+  it("refuses a then that nothing leads to, and a mistake inside", () => {
+    expect(() => validateSchema({ type: "object", then: {} })).toThrow(/"then" without an "if"/);
+    expect(() => validateSchema({ if: {}, then: { typ: "string" } })).toThrow(/schema.then uses "typ"/);
   });
 });

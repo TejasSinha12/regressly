@@ -3,7 +3,7 @@ import { isIPv4, isIPv6 } from "node:net";
 /**
  * A small JSON Schema checker for the `json-schema` check. It covers the parts apps use to describe a model's JSON
  * answer, and all that Pydantic and zod write for one: type, properties, required, additionalProperties, items,
- * prefixItems, enum, const, lengths, ranges, pattern, format, $ref to $defs, anyOf, oneOf and allOf.
+ * prefixItems, enum, const, lengths, ranges, pattern, format, $ref to $defs, anyOf, oneOf, allOf, and if with then and else.
  * Errors name the place in the answer, e.g. `$.items[2].price must be a number`.
  */
 
@@ -15,7 +15,7 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "contains", "minContains", "maxContains", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
 ]);
@@ -128,7 +128,8 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
     throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
   }
   if (schema.items !== undefined && typeof schema.items !== "boolean") validateSchema(schema.items, `${path}.items`, root);
-  if (schema.not !== undefined) validateSchema(schema.not, `${path}.not`, root);
+  for (const key of ["not", "if", "then", "else"]) if (schema[key] !== undefined) validateSchema(schema[key], `${path}.${key}`, root);
+  if (schema.if === undefined && (schema.then !== undefined || schema.else !== undefined)) throw new SchemaError(`${path} has "${schema.then !== undefined ? "then" : "else"}" without an "if", so it would never count`);
   if (schema.contains !== undefined) validateSchema(schema.contains, `${path}.contains`, root);
   if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
@@ -228,6 +229,10 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     else if (key === "oneOf" && fits > 1) errors.push(`${path} fits ${fits} of the shapes in oneOf, which allows exactly one`);
   }
   if (isMap(schema.not) && !errorsIn(schema.not, value, path, root, refs).length) errors.push(`${path} is ${show(value)}, which the schema's "not" rules out`);
+  if (isMap(schema.if)) {
+    const branch = errorsIn(schema.if, value, path, root, refs).length ? schema.else : schema.then;
+    if (isMap(branch)) errors.push(...errorsIn(branch, value, path, root, refs));
+  }
   if (schema.const !== undefined && !same(schema.const, value)) errors.push(`${path} must be ${JSON.stringify(schema.const)}`);
   if (schema.enum && !(schema.enum as unknown[]).some((e) => same(e, value))) {
     errors.push(`${path} must be one of ${(schema.enum as unknown[]).map((e) => JSON.stringify(e)).join(", ")}, got ${JSON.stringify(value)}`);
