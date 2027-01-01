@@ -55,7 +55,7 @@ type Node =
    * {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `part` is list[-2:], `when` the items
    * that {% for a in list if a.open %} keeps, and `none` its {% else %}.
    */
-  | { kind: "for"; names: string[]; list: string; pairs: boolean; part?: [from?: number, to?: number]; when?: Expression; body: Node[]; none: Node[] };
+  | { kind: "for"; names: string[]; of: Expression; label: string; when?: Expression; body: Node[]; none: Node[] };
 
 const TAG = /\{%([-+]?)([\s\S]*?)([-+]?)%\}|\{#(-?)[\s\S]*?(-?)#\}|\{\{(-?)([\s\S]*?)(-?)\}\}/g;
 
@@ -146,7 +146,7 @@ const unquoted = (text: string): string =>
 const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|\/\/|\*\*|[()<>|,[\]{}:~=.+\-*/%])|(\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
-function expressionOf(text: string): Expression | undefined {
+function expressionOf(text: string, loop = false): Expression | undefined {
   const words: { kind: "text" | "sign" | "number" | "name"; text: string }[] = [];
   WORD.lastIndex = 0;
   while (WORD.lastIndex < text.trimEnd().length) {
@@ -267,10 +267,19 @@ function expressionOf(text: string): Expression | undefined {
       // the last name was a method: users[0].name.upper()
       if (words[at]?.text === "(" && words[at].kind === "sign") {
         const method: string | undefined = of.kind === "item" && of.key.kind === "text" ? of.key.text : of.kind === "name" ? /\.(\w+)$/.exec(of.name)?.[1] : undefined;
-        if (!method || !Object.hasOwn(METHODS, method)) return undefined;
+        if (of.kind === "name" && of.name === "range") {
+          at++;
+          const ends = listed(")");
+          if (!ends?.length || ends.length > 3) return undefined;
+          of = { kind: "call", of: { kind: "constant", value: null }, method: "range", with: ends };
+          continue;
+        }
+        if (!method || method === "range" || !Object.hasOwn(METHODS, method) || (/^(?:cycle|changed)$/.test(method) && (of.kind !== "name" || of.name !== `loop.${method}`))) return undefined;
         at++;
         const given: Expression[] | undefined = listed(")");
-        if (!given || given.length > METHODS[method].length - 1) return undefined;
+        if (!given || given.length > (/^(?:cycle|changed)$/.test(method) ? Infinity : METHODS[method].length - 1)) return undefined;
+        // as in Python, the items of a map have no first one
+        if (/^(?:items|keys|values)$/.test(method) && words[at]?.text === "[") return undefined;
         of = { kind: "call", of: of.kind === "item" ? of.of : { kind: "name", name: (of as { name: string }).name.slice(0, -method.length - 1) }, method, with: given };
         continue;
       }
@@ -369,8 +378,10 @@ function expressionOf(text: string): Expression | undefined {
     if (!when || (other && !no)) return undefined;
     return { kind: "choice", when, yes, ...(no ? { no } : {}) };
   };
-  const whole = chosen();
-  return at === words.length ? whole : undefined;
+  const all = chosen();
+  // for x in list if x.ok: what the if asks is for each item, and there is no else
+  if (loop && all?.kind === "choice" && all.no) return undefined;
+  return at === words.length ? all : undefined;
 }
 
 const IF_ENDS = /^(?:elif|else|endif)$/;
@@ -472,16 +483,16 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   };
   const loop = (): Node => {
     const tag = pieces[at++].text;
-    const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([A-Za-z_]\w*(?:\.\w+)*)(\.items\(\))?(?:\[(-?\d+)?:(-?\d+)?\])?(?:\s+if\s+([\s\S]+))?$/.exec(tag);
-    const when = m?.[6] === undefined ? undefined : expressionOf(m[6]);
-    if (!m || (m[6] !== undefined && !when) || (m[3] && /\)\s*\[/.test(tag))) return refuse(tag);
-    const part = [m[4], m[5]].map((n) => (n === undefined ? undefined : Number(n))) as [number?, number?];
+    const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([\s\S]+)$/.exec(tag);
+    const list = m ? expressionOf(m[2], true) : undefined;
+    if (!m || !list) return refuse(tag);
+    const { of, when } = list.kind === "choice" ? { of: list.yes, when: list.when } : { of: list, when: undefined };
     loops++;
     const inside = body(FOR_ENDS);
     loops--;
     const none = pieces[at].text === "else" ? (at++, body(/^endfor$/)) : [];
     at++;
-    return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], ...(part.some((n) => n !== undefined) ? { part } : {}), ...(when ? { when } : {}), body: inside, none };
+    return { kind: "for", names: m[1].split(/\s*,\s*/), of, label: m[2], ...(when ? { when } : {}), body: inside, none };
   };
   // {% extends "base.j2" %} as the first thing: the prompt is the other template, with the blocks of this one in it
   const first = pieces.findIndex((p) => p.kind !== "text" || p.text.trim());
@@ -535,7 +546,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
         }
       }
       if (node.kind === "for") {
-        add(node.list, own);
+        asked(node.of, own);
         if (node.when) asked(node.when, [...own, ...node.names]);
         walk(node.body, [...own, ...node.names, "loop"]);
         walk(node.none, [...own]);
@@ -900,6 +911,7 @@ const starts = (value: unknown, wanted: unknown, test: (text: string, part: stri
 
 /** Python's own methods of texts, lists and maps that prompts use. Each function's parameters are the value and what the method may be given. */
 const METHODS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
+  range: (_, ...given) => range(given),
   upper: (value) => printed(value).toUpperCase(),
   lower: (value) => printed(value).toLowerCase(),
   capitalize: (value) => capital(printed(value)),
@@ -918,7 +930,10 @@ const METHODS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
     const parts = printed(value).split(printed(by));
     return parts.length - 1 > most && most >= 0 ? [...parts.slice(0, most), parts.slice(most).join(printed(by))] : parts;
   },
-  splitlines: (value) => printed(value).replace(/\r?\n$/, "").split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).slice(0, printed(value) ? undefined : 0),
+  splitlines: (value) => {
+    const lines = printed(value).split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/);
+    return lines.at(-1) ? lines : lines.slice(0, -1);
+  },
   join: (by, value) => itemsOf(value).map(printed).join(printed(by)),
   startswith: (value, wanted) => starts(value, wanted, (text, part) => text.startsWith(part)),
   endswith: (value, wanted) => starts(value, wanted, (text, part) => text.endsWith(part)),
@@ -930,10 +945,29 @@ const METHODS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
     return at;
   },
   isdigit: (value) => /^\p{Nd}+$/u.test(printed(value)),
+  cycle: (loop, ...given) => given[Number((loop as { index0?: number }).index0) % given.length],
+  changed: (loop, ...given) => {
+    const last = (loop as Record<symbol, { changed?: string }>)[LAST];
+    const now = JSON.stringify(given);
+    if (last.changed === now) return false;
+    last.changed = now;
+    return true;
+  },
   items: (value) => pairsOf(mapOf(value, "items")),
   keys: (value) => Object.keys(mapOf(value, "keys")),
   values: (value) => Object.values(mapOf(value, "values")),
 };
+
+/** On a loop: what loop.changed() was last asked about, which all its rounds share. */
+const LAST = Symbol("last");
+/** range(3), range(1, 10, 2) */
+function range(given: unknown[]): number[] {
+  const [a, b, step = 1] = given.map((n) => whole(n));
+  const [from, to] = b === undefined ? [0, a ?? 0] : [a ?? 0, b];
+  const count = Math.max(Math.ceil((to - from) / step), 0);
+  if (!step || count > 10000) throw new JinjaError(`the prompt counts with range(${given.map(printed).join(", ")}), which is more than a prompt can hold`);
+  return Array.from({ length: count }, (_, n) => from + n * step);
+}
 
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
 const GIVEN: Record<string, string[]> = {
@@ -982,7 +1016,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
   };
   const get = (name: string, scope: Scope): unknown => {
     const value = find(name, scope);
-    if (value === undefined) missing.add(name);
+    // there is no loop.previtem at the start, and Jinja prints nothing then
+    if (value === undefined && !(name.startsWith("loop.") && Object.hasOwn(scope, "loop"))) missing.add(name);
     return value ?? (value === null ? null : "");
   };
   const read = (e: Expression, scope: Scope): unknown => {
@@ -1072,19 +1107,39 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
     }
   };
   const repeat = (node: Node & { kind: "for" }, scope: Scope): string => {
-    const value = parsed(get(node.list, scope));
-    const items = node.pairs && value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : value === "" || value === null ? [] : value;
-    if (!Array.isArray(items)) throw new JinjaError(`the prompt repeats a part for each of "${node.list}", so give it a ${node.pairs ? "map" : "list"}, e.g. ${node.list}: ${node.pairs ? "{ a: 1 }" : "[a, b]"}`);
-    // JSON has no undefined, so an open end is null here
-    const [from, to] = node.part ?? [];
-    const scopes = items.slice(from ?? undefined, to ?? undefined).map((item: unknown): Scope => {
+    // a name that a case gives something else is a mistake in the case, and the message says what it should be
+    const pairs = node.of.kind === "call" && node.of.method === "items" && node.of.of.kind === "name";
+    const from = pairs ? (node.of as { of: Expression }).of : node.of;
+    const value = parsed(read(from, scope));
+    const isMap = !!value && typeof value === "object" && !Array.isArray(value);
+    const items = pairs && isMap ? pairsOf(value) : value === "" || value === null ? [] : isMap && !pairs ? Object.keys(value) : value;
+    if (from.kind === "name" && (!Array.isArray(items) || (pairs && !isMap && items.length)))
+      throw new JinjaError(`the prompt repeats a part for each of "${from.name}", so give it a ${pairs ? "map" : "list"}, e.g. ${from.name}: ${pairs ? "{ a: 1 }" : "[a, b]"}`);
+    const scopes = itemsOf(items).map((item: unknown): Scope => {
       if (node.names.length === 1) return { ...scope, [node.names[0]]: item };
       if (Array.isArray(item) && item.length === node.names.length) return { ...scope, ...Object.fromEntries(node.names.map((name, n) => [name, item[n]])) };
-      throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.list}", so give it a list of lists with ${node.names.length} values each`);
+      throw new JinjaError(`the prompt reads ${node.names.join(", ")} from each of "${node.label}", so give it a list of lists with ${node.names.length} values each`);
     });
     const kept = scopes.filter((own) => !node.when || !isNo(read(node.when, own)));
     if (!kept.length) return write(node.none, { ...scope });
-    return kept.map((own, i) => write(node.body, { ...own, loop: { index: i + 1, index0: i, first: i === 0, last: i === kept.length - 1, length: kept.length } })).join("");
+    const itemAt = (i: number) => (node.names.length === 1 ? kept[i][node.names[0]] : node.names.map((name) => kept[i][name]));
+    const last: { changed?: string } = {};
+    const loopAt = (i: number): Scope => ({
+      index: i + 1,
+      index0: i,
+      first: i === 0,
+      last: i === kept.length - 1,
+      length: kept.length,
+      revindex: kept.length - i,
+      revindex0: kept.length - i - 1,
+      // it counts only in a loop that calls itself
+      depth: 1,
+      depth0: 0,
+      ...(i ? { previtem: itemAt(i - 1) } : {}),
+      ...(i < kept.length - 1 ? { nextitem: itemAt(i + 1) } : {}),
+      [LAST]: last,
+    });
+    return kept.map((own, i) => write(node.body, { ...own, loop: loopAt(i) })).join("");
   };
   const write = (nodes: Node[], scope: Scope): string =>
     nodes

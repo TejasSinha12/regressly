@@ -500,6 +500,38 @@
     "[]|0|[]||[('a', 1)]|1",
     "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
    ]
+  },
+  {
+   "template": "{% for i in range(3) %}{{ i }}{% endfor %}{% for i in range(1, 8, 3) %}{{ i }},{% endfor %}{% for i in range(count) %}{{ i }}{% else %}none{% endfor %}{{ range(5, 0, -2) | list }}{% for i in range(notes | length) %}{{ notes[i] }};{% endfor %}",
+   "filled": [
+    "0121,4,7,012[5, 3, 1]one;two {{ x }};",
+    "0121,4,7,none[5, 3, 1]",
+    "0121,4,7,01234567891011[5, 3, 1]x;"
+   ]
+  },
+  {
+   "template": "{% for n in notes | sort %}{{ n }};{% endfor %}{% for p in people | selectattr('lead') %}{{ p.name }}{% endfor %}{% for k in areas %}{{ k }}{% endfor %}{% for k, v in areas | dictsort %}{{ k }}{{ v }}{% endfor %}{% for c in ['p', name] %}{{ c }}{% endfor %}{% for n in notes | reverse if n != 'one' %}{{ loop.index }}{{ n }}{% endfor %}{% for a in notes[::2] %}{{ a }}{% endfor %}{% for a in notes + ['z'] %}{{ a }}{% endfor %}",
+   "filled": [
+    "one;two {{ x }};AdanorthsouthnorthAdasouth2pAda1two {{ x }}oneonetwo {{ x }}z",
+    "pBoz",
+    "x;northnorthBopCy {{ x }}1xxxz"
+   ]
+  },
+  {
+   "template": "{% for n in ['a', 'a', 'b', 'c'] %}{{ loop.revindex }}{{ loop.revindex0 }}{{ loop.cycle('odd', 'even') }}{{ loop.previtem }}{{ loop.nextitem }}{% if loop.changed(n) %}new{% endif %}{{ loop.depth }}{% for m in notes %}{{ loop.depth }}{{ loop.depth0 }}{% endfor %};{% endfor %}{% for a, b in pairs %}{{ loop.nextitem }}{% if loop.previtem is defined %}p{% endif %}{% endfor %}",
+   "filled": [
+    "43oddanew11010;32evenab11010;21oddacnew11010;10evenbnew11010;['b', None]p",
+    "43oddanew1;32evenab1;21oddacnew1;10evenbnew1;",
+    "43oddanew110;32evenab110;21oddacnew110;10evenbnew110;"
+   ]
+  },
+  {
+   "template": "{% for word in name.split() %}{{ word }}.{% endfor %}{% for line in note.splitlines() %}[{{ line }}]{% endfor %}{% for k, v in {'a': 1, 'b': 2}.items() %}{{ k }}{{ v }}{% endfor %}{% for c in 'xy' %}{{ c }}-{% endfor %}",
+   "filled": [
+    "Ada.[It's <b>\u00e9</b> & \"so\"][line two][][  three]a1b2x-y-",
+    "Bo.a1b2x-y-",
+    "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
+   ]
   }
  ],
  "blocks": [
@@ -2181,6 +2213,126 @@
     "[('north', 'Ada'), ('south', 2)]|2|['Ada', 2]|ADAname,lead,ageBOname,lead,ageada|[('a', 1)]|1",
     "[]|0|[]||[('a', 1)]|1",
     "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
+   ]
+  },
+  {
+   "template": "{% for i in range(3) %}{{ i }}{% endfor %}{% for i in range(1, 8, 3) %}{{ i }},{% endfor %}{% for i in range(count) %}{{ i }}{% else %}none{% endfor %}{{ range(5, 0, -2) | list }}{% for i in range(notes | length) %}{{ notes[i] }};{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "0121,4,7,012[5, 3, 1]one;two {{ x }};",
+    "0121,4,7,none[5, 3, 1]",
+    "0121,4,7,01234567891011[5, 3, 1]x;"
+   ]
+  },
+  {
+   "template": "{% for i in range(3) %}{{ i }}{% endfor %}{% for i in range(1, 8, 3) %}{{ i }},{% endfor %}{% for i in range(count) %}{{ i }}{% else %}none{% endfor %}{{ range(5, 0, -2) | list }}{% for i in range(notes | length) %}{{ notes[i] }};{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "0121,4,7,012[5, 3, 1]one;two {{ x }};",
+    "0121,4,7,none[5, 3, 1]",
+    "0121,4,7,01234567891011[5, 3, 1]x;"
+   ]
+  },
+  {
+   "template": "{% for i in range(3) %}{{ i }}{% endfor %}{% for i in range(1, 8, 3) %}{{ i }},{% endfor %}{% for i in range(count) %}{{ i }}{% else %}none{% endfor %}{{ range(5, 0, -2) | list }}{% for i in range(notes | length) %}{{ notes[i] }};{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "0121,4,7,012[5, 3, 1]one;two {{ x }};",
+    "0121,4,7,none[5, 3, 1]",
+    "0121,4,7,01234567891011[5, 3, 1]x;"
+   ]
+  },
+  {
+   "template": "{% for n in notes | sort %}{{ n }};{% endfor %}{% for p in people | selectattr('lead') %}{{ p.name }}{% endfor %}{% for k in areas %}{{ k }}{% endfor %}{% for k, v in areas | dictsort %}{{ k }}{{ v }}{% endfor %}{% for c in ['p', name] %}{{ c }}{% endfor %}{% for n in notes | reverse if n != 'one' %}{{ loop.index }}{{ n }}{% endfor %}{% for a in notes[::2] %}{{ a }}{% endfor %}{% for a in notes + ['z'] %}{{ a }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one;two {{ x }};AdanorthsouthnorthAdasouth2pAda1two {{ x }}oneonetwo {{ x }}z",
+    "pBoz",
+    "x;northnorthBopCy {{ x }}1xxxz"
+   ]
+  },
+  {
+   "template": "{% for n in notes | sort %}{{ n }};{% endfor %}{% for p in people | selectattr('lead') %}{{ p.name }}{% endfor %}{% for k in areas %}{{ k }}{% endfor %}{% for k, v in areas | dictsort %}{{ k }}{{ v }}{% endfor %}{% for c in ['p', name] %}{{ c }}{% endfor %}{% for n in notes | reverse if n != 'one' %}{{ loop.index }}{{ n }}{% endfor %}{% for a in notes[::2] %}{{ a }}{% endfor %}{% for a in notes + ['z'] %}{{ a }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one;two {{ x }};AdanorthsouthnorthAdasouth2pAda1two {{ x }}oneonetwo {{ x }}z",
+    "pBoz",
+    "x;northnorthBopCy {{ x }}1xxxz"
+   ]
+  },
+  {
+   "template": "{% for n in notes | sort %}{{ n }};{% endfor %}{% for p in people | selectattr('lead') %}{{ p.name }}{% endfor %}{% for k in areas %}{{ k }}{% endfor %}{% for k, v in areas | dictsort %}{{ k }}{{ v }}{% endfor %}{% for c in ['p', name] %}{{ c }}{% endfor %}{% for n in notes | reverse if n != 'one' %}{{ loop.index }}{{ n }}{% endfor %}{% for a in notes[::2] %}{{ a }}{% endfor %}{% for a in notes + ['z'] %}{{ a }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one;two {{ x }};AdanorthsouthnorthAdasouth2pAda1two {{ x }}oneonetwo {{ x }}z",
+    "pBoz",
+    "x;northnorthBopCy {{ x }}1xxxz"
+   ]
+  },
+  {
+   "template": "{% for n in ['a', 'a', 'b', 'c'] %}{{ loop.revindex }}{{ loop.revindex0 }}{{ loop.cycle('odd', 'even') }}{{ loop.previtem }}{{ loop.nextitem }}{% if loop.changed(n) %}new{% endif %}{{ loop.depth }}{% for m in notes %}{{ loop.depth }}{{ loop.depth0 }}{% endfor %};{% endfor %}{% for a, b in pairs %}{{ loop.nextitem }}{% if loop.previtem is defined %}p{% endif %}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "43oddanew11010;32evenab11010;21oddacnew11010;10evenbnew11010;['b', None]p",
+    "43oddanew1;32evenab1;21oddacnew1;10evenbnew1;",
+    "43oddanew110;32evenab110;21oddacnew110;10evenbnew110;"
+   ]
+  },
+  {
+   "template": "{% for n in ['a', 'a', 'b', 'c'] %}{{ loop.revindex }}{{ loop.revindex0 }}{{ loop.cycle('odd', 'even') }}{{ loop.previtem }}{{ loop.nextitem }}{% if loop.changed(n) %}new{% endif %}{{ loop.depth }}{% for m in notes %}{{ loop.depth }}{{ loop.depth0 }}{% endfor %};{% endfor %}{% for a, b in pairs %}{{ loop.nextitem }}{% if loop.previtem is defined %}p{% endif %}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "43oddanew11010;32evenab11010;21oddacnew11010;10evenbnew11010;['b', None]p",
+    "43oddanew1;32evenab1;21oddacnew1;10evenbnew1;",
+    "43oddanew110;32evenab110;21oddacnew110;10evenbnew110;"
+   ]
+  },
+  {
+   "template": "{% for n in ['a', 'a', 'b', 'c'] %}{{ loop.revindex }}{{ loop.revindex0 }}{{ loop.cycle('odd', 'even') }}{{ loop.previtem }}{{ loop.nextitem }}{% if loop.changed(n) %}new{% endif %}{{ loop.depth }}{% for m in notes %}{{ loop.depth }}{{ loop.depth0 }}{% endfor %};{% endfor %}{% for a, b in pairs %}{{ loop.nextitem }}{% if loop.previtem is defined %}p{% endif %}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "43oddanew11010;32evenab11010;21oddacnew11010;10evenbnew11010;['b', None]p",
+    "43oddanew1;32evenab1;21oddacnew1;10evenbnew1;",
+    "43oddanew110;32evenab110;21oddacnew110;10evenbnew110;"
+   ]
+  },
+  {
+   "template": "{% for word in name.split() %}{{ word }}.{% endfor %}{% for line in note.splitlines() %}[{{ line }}]{% endfor %}{% for k, v in {'a': 1, 'b': 2}.items() %}{{ k }}{{ v }}{% endfor %}{% for c in 'xy' %}{{ c }}-{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Ada.[It's <b>\u00e9</b> & \"so\"][line two][][  three]a1b2x-y-",
+    "Bo.a1b2x-y-",
+    "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
+   ]
+  },
+  {
+   "template": "{% for word in name.split() %}{{ word }}.{% endfor %}{% for line in note.splitlines() %}[{{ line }}]{% endfor %}{% for k, v in {'a': 1, 'b': 2}.items() %}{{ k }}{{ v }}{% endfor %}{% for c in 'xy' %}{{ c }}-{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Ada.[It's <b>\u00e9</b> & \"so\"][line two][][  three]a1b2x-y-",
+    "Bo.a1b2x-y-",
+    "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
+   ]
+  },
+  {
+   "template": "{% for word in name.split() %}{{ word }}.{% endfor %}{% for line in note.splitlines() %}[{{ line }}]{% endfor %}{% for k, v in {'a': 1, 'b': 2}.items() %}{{ k }}{{ v }}{% endfor %}{% for c in 'xy' %}{{ c }}-{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Ada.[It's <b>\u00e9</b> & \"so\"][line two][][  three]a1b2x-y-",
+    "Bo.a1b2x-y-",
+    "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
    ]
   }
  ]

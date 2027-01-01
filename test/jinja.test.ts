@@ -102,7 +102,7 @@ describe("a prompt file in Jinja", () => {
       ["{% if a %}A{% else %}B{% elif b %}C{% endif %}", "{% elif b %}"],
       ["{% if a %}A", "no {% endif %}"],
       ["{% for a in b %}A", "no {% endfor %}"],
-      ["{% for a in b[::2] %}A{% endfor %}", "{% for a in b[::2] %}"],
+      ["{% for a in b | groupby('x') %}A{% endfor %}", "{% for a in b | groupby('x') %}"],
       ["{% for a in b if a | groupby('x') %}A{% endfor %}", "{% for a in b if a | groupby('x') %}"],
       ["{% for a, c in b.items()[:2] %}A{% endfor %}", "{% for a, c in b.items()[:2] %}"],
       ["{% if a %}A{% endfor %}", "{% endfor %}"],
