@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- zod: enums of TypeScript are read, `z.enum(Color)`, `z.nativeEnum(Color)` and `z.literal(Color.Red)`, as are `Object.values(COLORS)`, `.exclude()`, `.extract()` and `z.literal(["a", "b"])`.
 - zod: a description given to an object before `.strict()`, `.extend()`, `.partial()` and the like is left out, since zod loses it there too.
 - zod objects: `.pick()`, `.omit()`, `.required()`, `.merge()`, `.safeExtend()`, `.keyof()`, `.loose()`, `.strip()`, `.catchall()` and `.and()` of two objects with different fields are read.
 - zod: `.catch("x")` is the default the model sees, and `.readonly()` is noted, as zod writes them. `.prefault()`, `.normalize()` and `.overwrite()` work too.

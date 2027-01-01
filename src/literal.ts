@@ -394,8 +394,32 @@ function fromOtherFile(source: string, name: string, language: Language, files: 
   return undefined;
 }
 
+/** The members of an enum of TypeScript, as the object it is when the app runs: { Red: "red" }. A number without a value is one more than the last. */
+function tsEnum(source: string, name: string): Record<string, string | number> | undefined {
+  if (!/\benum\b/.test(source)) return undefined;
+  const open = new RegExp(`^(?:export[ \\t]+)?(?:const[ \\t]+)?enum[ \\t]+${name.replace(/\$/g, "\\$")}\\s*\\{`, "m").exec(source);
+  if (!open) return undefined;
+  const out: Record<string, string | number> = {};
+  const body = source.slice(open.index + open[0].length);
+  const member = /(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:(\})|(?:([A-Za-z_$][\w$]*)|"([^"\\\n]+)"|'([^'\\\n]+)')\s*(?:=\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|(-?\d+(?:\.\d+)?)))?\s*(?:\/\/[^\n]*\s*|\/\*[\s\S]*?\*\/\s*)*(?:,|(?=\})))/y;
+  let next: number | undefined = 0;
+  for (;;) {
+    const m = member.exec(body);
+    if (!m) return undefined;
+    if (m[1]) return out;
+    const text = m[5] ?? m[6];
+    const value: string | number | undefined = text ?? (m[7] !== undefined ? Number(m[7]) : next);
+    // after a text every member needs its own value
+    if (value === undefined) return undefined;
+    out[(m[2] ?? m[3] ?? m[4])!] = value;
+    next = typeof value === "number" ? value + 1 : undefined;
+  }
+}
+
 /** Reads a constant. A zod schema that was met again inside itself moves to "$defs", and its place says where. */
 function readConstant(source: string, name: string, path: string, seen: Set<string>, files?: AppFiles): CodeData {
+  const members = languageOf(path) === "js" ? tsEnum(source, name) : undefined;
+  if (members) return { value: members, line: lineOf(source, source.search(new RegExp(`\\benum[ \\t]+${name.replace(/\$/g, "\\$")}\\b`))) };
   const found = readOwn(source, name, path, seen, files);
   const def = files?.zodTrees?.names.get(`${path} ${name}`);
   if (def === undefined || !(found.value instanceof ZodSchema)) return found;
@@ -785,6 +809,26 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         return found!.value;
       }
     }
+    // Object.values(Color), Object.keys(LABELS)
+    const listed = language === "js" ? /^Object\s*\.\s*(values|keys)\s*\(/.exec(source.slice(i, i + 60)) : undefined;
+    if (listed) {
+      i += listed[0].length - 1;
+      // an enum of numbers also holds its names by number when the app runs
+      const numbers = Object.values(tsEnum(source, /^\(\s*([\w$]*)/.exec(source.slice(i, i + 100))?.[1] || "-") ?? {}).some((v) => typeof v === "number");
+      const [of, ...more] = list(")");
+      if (numbers) fail(at, `Object.${listed[1]}() of an enum of numbers`);
+      if (!isPlainJson(of) || more.length) fail(at, `Object.${listed[1]}() of something that isn't written out in the file`);
+      return listed[1] === "keys" ? Object.keys(of as object) : Object.values(of as object);
+    }
+    // Color.Red, LABELS.open
+    const member = word && language === "js" ? /^\s*\.\s*([A-Za-z_$][\w$]*)(?!\s*[.([\w$])/.exec(source.slice(i + word.length, i + word.length + 200)) : undefined;
+    if (member) {
+      const found = constant(word!, at);
+      if (isPlainJson(found?.value) && Object.hasOwn(found!.value as object, member[1])) {
+        i += word!.length + member[0].length;
+        return (found!.value as Record<string, unknown>)[member[1]];
+      }
+    }
     if (word && !/^\s*[.([]/.test(source.slice(i + word.length))) {
       const found = constant(word, at);
       if (found !== undefined) {
@@ -858,6 +902,8 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
   /** Another top-level constant of this file, read in place of its name; undefined when there is none. */
   function constant(word: string, at: number): { value: unknown } | undefined {
     if (given?.has(word)) return { value: given.get(word) };
+    const members = language === "js" ? tsEnum(source, word) : undefined;
+    if (members) return { value: members };
     // a function that makes a tool, whether it's called here or only named
     if (language === "js" && !seen.has(word) && returnedTool(source, word, path) !== undefined) return { value: readConstant(source, word, path, seen, files).value };
     if (language === "js" && seen.has(word)) {

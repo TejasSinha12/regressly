@@ -784,6 +784,175 @@
     "b"
    ],
    "additionalProperties": false
+  },
+  "z.object({ a: z.nativeEnum(Color), b: z.enum(Color) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "enum": [
+      "red",
+      "blue"
+     ]
+    },
+    "b": {
+     "type": "string",
+     "enum": [
+      "red",
+      "blue"
+     ]
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "z.object({ a: z.enum(Size), b: z.enum(COLORS), c: z.enum(Object.values(Size)), d: z.enum(Object.keys(Size)) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "enum": [
+      "small",
+      "large"
+     ]
+    },
+    "b": {
+     "type": "string",
+     "enum": [
+      "r",
+      "g"
+     ]
+    },
+    "c": {
+     "type": "string",
+     "enum": [
+      "small",
+      "large"
+     ]
+    },
+    "d": {
+     "type": "string",
+     "enum": [
+      "S",
+      "L"
+     ]
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c",
+    "d"
+   ]
+  },
+  "z.nativeEnum(Level)": {
+   "type": "number",
+   "enum": [
+    0,
+    1
+   ]
+  },
+  "z.object({ a: z.literal(Color.Red), b: z.literal(Level.High), c: z.string().default(Size.L) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "const": "red"
+    },
+    "b": {
+     "type": "number",
+     "const": 1
+    },
+    "c": {
+     "default": "large",
+     "type": "string"
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "z.object({ a: z.enum(COLORS).exclude([\"r\"]), b: z.enum(COLORS).extract([\"r\"]).describe(\"d\"), c: z.enum(COLORS).describe(\"d\").exclude([\"r\"]) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "enum": [
+      "g"
+     ]
+    },
+    "b": {
+     "type": "string",
+     "enum": [
+      "r"
+     ],
+     "description": "d"
+    },
+    "c": {
+     "type": "string",
+     "enum": [
+      "g"
+     ]
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.literal([\"a\", \"b\"]), b: z.literal([1, \"b\", null]), c: z.literal(5), d: z.literal([1, 2]) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "enum": [
+      "a",
+      "b"
+     ]
+    },
+    "b": {
+     "enum": [
+      1,
+      "b",
+      null
+     ]
+    },
+    "c": {
+     "type": "number",
+     "const": 5
+    },
+    "d": {
+     "type": "number",
+     "enum": [
+      1,
+      2
+     ]
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c",
+    "d"
+   ]
+  },
+  "z.object({ a: z.enum({ x: \"y\" }) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "enum": [
+      "y"
+     ]
+    }
+   },
+   "required": [
+    "a"
+   ]
   }
  }
 }

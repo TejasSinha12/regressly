@@ -348,13 +348,17 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "ipv6":
       return new ZodSchema(format({}, method, args, fail));
     case "literal": {
+      if (Array.isArray(first) && first.length > 1 && first.every((v) => v === null || ["string", "number", "boolean"].includes(typeof v))) return new ZodSchema(listOf(first));
       const type = first === null ? "null" : typeof first;
       if (!["string", "number", "boolean", "null"].includes(type)) fail("z.literal() needs a text, number, true/false or null written out in the file");
       return new ZodSchema({ type, const: first });
     }
     case "enum":
-      if (!Array.isArray(first) || !first.length || !first.every((v) => typeof v === "string")) fail("z.enum() needs a list of texts written out in the file");
-      return new ZodSchema({ type: "string", enum: first });
+    case "nativeEnum": {
+      const values = isMap(first) ? Object.values(first) : first;
+      if (!Array.isArray(values) || !values.length || !values.every((v) => typeof v === "string" || typeof v === "number")) return fail(`z.${method}() needs a list of texts written out in the file`);
+      return new ZodSchema(listOf(values));
+    }
     case "object":
     case "strictObject":
     case "looseObject": {
@@ -394,6 +398,12 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     default:
       return fail(`z.${method}() is a zod type regressly can't copy yet`);
   }
+}
+
+/** One of these values: with their type when they all have the same one. */
+function listOf(values: unknown[]): Json {
+  const types = new Set(values.map((v) => (v === null ? "null" : typeof v)));
+  return { ...(types.size === 1 ? { type: [...types][0] } : {}), enum: values };
 }
 
 /** The fields of a zod object, as its `.shape` gives them. */
@@ -542,6 +552,14 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       const fields = Object.entries(zodFields(s, fail)).filter(([k]) => method === "required" || named.includes(k) === (method === "pick"));
       const all = fields.map(([k, field]) => [k, method === "required" && named.includes(k) ? new ZodSchema(field.schema) : field]);
       return changed(withFields(schema, objectSchema(Object.fromEntries(all), fail).schema));
+    }
+    case "exclude":
+    case "extract": {
+      if (!Array.isArray(schema.enum)) break;
+      const all = schema.enum;
+      if (!Array.isArray(n) || n.some((v) => !all.includes(v))) return fail(`.${method}() needs a list of values of the enum written out in the file`);
+      // like the object methods, a new enum without the old one's notes
+      return new ZodSchema(listOf(all.filter((v) => n.includes(v) === (method === "extract"))));
     }
     case "keyof":
       if (type !== "object") break;
