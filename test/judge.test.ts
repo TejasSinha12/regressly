@@ -183,3 +183,24 @@ describe("an answer written to fool the judge", () => {
     expect(judgeRequest("x", "a < b", "<b>ok</b>").prompt).toContain("<b>ok</b>");
   });
 });
+
+describe("a verdict with a label before it", () => {
+  it("is read whatever is bold", () => {
+    for (const text of ["**Verdict:** PASS\nPolite.", "Result: PASS\nPolite.", "**Answer**: PASS. Polite.", "✅ PASS - Polite.", "Verdict: ✅ **PASS**\nPolite.", "Final verdict: PASS. Polite."]) {
+      expect([text, parseVerdict(text)]).toEqual([text, { pass: true, why: "Polite." }]);
+    }
+  });
+
+  it("does not take the question for the answer", () => {
+    expect(parseVerdict("PASS/FAIL: FAIL\nRude.")).toEqual({ pass: false, why: "Rude." });
+    expect(parseVerdict("PASS or FAIL? FAIL, rude.")).toMatchObject({ pass: false });
+    expect(parseVerdict("PASS or FAIL: I can't tell")).toBeUndefined();
+    expect(parseVerdict("**PASS/FAIL**")).toBeUndefined();
+  });
+
+  it("stays fast on a long reply without one", () => {
+    const start = performance.now();
+    for (const text of [`x${"\n* ".repeat(20_000)}x`, `${"* ".repeat(20_000)}x`, `x\n${"*".repeat(40_000)}x`]) expect(parseVerdict(text)).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});

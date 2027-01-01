@@ -18,6 +18,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   `regressly import` brings them over from promptfoo.
 - Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
   instead of with whatever its checks made of half an answer.
+- Fixed: a judge that answered `PASS/FAIL: FAIL` was read as a pass, and one that wrote `**Verdict:** PASS` or `Result: PASS` as no verdict.
 - Fixed: a very small cost was shown as `$5e-7`, and one of $1,234 as `$1200`.
 - Fixed: `max-words` and `min-words` counted the dash of each bullet, a lone `—` and an emoji as words.
 - Fixed: a CSV file with empty rows or columns at its end (`,,,`), as Excel and Google Sheets save them, was refused.

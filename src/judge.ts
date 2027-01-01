@@ -46,18 +46,27 @@ export function judgeRequest(rule: string, prompt: string, answer: string, histo
   };
 }
 
+const SIGN = String.raw`[\s*#_>\`]*`;
+const VERDICT = String.raw`(PASS|FAIL)(?:ED)?\b`;
+/** "**Verdict:** PASS", "Result: FAIL", "PASS/FAIL: FAIL" */
+const BEFORE = String.raw`${SIGN}(?:[✅❌✔✖✗✘]\uFE0F?${SIGN})?(?:(?:(?:final|overall)\s+)?(?:verdict|answer|result|grade|pass(?:\/|\s+or\s+)fail)${SIGN}[:?]${SIGN})?(?:[✅❌✔✖✗✘]\uFE0F?${SIGN})?`;
+const FIRST = new RegExp(String.raw`^${BEFORE}${VERDICT}(?!\/|\s+or\s+fail)[*_]*[\s.:\-–—]*`, "i");
+const LAST = new RegExp(String.raw`^${BEFORE}${VERDICT}[\s*_\`.]*$`, "i");
+/** A verdict and its label take no more than this, and looking no further keeps a long reply fast to read. */
+const ROOM = 120;
+
 /**
  * Read the verdict: PASS or FAIL at the start of the reply (markdown bold and "Verdict:" are fine). Smaller models
  * often think out loud first, so a last line with only the verdict counts too.
  */
 export function parseVerdict(text: string): { pass: boolean; why: string } | undefined {
-  const match = /^[\s*#_>`]*(?:verdict\s*:\s*)?[*_]*(PASS|FAIL)(?:ED)?\b[*_]*[\s.:\-–—]*([\s\S]*)$/i.exec(text.trim());
-  if (!match) {
-    const last = /^([\s\S]*)\n[\s*#_>`]*(?:(?:final\s+)?(?:verdict|answer|result)[\s*_]*:)?[\s*_`]*(PASS|FAIL)(?:ED)?[\s*_`.]*$/i.exec(text.trim());
-    return last ? { pass: last[2].toUpperCase() === "PASS", why: last[1].replace(/\s+/g, " ").trim() } : undefined;
-  }
-  const why = match[2].replace(/\s+/g, " ").trim();
-  return { pass: match[1].toUpperCase() === "PASS", why };
+  const reply = text.trim();
+  const tidy = (why: string) => why.replace(/\s+/g, " ").trim();
+  const first = FIRST.exec(reply.slice(0, ROOM));
+  if (first) return { pass: first[1].toUpperCase() === "PASS", why: tidy(reply.slice(first[0].length)) };
+  const end = reply.lastIndexOf("\n");
+  const last = end >= 0 && reply.length - end <= ROOM ? LAST.exec(reply.slice(end + 1)) : undefined;
+  return last ? { pass: last[1].toUpperCase() === "PASS", why: tidy(reply.slice(0, end)) } : undefined;
 }
 
 /** Turn the judge model's reply into a check result. */
