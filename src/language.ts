@@ -8,7 +8,7 @@ export const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", nl: "Dutch",
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
   ko: "Korean", pl: "Polish", tr: "Turkish", id: "Indonesian", vi: "Vietnamese", sv: "Swedish", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
-  uk: "Ukrainian", ur: "Urdu", fa: "Persian",
+  uk: "Ukrainian", ur: "Urdu", fa: "Persian", da: "Danish", no: "Norwegian", fi: "Finnish",
 };
 
 const SCRIPTS: [string, RegExp][] = [
@@ -44,6 +44,9 @@ const COMMON_WORDS: Record<string, string> = {
   id: "yang dan di ini itu dengan untuk tidak dari dalam akan pada anda ke bisa ada atau dapat kami saya",
   vi: "và là của có không được cho trong một các với này bạn những để người khi đã sẽ tôi",
   sv: "och att det som en på är av för med den till inte om ett men har jag du kan vi inom",
+  da: "og er det en at på ikke til af med for du jeg kan som den har vil vi dig din hvis hvad også efter fra skal dine blev inden være mere",
+  no: "og er det en å på ikke til av med for du jeg kan som den har vil vi deg din hvis hva også etter fra skal dine ble innen være mer",
+  fi: "ja on ei se että voit voi sinun kun mutta tai joka ovat olet myös jos niin ole tämä sen hän minun meidän kanssa sisällä saada",
 };
 const WORDS = Object.fromEntries(Object.entries(COMMON_WORDS).map(([lang, words]) => [lang, new Set(words.split(" "))]));
 

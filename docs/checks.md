@@ -28,7 +28,7 @@ What a test can ask of an answer. All of them are exact and free, except `judge`
 | `json: true` / `json: [keys]` | is valid JSON (a \`\`\`json fence is fine), with these keys |
 | `json-schema: {schema}` | is JSON that fits the schema |
 | `json-field: { path, equals: value }` | is JSON whose field at `path` (`ticket.tags[0]`) has that value; also `one-of`, `contains`, `icontains`, `regex`, `min` / `max`, or only a `path` to check it exists. `items[*].price` checks every item, `items[-1]` the last one |
-| `language: es` / `language: [hi, en]` | is written in that language (31 languages, no model call) |
+| `language: es` / `language: [hi, en]` | is written in that language (34 languages, no model call) |
 | `similar-to: text` / `similar-to: { text, threshold }` | shares enough words with a known good answer (default 0.6) |
 | `max-ms: n` | came back within n milliseconds |
 | `max-cost: dollars` | cost at most this much (needs a known price; the echo model is free) |
@@ -207,7 +207,7 @@ counts the answer, not the judge's calls, and fails when the model has no known 
 `prefixItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
 email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `if` / `then` / `else`, `contains`, `patternProperties`, `dependentRequired`
 and the property counts. Any other keyword is an error rather than
-silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, tr, id, vi, hi, bn, ta, te, gu, pa, kn, ml, ur,
+silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, da, no, fi, tr, id, vi, hi, bn, ta, te, gu, pa, kn, ml, ur,
 fa, ar, he, ru, uk, el, th, zh, ja and ko; code blocks and links in the answer don't count. `similar-to` compares words, not meaning: it catches an answer drifting away from a known good one,
 and a `judge` check is the better tool when the wording is free to change.
 

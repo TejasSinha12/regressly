@@ -74,3 +74,21 @@ describe("answers with code or links", () => {
     expect(lang("El área está aquí y puede ver los datos.".normalize("NFD"))).toBe("es");
   });
 });
+
+describe("the languages of the north", () => {
+  const texts = {
+    da: "Du kan få pengene tilbage inden for 30 dage, hvis du ikke er tilfreds med varen.",
+    no: "Du kan få pengene tilbake innen 30 dager hvis du ikke er fornøyd med varen, og det koster ikke noe å sende den.",
+    fi: "Voit saada rahasi takaisin 30 päivän sisällä, jos et ole tyytyväinen tuotteeseen, ja palautus on ilmainen.",
+    sv: "Du kan få pengarna tillbaka inom 30 dagar om du inte är nöjd med varan, och det är gratis.",
+  };
+
+  it("are told apart", () => {
+    for (const [code, text] of Object.entries(texts)) expect([code, lang(text)]).toEqual([code, code]);
+    expect(runCheck(parseCheck({ language: "sv" }, "t"), texts.da).reason).toBe("answer looks like Danish (da), not Swedish (sv)");
+  });
+
+  it("do not guess when Danish and Norwegian are the same", () => {
+    expect(guessLanguage("Det er en god og billig vare.")).toEqual({ script: "latin" });
+  });
+});
