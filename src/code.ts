@@ -18,7 +18,7 @@ export class CodeError extends Error {
   /** The string the code starts from, when a method is called on it: "\\n" in "\\n".join(parts). */
   text?: string;
   /** The variable of the function that holds the text, for `return prompt`, and where it is set. */
-  local?: { name: string; index: number };
+  local?: { name: string; index: number; more: number[] };
 }
 
 const LANGUAGES: Record<string, Language> = {
@@ -732,6 +732,26 @@ function tokenText(t: Token | undefined): string {
   return t.kind === "string" ? "a string" : t.text;
 }
 
+/** Do the statements at these places all stand in the outermost block of a function, where every call runs them? */
+function inFirstBlock(source: string, body: Token[], places: number[], language: Language): boolean {
+  let depth = 0;
+  // the ":" or "{" that starts the body, after the parameters
+  const first = body.findIndex((t) => {
+    if (t.kind !== "punct") return false;
+    if (depth === 0 && t.text === (language === "python" ? ":" : "{")) return true;
+    if ("([{".includes(t.text)) depth++;
+    else if (")]}".includes(t.text)) depth--;
+    return false;
+  });
+  const indent = (at: number) => /^[ \t]*/.exec(source.slice(source.lastIndexOf("\n", at - 1) + 1, at))![0].length;
+  const startsLine = (at: number) => !source.slice(source.lastIndexOf("\n", at - 1) + 1, at).trim();
+  const lines = body.slice(first + 1).filter((t) => startsLine(t.start) && (t as Other).text !== "}");
+  const outermost = Math.min(...lines.map((t) => indent(t.start)));
+  // "if x: p += y" on one line isn't always run either
+  const alone = (at: number) => /^\s*(?:(?:let|var|return)\s+)?$/.test(source.slice(source.lastIndexOf("\n", at - 1) + 1, at));
+  return first >= 0 && places.every((at) => indent(at) === outermost && alone(at));
+}
+
 /**
  * The index of the first token after a function's body. Python: the first token that starts a line at or left of
  * the def's indent. JS: the brace that closes the body.
@@ -825,10 +845,25 @@ export function extractPrompt(source: string, name: string, path: string, which 
   } catch (error) {
     if (!(error instanceof CodeError) || !error.local || which > 1) throw error;
     try {
-      const { name: local, index } = error.local;
+      const { name: local, index, more } = error.local;
       const language = languageOf(path)!;
-      const set = { index, isFunction: false };
-      const { prompt } = withTokens(source, language, index, (tokens) => readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, set, tokens, new Set([name]), 1, imports));
+      const textAt = (index: number, added = false): CodePrompt =>
+        withTokens(source, language, index, (tokens) => {
+          // p += RULES is read as "" + RULES: a name there is a value the test sets, or a constant to fill in
+          const nothing: Token[] = [{ kind: "string", start: index, end: index, template: "", vars: [], filled: {} }, { kind: "punct", start: index, end: index, text: "+" }];
+          const indented = (tokens[0] as Other | undefined)?.text === "dedent" || (tokens[2] as Other | undefined)?.text === "dedent";
+          const from = added && tokens[0]?.kind === "word" && !indented && !isFilledIn(tokens, 0, valueEnd(source, tokens, 0, language)) ? [...nothing, ...tokens] : tokens;
+          return readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, { index, isFunction: false }, from, new Set([name]), 1, imports);
+        }).prompt;
+      const prompt = textAt(index);
+      // p = "..." and then p += "..."
+      for (const added of more.map((at) => textAt(at, true))) {
+        keepApart(prompt, added);
+        prompt.template += added.template;
+        prompt.vars.push(...added.vars.filter((v) => !prompt.vars.includes(v)));
+        prompt.filled = { ...added.filled, ...prompt.filled };
+        prompt.inlined.push(...added.inlined.filter((n) => !prompt.inlined.includes(n)));
+      }
       return { ...prompt, name, local };
     } catch (inner) {
       // the reason that text can't be read says more than "returns prompt, not a string"
@@ -1125,7 +1160,15 @@ function readAt(source: string, name: string, path: string, language: Language, 
       // return prompt: the text is where the function sets it, when it sets it once, and changes it nowhere
       const uses = body.match(new RegExp(`(?<![\\w.$])${t.text}(?![\\w$])[ \\t]*(?::[^=\\n]+)?(?:[-+*%|]|\\|\\||\\?\\?)?=(?![=>])`, "g")) ?? [];
       const returned = body.match(/(?<![\w.$])return(?![\w$])/g) ?? [];
-      if (uses.length === 1 && !/[-+*%|?]=$/.test(uses[0]) && returned.length === 1 && new RegExp(`return[ \\t]+${t.text}[ \\t]*(?:;|#|//|\\n|\\}|$)`).test(body)) error.local = { name: t.text, index: anchor.index + body.indexOf(uses[0]) + uses[0].length };
+      const first = uses[0];
+      const plainReturn = returned.length === 1 && new RegExp(`return[ \\t]+${t.text}[ \\t]*(?:;|#|//|\\n|\\}|$)`).test(body);
+      if (plainReturn && first && !/[-+*%|?]=$/.test(first) && uses.slice(1).every((u) => u.endsWith("+="))) {
+        const places: number[] = [];
+        for (const use of uses) places.push(body.indexOf(use, places.at(-1) ?? 0) + use.length);
+        const [index, ...more] = places.map((at) => anchor.index + at) as [number, ...number[]];
+        // what is added under a condition or in a loop isn't always there
+        if (!more.length || inFirstBlock(source, tokens.slice(0, bodyEnd(source, tokens, anchor.index, language)), [...uses.map((u, n) => places[n]! - u.length + anchor.index), t.start], language)) error.local = { name: t.text, index, more };
+      }
     }
     throw error;
   }

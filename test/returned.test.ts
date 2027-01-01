@@ -39,7 +39,11 @@ describe("a function that puts its prompt in a variable first", () => {
   });
 
   it("is refused when the variable can hold another text", () => {
-    for (const name of ["twice", "grows", "either"]) expect(() => extractPrompt(py, name, "p.py"), name).toThrow(/not a string/);
+    for (const name of ["twice", "either"]) expect(() => extractPrompt(py, name, "p.py"), name).toThrow(/not a string/);
+  });
+
+  it("is read whole when more is always added to it", () => {
+    expect(extractPrompt(py, "grows", "p.py").template).toBe("You are kind. {{a}} Be short.");
   });
 
   it("is listed once by scan, as the function", () => {

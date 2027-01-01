@@ -108,7 +108,8 @@ cases:
 ```
 
 Python `{name}` placeholders (f-strings, `.format`, `%` formatting, LangChain templates) and `$name` ones of a `string.Template`, and JS/TS `${name}` become vars. Constants,
-functions, methods and arrow functions work, as do `dedent(...)`, `.strip()` and strings joined inside parentheses.
+functions, methods and arrow functions work, as do `dedent(...)`, `.strip()`, strings joined inside parentheses and a text that
+grows with `+=` (not under an `if` or in a loop, where the text depends on the input).
 
 **Code inside a placeholder** becomes a var named after the code, and the test gives it a fixed value. That also
 makes the test repeatable: the answer no longer depends on today's date.

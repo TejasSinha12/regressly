@@ -621,3 +621,48 @@ describe("a Python text filled with %", () => {
     for (const code of ['"A %s and %s." % pair', '"A %s." % (a, b)', 'f"A {x} %s." % y']) expect(() => read(code)).toThrow("a string, then %");
   });
 });
+
+describe("a prompt put together with +=", () => {
+  const source = `
+def report(
+    user, data
+) -> str:
+    prompt = "You are an analyst.\\n"
+    prompt += f"The user is {user['name']}. "
+    prompt += RULES
+    prompt += """
+Data:
+{data}""" + "\\nBe short."
+    return prompt
+
+def sometimes(x):
+    p = "You are kind."
+    if x:
+        p += "Be short."
+    return p
+
+def oneline(x):
+    p = "You are kind."
+    if x: p += "Be short."
+    return p
+
+RULES = "Use numbers.\\n"
+`;
+  const text = (name: string) => extractPrompt(source, name, "a.py");
+
+  it("is read whole when every call adds the same parts", () => {
+    expect(text("report")).toMatchObject({ template: "You are an analyst.\nThe user is {{user}}. Use numbers.\n\nData:\n{{data}}\nBe short.", vars: ["user", "data"], inlined: ["RULES"] });
+    const js = "function ask(q: string): string {\n  let p = `You are kind.`;\n  p += ` Answer ${q}.`;\n  return p;\n}\n";
+    expect(extractPrompt(js, "ask", "a.ts").template).toBe("You are kind. Answer {{q}}.");
+  });
+
+  it("takes the indent off a part in dedent()", () => {
+    const py = 'def f(x):\n    p = "You are kind.\\n"\n    p += textwrap.dedent("""\\\n        Be short.\n        Talk about it.""")\n    return p\n';
+    expect(extractPrompt(py, "f", "a.py").template).toBe("You are kind.\nBe short.\nTalk about it.");
+  });
+
+  it("is refused when a part is added under a condition", () => {
+    for (const name of ["sometimes", "oneline"]) expect(() => text(name)).toThrow("returns p, not a string");
+    expect(() => extractPrompt("function f(x) {\n  let p = 'You are kind.';\n  for (const y of x) {\n    p += y;\n  }\n  return p;\n}\n", "f", "a.js")).toThrow("returns p, not a string");
+  });
+});
