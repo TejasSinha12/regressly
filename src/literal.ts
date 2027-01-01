@@ -932,7 +932,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         continue;
       }
       // code inside refine()/transform() and friends is skipped: the model never sees it
-      if (["refine", "superRefine", "transform", "catch", "brand", "pipe"].includes(method!)) {
+      if (["refine", "superRefine", "transform", "overwrite", "brand", "pipe"].includes(method!)) {
         // the check, and what to say when it fails: .refine((v) => v.a < v.b, { message: "..." })
         do {
           i++;
@@ -942,6 +942,9 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
         chain.push({ method: method!, args: [] });
         continue;
       }
+      // .catch(() => "none"): zod calls it to write the schema, so the value is what it gives
+      const called = method === "catch" ? /^\(\s*(?:\([\w$\s,]*\)|[\w$]+)\s*=>\s*(?!\{)/.exec(source.slice(i, i + 100)) : undefined;
+      if (called) i += called[0].length - 1;
       chain.push({ method: method!, args: list(")") });
     }
     return chain;

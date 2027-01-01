@@ -54,7 +54,7 @@ const PATTERNS: Record<string, string> = {
 /** zod 4 gives every integer the safe-integer range unless the code sets its own limits. */
 const SAFE = Number.MAX_SAFE_INTEGER;
 /** Methods that change nothing the model sees. */
-const NO_SCHEMA = new Set(["trim", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "finite", "safe"]);
+const NO_SCHEMA = new Set(["trim", "normalize", "overwrite", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "finite", "safe"]);
 
 export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): ZodSchema {
   const calls = chain.filter((c) => c.method !== "coerce");
@@ -438,6 +438,13 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       if (id !== undefined) fail(".meta() with an id, which moves the schema into $defs");
       return new ZodSchema({ ...schema, ...plainJson(notes) }, s.optional, false, s.defaulted);
     }
+    case "readonly":
+      return set("readOnly", true);
+    case "catch":
+      // what an answer that doesn't fit becomes; zod notes it as the default, and the field stays required
+      return set("default", n);
+    case "prefault":
+      return new ZodSchema({ ...schema, default: n }, true, false, true);
     case "optional":
       return new ZodSchema(schema, true);
     case "nullish":

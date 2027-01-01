@@ -160,6 +160,97 @@
    "required": [
     "a"
    ]
+  },
+  "z.object({ a: z.string().brand(), b: z.string().readonly(), c: z.string().catch(\"x\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string"
+    },
+    "b": {
+     "readOnly": true,
+     "type": "string"
+    },
+    "c": {
+     "default": "x",
+     "type": "string"
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.array(z.string()).catch([]), b: z.number().catch(() => 3), c: z.string().catch((ctx) => \"q\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "default": [],
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "b": {
+     "default": 3,
+     "type": "number"
+    },
+    "c": {
+     "default": "q",
+     "type": "string"
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.string().prefault(\"x\"), b: z.string().normalize(), c: z.string().overwrite((x) => x.trim()) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "default": "x",
+     "type": "string"
+    },
+    "b": {
+     "type": "string"
+    },
+    "c": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.string().default(\"a\").catch(\"b\"), b: z.string().catch(\"b\").default(\"a\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "default": "b",
+     "type": "string"
+    },
+    "b": {
+     "default": "a",
+     "type": "string"
+    }
+   }
+  },
+  "z.object({ a: z.string().catch(\"b\").optional(), b: z.string().optional().readonly() })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "default": "b",
+     "type": "string"
+    },
+    "b": {
+     "readOnly": true,
+     "type": "string"
+    }
+   }
   }
  }
 }

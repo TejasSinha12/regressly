@@ -22,7 +22,7 @@ describe(`zod ${saved.zod}`, () => {
 
 describe("zod that can't be read", () => {
   it("is refused by name", () => {
-    expect(() => read("z.object({ a: z.string().catch(load()) })")).toThrow(/built with code/);
+    expect(() => read("z.object({ a: z.string().catch(() => load()) })")).toThrow(/built with code/);
     expect(() => read("z.object({ a: z.string().startsWith(prefix) })")).toThrow(/built with code/);
   });
 });
