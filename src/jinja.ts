@@ -263,7 +263,9 @@ function expressionOf(text: string): Expression | undefined {
       const named = words[at]?.kind === "name" && words[at + 1]?.kind === "sign" && words[at + 1].text === "=";
       const place = named ? (GIVEN[filter] ?? []).indexOf(words[at].text) : given.length;
       if (named) at += 2;
-      const item = place === given.length ? glued() : undefined;
+      const item = place >= given.length ? glued() : undefined;
+      // sort(attribute="age") leaves out what comes before it
+      while (item && given.length < place) given.push({ kind: "constant", value: null });
       if (!item || (!take(",") && words[at]?.text !== ")")) return undefined;
       given.push(item);
     }
@@ -272,7 +274,8 @@ function expressionOf(text: string): Expression | undefined {
   const value = (): Expression | undefined => {
     let of = single();
     while (of && take("|")) {
-      const name = words[at]?.kind === "name" ? words[at++].text : "";
+      let name = words[at]?.kind === "name" ? words[at++].text : "";
+      if (name === "map" && words[at + 1]?.text === "attribute") name = "map(attribute)";
       if (!Object.hasOwn(FILTERS, name)) return undefined;
       const given = take("(") ? givenTo(name) : [];
       if (!given || given.length > FILTERS[name].length - 1) return undefined;
@@ -532,9 +535,17 @@ function printed(value: unknown): string {
   return typeof value === "object" ? python(value) : String(value);
 }
 
+/** The pairs of a map, which Python prints in round brackets. */
+const PAIRS = new WeakSet<object>();
+const pairsOf = (map: object): unknown[] =>
+  Object.entries(map).map((pair) => {
+    PAIRS.add(pair);
+    return pair;
+  });
+
 /** A list or map as Python prints it, ['a', 1, True], which is what a model is sent for {{ user.tags }}. */
 function python(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(python).join(", ")}]`;
+  if (Array.isArray(value)) return PAIRS.has(value) ? `(${value.map(python).join(", ")})` : `[${value.map(python).join(", ")}]`;
   if (value && typeof value === "object") return `{${Object.entries(value).map(([k, v]) => `${python(k)}: ${python(v)}`).join(", ")}}`;
   if (typeof value !== "string") return printed(value ?? null);
   const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
@@ -571,11 +582,84 @@ const escape = (value: unknown) => printed(value).replace(/[&<>'"]/g, (c) => ESC
 const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1).toLowerCase();
 const size = (value: unknown) => (value && typeof value === "object" ? Object.keys(value).length : [...plain(value)].length);
 
+/** users | map(attribute="address.city"): a value inside each item, undefined when it has none. */
+const inside = (item: unknown, path: unknown): unknown =>
+  plain(path).split(".").reduce<unknown>((at, key) => {
+    if (Array.isArray(at)) return at.at(Number(key));
+    return at && typeof at === "object" && Object.hasOwn(at, key) ? (at as Record<string, unknown>)[key] : undefined;
+  }, item);
+const itemsOf = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object") return Object.keys(value);
+  if (TESTS.number(value)) throw new JinjaError(`the prompt goes through ${JSON.stringify(value)}, which is no list`);
+  return [...plain(value)];
+};
+/** Jinja sorts and compares texts without their case unless it is told otherwise. */
+const keyOf = (item: unknown, attribute?: unknown, cased?: unknown): unknown => {
+  const own = attribute === undefined || attribute === null ? item : inside(item, attribute);
+  return typeof own === "string" && isNo(cased ?? false) ? own.toLowerCase() : (own ?? "");
+};
+const sorted = (items: unknown[], turned: unknown, keys: (item: unknown) => unknown[]): unknown[] => {
+  const all = items.map((item) => ({ item, key: keys(item) }));
+  return all.sort((a, b) => order(a.key, b.key) * (isNo(turned ?? false) ? 1 : -1)).map(({ item }) => item);
+};
+const most = (value: unknown, cased: unknown, attribute: unknown, sign: number): unknown =>
+  itemsOf(value).reduce<unknown>((best, item, n) => (!n || order(keyOf(item, attribute, cased), keyOf(best, attribute, cased)) * sign > 0 ? item : best), "");
+/** select("gt", 3) and its kin: whether an item passes a test, or is a yes when there is none. */
+const passes = (item: unknown, test: unknown, other: unknown): boolean => {
+  if (test === undefined || test === null) return !isNo(item);
+  const name = { "==": "eq", "!=": "ne", ">": "gt", ">=": "ge", "<": "lt", "<=": "le" }[plain(test)] ?? plain(test);
+  if (/^(?:un)?defined$/.test(name)) return (item !== undefined) === (name === "defined");
+  if (!Object.hasOwn(TESTS, name)) throw new JinjaError(`the prompt picks items by "${name}", a test that is the app's own`);
+  return TESTS[name](item ?? "", other);
+};
+
+/** The filters for lists. */
+const LISTS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
+  list: (value) => itemsOf(value),
+  sort: (value, turned, cased, attribute) => sorted(itemsOf(value), turned, (item) => (attribute === undefined || attribute === null ? [keyOf(item, undefined, cased)] : plain(attribute).split(",").map((one) => keyOf(item, one, cased)))),
+  reverse: (value) => (typeof value === "string" ? [...value].reverse().join("") : [...itemsOf(value)].reverse()),
+  unique: (value, cased, attribute) => {
+    const seen = new Set<string>();
+    return itemsOf(value).filter((item) => {
+      const key = JSON.stringify(keyOf(item, attribute, cased));
+      return !seen.has(key) && seen.add(key);
+    });
+  },
+  // map(attribute="name"), and map("upper") where the filter's name comes first
+  map: (value, filter, one, two) => {
+    const name = plain(filter);
+    if (!Object.hasOwn(FILTERS, name)) throw new JinjaError(`the prompt changes items with "${name}", a filter that is the app's own`);
+    return itemsOf(value).map((item) => FILTERS[name](item, ...[one, two].filter((given) => given !== undefined)));
+  },
+  "map(attribute)": (value, attribute, other) => itemsOf(value).map((item) => {
+      const own = inside(item, attribute);
+      return own === undefined ? (other ?? "") : own;
+    }),
+  select: (value, test, other) => itemsOf(value).filter((item) => passes(item, test, other)),
+  reject: (value, test, other) => itemsOf(value).filter((item) => !passes(item, test, other)),
+  selectattr: (value, attribute, test, other) => itemsOf(value).filter((item) => passes(inside(item, attribute), test, other)),
+  rejectattr: (value, attribute, test, other) => itemsOf(value).filter((item) => !passes(inside(item, attribute), test, other)),
+  sum: (value, attribute, start) => itemsOf(value).reduce<number>((all, item) => all + Number(plain(attribute === undefined || attribute === null ? item : inside(item, attribute))), Number(start ?? 0)),
+  max: (value, cased, attribute) => most(value, cased, attribute, 1),
+  min: (value, cased, attribute) => most(value, cased, attribute, -1),
+  items: (value) => (value && typeof value === "object" ? pairsOf(value) : []),
+  dictsort: (value, cased, by, turned) => sorted(pairsOf((value || {}) as object), turned, (pair) => [keyOf((pair as unknown[])[plain(by ?? "key") === "value" ? 1 : 0], undefined, cased)]),
+  batch: (value, by, fill) => {
+    const items = itemsOf(value);
+    const count = Number(plain(by));
+    return Array.from({ length: Math.ceil(items.length / count) }, (_, n) => {
+      const line = items.slice(n * count, (n + 1) * count);
+      return fill === undefined || fill === null ? line : [...line, ...Array<unknown>(count - line.length).fill(fill)];
+    });
+  },
+};
+
 /** Jinja's filters that real prompts use. Each function's parameters are the value and what the filter may be given. */
 const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
   length: (value) => size(value),
   count: (value) => size(value),
-  join: (value, by) => (Array.isArray(value) ? value : [...plain(value)]).map(printed).join(by === undefined ? "" : printed(by)),
+  join: (value, by, attribute) => (attribute === undefined ? itemsOf(value) : itemsOf(value).map((item) => inside(item, attribute) ?? "")).map(printed).join(by === undefined || by === null ? "" : printed(by)),
   // default(x, true) is also for a name that is there and empty
   default: (value, other, empty) => (value === undefined || value === null || (empty !== undefined && !isNo(empty) && isNo(value)) ? (other ?? "") : value),
   d: (value, other, empty) => FILTERS.default(value, other, empty),
@@ -593,6 +677,7 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   safe: (value) => value,
   // every line but the first, and no empty ones; Python ends a line at more characters than \n
   indent: (value, by) => printed(value).replace(/\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]/g, "\n").replace(/\n(?=[^\n])/g, `\n${" ".repeat(Number(by ?? 4))}`),
+  ...LISTS,
   e: (value) => escape(value),
   escape: (value) => escape(value),
 };
@@ -644,7 +729,17 @@ const TESTS: Record<string, (value: unknown, other?: unknown) => boolean> = {
 };
 
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
-const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
+const GIVEN: Record<string, string[]> = {
+  join: ["d", "attribute"],
+  sort: ["reverse", "case_sensitive", "attribute"],
+  unique: ["case_sensitive", "attribute"],
+  "map(attribute)": ["attribute", "default"],
+  sum: ["attribute", "start"],
+  max: ["case_sensitive", "attribute"],
+  min: ["case_sensitive", "attribute"],
+  dictsort: ["case_sensitive", "by", "reverse"],
+  batch: ["linecount", "fill_with"],
+  default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
 
 /** A whole number for a place in a list; undefined for none. */
 function whole(value: unknown): number | undefined {

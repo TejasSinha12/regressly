@@ -388,6 +388,38 @@
     "TrueTrueFalseTrue",
     "TrueTrueFalseFalseFalseTrueTrue"
    ]
+  },
+  {
+   "template": "{{ notes | sort | join(',') }}|{{ notes | sort(reverse=true) }}|{{ notes | reverse | list }}|{{ ['b', 'A', 'a', 'C', 'c'] | sort }}|{{ ['b', 'A', 'a'] | sort(case_sensitive=true) }}|{{ ['b', 'A', 'a', 'B'] | unique | list }}|{{ name | reverse }}|{{ name | list }}",
+   "filled": [
+    "one,two {{ x }}|['two {{ x }}', 'one']|['two {{ x }}', 'one']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|adA|['A', 'd', 'a']",
+    "|[]|[]|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|oB|['B', 'o']",
+    "x|['x']|['x']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|}} x {{ yC|['C', 'y', ' ', '{', '{', ' ', 'x', ' ', '}', '}']"
+   ]
+  },
+  {
+   "template": "{{ people | map(attribute='name') | join(', ') }}|{{ people | map(attribute='city', default='?') | list }}|{{ people | sort(attribute='age') | map(attribute='name') | list }}|{{ people | selectattr('lead') | list | length }}|{{ people | rejectattr('lead') | map(attribute='name') | list }}|{{ people | selectattr('age', 'ge', 1) | map(attribute='name') | list }}|{{ people | selectattr('name', 'equalto', 'Bo') | list }}",
+   "filled": [
+    "Ada, Bo|['?', '?']|['Bo', 'Ada']|1|['Bo']|['Ada', 'Bo']|[{'name': 'Bo', 'lead': False, 'age': 4.5}]",
+    "|[]|[]|0|[]|[]|[]",
+    "|['?']|['']|0|['']|[]|[]"
+   ]
+  },
+  {
+   "template": "{{ notes | map('upper') | join }}|{{ notes | map('replace', 'a', 'b') | list }}|{{ notes | select('in', ['x']) | list }}|{{ [0, 1, '', 'a'] | select | list }}|{{ [1, 2, 3, 4] | reject('odd') | list }}|{{ [3, 1, 2] | sum }}|{{ [3, 10, 2] | max }}|{{ ['b', 'C', 'a'] | min }}|{{ people | sum(attribute='age') }}|{{ [] | max }}",
+   "filled": [
+    "ONETWO {{ X }}|['one', 'two {{ x }}']|[]|[1, 'a']|[2, 4]|6|10|a|40.5|",
+    "|[]|[]|[1, 'a']|[2, 4]|6|10|a|0|",
+    "X|['x']|['x']|[1, 'a']|[2, 4]|6|10|a|0|"
+   ]
+  },
+  {
+   "template": "{{ {'b': 1, 'A': 3, 'c': 2} | dictsort }}|{{ {'b': 1, 'A': 3} | dictsort(by='value', reverse=true) }}|{{ areas | items | list }}|{{ [1, 2, 3] | batch(2) | list }}|{{ [1, 2, 3] | batch(2, '-') | list }}|{{ people | join(', ', attribute='name') }}|{{ areas | list }}|{{ areas | join('+') }}|{{ pairs | map('first') | list }}|{{ pairs | map(attribute=1) | list }}",
+   "filled": [
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Ada'), ('south', 2)]|[[1, 2], [3]]|[[1, 2], [3, '-']]|Ada, Bo|['north', 'south']|north+south|['a', 'b']|[1, None]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
+   ]
   }
  ],
  "blocks": [
@@ -1649,6 +1681,126 @@
     "TrueTrueFalseTrueTrueTrueTrueFalseFalseTrue",
     "TrueTrueFalseTrue",
     "TrueTrueFalseFalseFalseTrueTrue"
+   ]
+  },
+  {
+   "template": "{{ notes | sort | join(',') }}|{{ notes | sort(reverse=true) }}|{{ notes | reverse | list }}|{{ ['b', 'A', 'a', 'C', 'c'] | sort }}|{{ ['b', 'A', 'a'] | sort(case_sensitive=true) }}|{{ ['b', 'A', 'a', 'B'] | unique | list }}|{{ name | reverse }}|{{ name | list }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one,two {{ x }}|['two {{ x }}', 'one']|['two {{ x }}', 'one']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|adA|['A', 'd', 'a']",
+    "|[]|[]|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|oB|['B', 'o']",
+    "x|['x']|['x']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|}} x {{ yC|['C', 'y', ' ', '{', '{', ' ', 'x', ' ', '}', '}']"
+   ]
+  },
+  {
+   "template": "{{ notes | sort | join(',') }}|{{ notes | sort(reverse=true) }}|{{ notes | reverse | list }}|{{ ['b', 'A', 'a', 'C', 'c'] | sort }}|{{ ['b', 'A', 'a'] | sort(case_sensitive=true) }}|{{ ['b', 'A', 'a', 'B'] | unique | list }}|{{ name | reverse }}|{{ name | list }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one,two {{ x }}|['two {{ x }}', 'one']|['two {{ x }}', 'one']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|adA|['A', 'd', 'a']",
+    "|[]|[]|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|oB|['B', 'o']",
+    "x|['x']|['x']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|}} x {{ yC|['C', 'y', ' ', '{', '{', ' ', 'x', ' ', '}', '}']"
+   ]
+  },
+  {
+   "template": "{{ notes | sort | join(',') }}|{{ notes | sort(reverse=true) }}|{{ notes | reverse | list }}|{{ ['b', 'A', 'a', 'C', 'c'] | sort }}|{{ ['b', 'A', 'a'] | sort(case_sensitive=true) }}|{{ ['b', 'A', 'a', 'B'] | unique | list }}|{{ name | reverse }}|{{ name | list }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one,two {{ x }}|['two {{ x }}', 'one']|['two {{ x }}', 'one']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|adA|['A', 'd', 'a']",
+    "|[]|[]|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|oB|['B', 'o']",
+    "x|['x']|['x']|['A', 'a', 'b', 'C', 'c']|['A', 'a', 'b']|['b', 'A']|}} x {{ yC|['C', 'y', ' ', '{', '{', ' ', 'x', ' ', '}', '}']"
+   ]
+  },
+  {
+   "template": "{{ people | map(attribute='name') | join(', ') }}|{{ people | map(attribute='city', default='?') | list }}|{{ people | sort(attribute='age') | map(attribute='name') | list }}|{{ people | selectattr('lead') | list | length }}|{{ people | rejectattr('lead') | map(attribute='name') | list }}|{{ people | selectattr('age', 'ge', 1) | map(attribute='name') | list }}|{{ people | selectattr('name', 'equalto', 'Bo') | list }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Ada, Bo|['?', '?']|['Bo', 'Ada']|1|['Bo']|['Ada', 'Bo']|[{'name': 'Bo', 'lead': False, 'age': 4.5}]",
+    "|[]|[]|0|[]|[]|[]",
+    "|['?']|['']|0|['']|[]|[]"
+   ]
+  },
+  {
+   "template": "{{ people | map(attribute='name') | join(', ') }}|{{ people | map(attribute='city', default='?') | list }}|{{ people | sort(attribute='age') | map(attribute='name') | list }}|{{ people | selectattr('lead') | list | length }}|{{ people | rejectattr('lead') | map(attribute='name') | list }}|{{ people | selectattr('age', 'ge', 1) | map(attribute='name') | list }}|{{ people | selectattr('name', 'equalto', 'Bo') | list }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Ada, Bo|['?', '?']|['Bo', 'Ada']|1|['Bo']|['Ada', 'Bo']|[{'name': 'Bo', 'lead': False, 'age': 4.5}]",
+    "|[]|[]|0|[]|[]|[]",
+    "|['?']|['']|0|['']|[]|[]"
+   ]
+  },
+  {
+   "template": "{{ people | map(attribute='name') | join(', ') }}|{{ people | map(attribute='city', default='?') | list }}|{{ people | sort(attribute='age') | map(attribute='name') | list }}|{{ people | selectattr('lead') | list | length }}|{{ people | rejectattr('lead') | map(attribute='name') | list }}|{{ people | selectattr('age', 'ge', 1) | map(attribute='name') | list }}|{{ people | selectattr('name', 'equalto', 'Bo') | list }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Ada, Bo|['?', '?']|['Bo', 'Ada']|1|['Bo']|['Ada', 'Bo']|[{'name': 'Bo', 'lead': False, 'age': 4.5}]",
+    "|[]|[]|0|[]|[]|[]",
+    "|['?']|['']|0|['']|[]|[]"
+   ]
+  },
+  {
+   "template": "{{ notes | map('upper') | join }}|{{ notes | map('replace', 'a', 'b') | list }}|{{ notes | select('in', ['x']) | list }}|{{ [0, 1, '', 'a'] | select | list }}|{{ [1, 2, 3, 4] | reject('odd') | list }}|{{ [3, 1, 2] | sum }}|{{ [3, 10, 2] | max }}|{{ ['b', 'C', 'a'] | min }}|{{ people | sum(attribute='age') }}|{{ [] | max }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ONETWO {{ X }}|['one', 'two {{ x }}']|[]|[1, 'a']|[2, 4]|6|10|a|40.5|",
+    "|[]|[]|[1, 'a']|[2, 4]|6|10|a|0|",
+    "X|['x']|['x']|[1, 'a']|[2, 4]|6|10|a|0|"
+   ]
+  },
+  {
+   "template": "{{ notes | map('upper') | join }}|{{ notes | map('replace', 'a', 'b') | list }}|{{ notes | select('in', ['x']) | list }}|{{ [0, 1, '', 'a'] | select | list }}|{{ [1, 2, 3, 4] | reject('odd') | list }}|{{ [3, 1, 2] | sum }}|{{ [3, 10, 2] | max }}|{{ ['b', 'C', 'a'] | min }}|{{ people | sum(attribute='age') }}|{{ [] | max }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ONETWO {{ X }}|['one', 'two {{ x }}']|[]|[1, 'a']|[2, 4]|6|10|a|40.5|",
+    "|[]|[]|[1, 'a']|[2, 4]|6|10|a|0|",
+    "X|['x']|['x']|[1, 'a']|[2, 4]|6|10|a|0|"
+   ]
+  },
+  {
+   "template": "{{ notes | map('upper') | join }}|{{ notes | map('replace', 'a', 'b') | list }}|{{ notes | select('in', ['x']) | list }}|{{ [0, 1, '', 'a'] | select | list }}|{{ [1, 2, 3, 4] | reject('odd') | list }}|{{ [3, 1, 2] | sum }}|{{ [3, 10, 2] | max }}|{{ ['b', 'C', 'a'] | min }}|{{ people | sum(attribute='age') }}|{{ [] | max }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ONETWO {{ X }}|['one', 'two {{ x }}']|[]|[1, 'a']|[2, 4]|6|10|a|40.5|",
+    "|[]|[]|[1, 'a']|[2, 4]|6|10|a|0|",
+    "X|['x']|['x']|[1, 'a']|[2, 4]|6|10|a|0|"
+   ]
+  },
+  {
+   "template": "{{ {'b': 1, 'A': 3, 'c': 2} | dictsort }}|{{ {'b': 1, 'A': 3} | dictsort(by='value', reverse=true) }}|{{ areas | items | list }}|{{ [1, 2, 3] | batch(2) | list }}|{{ [1, 2, 3] | batch(2, '-') | list }}|{{ people | join(', ', attribute='name') }}|{{ areas | list }}|{{ areas | join('+') }}|{{ pairs | map('first') | list }}|{{ pairs | map(attribute=1) | list }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Ada'), ('south', 2)]|[[1, 2], [3]]|[[1, 2], [3, '-']]|Ada, Bo|['north', 'south']|north+south|['a', 'b']|[1, None]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
+   ]
+  },
+  {
+   "template": "{{ {'b': 1, 'A': 3, 'c': 2} | dictsort }}|{{ {'b': 1, 'A': 3} | dictsort(by='value', reverse=true) }}|{{ areas | items | list }}|{{ [1, 2, 3] | batch(2) | list }}|{{ [1, 2, 3] | batch(2, '-') | list }}|{{ people | join(', ', attribute='name') }}|{{ areas | list }}|{{ areas | join('+') }}|{{ pairs | map('first') | list }}|{{ pairs | map(attribute=1) | list }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Ada'), ('south', 2)]|[[1, 2], [3]]|[[1, 2], [3, '-']]|Ada, Bo|['north', 'south']|north+south|['a', 'b']|[1, None]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
+   ]
+  },
+  {
+   "template": "{{ {'b': 1, 'A': 3, 'c': 2} | dictsort }}|{{ {'b': 1, 'A': 3} | dictsort(by='value', reverse=true) }}|{{ areas | items | list }}|{{ [1, 2, 3] | batch(2) | list }}|{{ [1, 2, 3] | batch(2, '-') | list }}|{{ people | join(', ', attribute='name') }}|{{ areas | list }}|{{ areas | join('+') }}|{{ pairs | map('first') | list }}|{{ pairs | map(attribute=1) | list }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Ada'), ('south', 2)]|[[1, 2], [3]]|[[1, 2], [3, '-']]|Ada, Bo|['north', 'south']|north+south|['a', 'b']|[1, None]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
+    "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
    ]
   }
  ]

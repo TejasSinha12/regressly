@@ -96,7 +96,7 @@ describe("a prompt file in Jinja", () => {
     for (const [text, says] of [
       ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
       ["{% if a | wordcount == 3 %}A{% endif %}", "{% if a | wordcount == 3 %}"],
-      ["{% if a | join('x', 'y') %}A{% endif %}", "{% if a | join('x', 'y') %}"],
+      ["{% if a | upper('x') %}A{% endif %}", "{% if a | upper('x') %}"],
       ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
       ["{% if a not %}A{% endif %}", "{% if a not %}"],
       ["{% if a %}A{% else %}B{% elif b %}C{% endif %}", "{% elif b %}"],
