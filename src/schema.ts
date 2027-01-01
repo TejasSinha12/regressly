@@ -50,6 +50,28 @@ function typeOf(value: unknown): string {
   return typeof value;
 }
 
+/**
+ * A schema's pattern. Python and zod take some that JavaScript's strict mode refuses, though they mean the same: a needless
+ * backslash (\\- or \\@), \\A and \\Z for the two ends, and (?i) at the start.
+ */
+function regexOf(pattern: string): RegExp {
+  try {
+    return new RegExp(pattern, "u");
+  } catch (error) {
+    const flags = /^\(\?i\)/.test(pattern) ? "iu" : "u";
+    const plain = pattern.replace(/^\(\?i\)/, "").replace(/\\([\s\S])/g, (all, c: string) => {
+      if (c === "A") return "^";
+      if (c === "Z" || c === "z") return "$";
+      return /[-@#%&'",:;<>=!~`_ ]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}` : all;
+    });
+    try {
+      return new RegExp(plain, flags);
+    } catch {
+      throw error;
+    }
+  }
+}
+
 function isMap(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -94,7 +116,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
     if (!isMap(schema.patternProperties)) throw new SchemaError(`${path}.patternProperties must be a map`);
     for (const [pattern, v] of Object.entries(schema.patternProperties)) {
       try {
-        new RegExp(pattern, "u");
+        regexOf(pattern);
       } catch (error) {
         throw new SchemaError(`${path}.patternProperties: ${JSON.stringify(pattern)} is not a valid regex: ${(error as Error).message}`);
       }
@@ -140,7 +162,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.enum !== undefined && !Array.isArray(schema.enum)) throw new SchemaError(`${path}.enum must be a list`);
   if (schema.pattern !== undefined) {
     try {
-      new RegExp(schema.pattern as string, "u");
+      regexOf(schema.pattern as string);
     } catch (error) {
       throw new SchemaError(`${path}.pattern is not a valid regex: ${(error as Error).message}`);
     }
@@ -214,7 +236,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     const length = [...value].length;
     if (typeof schema.minLength === "number" && length < schema.minLength) errors.push(`${path} is ${length} characters, shorter than ${schema.minLength}`);
     if (typeof schema.maxLength === "number" && length > schema.maxLength) errors.push(`${path} is ${length} characters, longer than ${schema.maxLength}`);
-    if (typeof schema.pattern === "string" && !new RegExp(schema.pattern, "u").test(value)) errors.push(`${path} does not match /${schema.pattern}/`);
+    if (typeof schema.pattern === "string" && !regexOf(schema.pattern).test(value)) errors.push(`${path} does not match /${schema.pattern}/`);
   }
   if (typeof value === "string" && typeof schema.format === "string" && !FORMATS[schema.format]?.(value)) {
     errors.push(`${path} is ${JSON.stringify(value.length > 40 ? value.slice(0, 39) + "…" : value)}, not a valid ${schema.format}`);
@@ -263,7 +285,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     for (const [key, child] of Object.entries(value)) {
       const where = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
       if (isMap(schema.propertyNames) && errorsIn(schema.propertyNames, key, "", root, new Set()).length) errors.push(`${path} has the key ${JSON.stringify(key)}, which the schema does not allow`);
-      const patterns = Object.entries((schema.patternProperties ?? {}) as Record<string, Schema>).filter(([pattern]) => new RegExp(pattern, "u").test(key));
+      const patterns = Object.entries((schema.patternProperties ?? {}) as Record<string, Schema>).filter(([pattern]) => regexOf(pattern).test(key));
       for (const [, own] of patterns) errors.push(...errorsIn(own, child, where, root, new Set()));
       if (Object.hasOwn(properties, key)) errors.push(...errorsIn(properties[key], child, where, root, new Set()));
       // additionalProperties is for the keys nothing else describes

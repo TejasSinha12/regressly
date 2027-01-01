@@ -180,3 +180,27 @@ describe("a $ref to a name with a percent sign", () => {
     expect(() => validateSchema({ $ref: "#/$defs/50%" })).toThrow(/not in this schema/);
   });
 });
+
+describe("patterns written for Python", () => {
+  const fits = (pattern: string, value: string) => {
+    validateSchema({ type: "string", pattern });
+    return schemaErrors({ type: "string", pattern }, value).length === 0;
+  };
+
+  it("reads a needless backslash, both ends and (?i)", () => {
+    expect(fits("^\\d{3}\\-\\d{4}$", "555-1234")).toBe(true);
+    expect(fits("^\\d{3}\\-\\d{4}$", "5551234")).toBe(false);
+    expect(fits("^[\\w\\-\\_]+\\@x$", "a-b_c@x")).toBe(true);
+    // \- between two signs is a dash, never a range
+    expect(fits("^[+\\-\\@]+$", "+-@")).toBe(true);
+    expect(fits("^[+\\-\\@]+$", "3")).toBe(false);
+    expect(fits("\\A\\d+\\Z", "12")).toBe(true);
+    expect(fits("\\A\\d+\\Z", "12a")).toBe(false);
+    expect(fits("(?i)^abc$", "ABC")).toBe(true);
+  });
+
+  it("still refuses a pattern that is wrong", () => {
+    expect(() => validateSchema({ type: "string", pattern: "(a" })).toThrow(/not a valid regex/);
+    expect(() => validateSchema({ type: "string", pattern: "\\A(?P<x>a)" })).toThrow(/not a valid regex/);
+  });
+});
