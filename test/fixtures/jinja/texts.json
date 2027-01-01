@@ -444,6 +444,38 @@
     "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
     "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
    ]
+  },
+  {
+   "template": "{{ count + 1 }}|{{ count - 1 }}|{{ count * 2 }}|{{ count / 2 }}|{{ 7 // 2 }}|{{ -7 // 2 }}|{{ -7 % 3 }}|{{ 2 ** 3 }}|{{ -count }}|{{ 1 + 2 * 3 }}|{{ (1 + 2) * 3 }}|{{ 10 / 5 + 1 }}|{{ 1.5 + 1.5 }}|{{ 0.1 + 0.2 }}|{{ 7 - 2 - 1 }}|{{ notes | length + 1 }}|{{ 'x' ~ 2 * 3 }}|{{ -2 ** 2 }}|{{ 'a' + 'b' ~ 1 }}|{{ -2.5 | abs }}|{{ 3 + 2 is odd }}",
+   "filled": [
+    "4|2|6|1.5|3|-4|2|8|-3|7|9|3.0|3.0|0.30000000000000004|4|3|x6|4|ab1|2.5|3",
+    "1|-1|0|0.0|3|-4|2|8|0|7|9|3.0|3.0|0.30000000000000004|4|1|x6|4|ab1|2.5|3",
+    "13|11|24|6.0|3|-4|2|8|-12|7|9|3.0|3.0|0.30000000000000004|4|2|x6|4|ab1|2.5|3"
+   ]
+  },
+  {
+   "template": "{{ 'a' + 'b' }}|{{ name + '!' }}|{{ notes + ['z'] }}|{{ '-' * 5 }}|{{ 1 < count < 5 }}|{{ 1 < count <= 12 == true }}|{% if 1 <= count <= 3 %}few{% endif %}|{{ count == 3 }}|{{ not polite }}|{{ name or 'none' }}|{{ (1, 2) }}|{{ (name,) }}",
+   "filled": [
+    "ab|Ada!|['one', 'two {{ x }}', 'z']|-----|True|False|few|True|False|Ada|(1, 2)|('Ada',)",
+    "ab|Bo!|['z']|-----|False|False||False|True|Bo|(1, 2)|('Bo',)",
+    "ab|Cy {{ x }}!|['x', 'z']|-----|False|False||False|False|Cy {{ x }}|(1, 2)|('Cy {{ x }}',)"
+   ]
+  },
+  {
+   "template": "{{ '%s has %d' % (name, count) }}|{{ '%.2f' % 2.5 }}|{{ '%5d|%05.1f|%%' % (count, 2.25) }}|{{ '%s, %s' | format(name, count) }}|{{ '%.1f' | format(count) }}|{{ '%s' % name }}",
+   "filled": [
+    "Ada has 3|2.50|    3|002.2|%|Ada, 3|3.0|Ada",
+    "Bo has 0|2.50|    0|002.2|%|Bo, 0|0.0|Bo",
+    "Cy {{ x }} has 12|2.50|   12|002.2|%|Cy {{ x }}, 12|12.0|Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% for n in notes %}{{ loop.index + 10 }}{% if loop.index % 2 == 0 %}*{% endif %}{% endfor %}{% set total = people | length * 2 %}{{ total }}",
+   "filled": [
+    "1112*4",
+    "0",
+    "112"
+   ]
   }
  ],
  "blocks": [
@@ -1915,6 +1947,126 @@
     "Hi you & me|  Ada  |  Ada   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
     "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
     "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
+   ]
+  },
+  {
+   "template": "{{ count + 1 }}|{{ count - 1 }}|{{ count * 2 }}|{{ count / 2 }}|{{ 7 // 2 }}|{{ -7 // 2 }}|{{ -7 % 3 }}|{{ 2 ** 3 }}|{{ -count }}|{{ 1 + 2 * 3 }}|{{ (1 + 2) * 3 }}|{{ 10 / 5 + 1 }}|{{ 1.5 + 1.5 }}|{{ 0.1 + 0.2 }}|{{ 7 - 2 - 1 }}|{{ notes | length + 1 }}|{{ 'x' ~ 2 * 3 }}|{{ -2 ** 2 }}|{{ 'a' + 'b' ~ 1 }}|{{ -2.5 | abs }}|{{ 3 + 2 is odd }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "4|2|6|1.5|3|-4|2|8|-3|7|9|3.0|3.0|0.30000000000000004|4|3|x6|4|ab1|2.5|3",
+    "1|-1|0|0.0|3|-4|2|8|0|7|9|3.0|3.0|0.30000000000000004|4|1|x6|4|ab1|2.5|3",
+    "13|11|24|6.0|3|-4|2|8|-12|7|9|3.0|3.0|0.30000000000000004|4|2|x6|4|ab1|2.5|3"
+   ]
+  },
+  {
+   "template": "{{ count + 1 }}|{{ count - 1 }}|{{ count * 2 }}|{{ count / 2 }}|{{ 7 // 2 }}|{{ -7 // 2 }}|{{ -7 % 3 }}|{{ 2 ** 3 }}|{{ -count }}|{{ 1 + 2 * 3 }}|{{ (1 + 2) * 3 }}|{{ 10 / 5 + 1 }}|{{ 1.5 + 1.5 }}|{{ 0.1 + 0.2 }}|{{ 7 - 2 - 1 }}|{{ notes | length + 1 }}|{{ 'x' ~ 2 * 3 }}|{{ -2 ** 2 }}|{{ 'a' + 'b' ~ 1 }}|{{ -2.5 | abs }}|{{ 3 + 2 is odd }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "4|2|6|1.5|3|-4|2|8|-3|7|9|3.0|3.0|0.30000000000000004|4|3|x6|4|ab1|2.5|3",
+    "1|-1|0|0.0|3|-4|2|8|0|7|9|3.0|3.0|0.30000000000000004|4|1|x6|4|ab1|2.5|3",
+    "13|11|24|6.0|3|-4|2|8|-12|7|9|3.0|3.0|0.30000000000000004|4|2|x6|4|ab1|2.5|3"
+   ]
+  },
+  {
+   "template": "{{ count + 1 }}|{{ count - 1 }}|{{ count * 2 }}|{{ count / 2 }}|{{ 7 // 2 }}|{{ -7 // 2 }}|{{ -7 % 3 }}|{{ 2 ** 3 }}|{{ -count }}|{{ 1 + 2 * 3 }}|{{ (1 + 2) * 3 }}|{{ 10 / 5 + 1 }}|{{ 1.5 + 1.5 }}|{{ 0.1 + 0.2 }}|{{ 7 - 2 - 1 }}|{{ notes | length + 1 }}|{{ 'x' ~ 2 * 3 }}|{{ -2 ** 2 }}|{{ 'a' + 'b' ~ 1 }}|{{ -2.5 | abs }}|{{ 3 + 2 is odd }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "4|2|6|1.5|3|-4|2|8|-3|7|9|3.0|3.0|0.30000000000000004|4|3|x6|4|ab1|2.5|3",
+    "1|-1|0|0.0|3|-4|2|8|0|7|9|3.0|3.0|0.30000000000000004|4|1|x6|4|ab1|2.5|3",
+    "13|11|24|6.0|3|-4|2|8|-12|7|9|3.0|3.0|0.30000000000000004|4|2|x6|4|ab1|2.5|3"
+   ]
+  },
+  {
+   "template": "{{ 'a' + 'b' }}|{{ name + '!' }}|{{ notes + ['z'] }}|{{ '-' * 5 }}|{{ 1 < count < 5 }}|{{ 1 < count <= 12 == true }}|{% if 1 <= count <= 3 %}few{% endif %}|{{ count == 3 }}|{{ not polite }}|{{ name or 'none' }}|{{ (1, 2) }}|{{ (name,) }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ab|Ada!|['one', 'two {{ x }}', 'z']|-----|True|False|few|True|False|Ada|(1, 2)|('Ada',)",
+    "ab|Bo!|['z']|-----|False|False||False|True|Bo|(1, 2)|('Bo',)",
+    "ab|Cy {{ x }}!|['x', 'z']|-----|False|False||False|False|Cy {{ x }}|(1, 2)|('Cy {{ x }}',)"
+   ]
+  },
+  {
+   "template": "{{ 'a' + 'b' }}|{{ name + '!' }}|{{ notes + ['z'] }}|{{ '-' * 5 }}|{{ 1 < count < 5 }}|{{ 1 < count <= 12 == true }}|{% if 1 <= count <= 3 %}few{% endif %}|{{ count == 3 }}|{{ not polite }}|{{ name or 'none' }}|{{ (1, 2) }}|{{ (name,) }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ab|Ada!|['one', 'two {{ x }}', 'z']|-----|True|False|few|True|False|Ada|(1, 2)|('Ada',)",
+    "ab|Bo!|['z']|-----|False|False||False|True|Bo|(1, 2)|('Bo',)",
+    "ab|Cy {{ x }}!|['x', 'z']|-----|False|False||False|False|Cy {{ x }}|(1, 2)|('Cy {{ x }}',)"
+   ]
+  },
+  {
+   "template": "{{ 'a' + 'b' }}|{{ name + '!' }}|{{ notes + ['z'] }}|{{ '-' * 5 }}|{{ 1 < count < 5 }}|{{ 1 < count <= 12 == true }}|{% if 1 <= count <= 3 %}few{% endif %}|{{ count == 3 }}|{{ not polite }}|{{ name or 'none' }}|{{ (1, 2) }}|{{ (name,) }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ab|Ada!|['one', 'two {{ x }}', 'z']|-----|True|False|few|True|False|Ada|(1, 2)|('Ada',)",
+    "ab|Bo!|['z']|-----|False|False||False|True|Bo|(1, 2)|('Bo',)",
+    "ab|Cy {{ x }}!|['x', 'z']|-----|False|False||False|False|Cy {{ x }}|(1, 2)|('Cy {{ x }}',)"
+   ]
+  },
+  {
+   "template": "{{ '%s has %d' % (name, count) }}|{{ '%.2f' % 2.5 }}|{{ '%5d|%05.1f|%%' % (count, 2.25) }}|{{ '%s, %s' | format(name, count) }}|{{ '%.1f' | format(count) }}|{{ '%s' % name }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Ada has 3|2.50|    3|002.2|%|Ada, 3|3.0|Ada",
+    "Bo has 0|2.50|    0|002.2|%|Bo, 0|0.0|Bo",
+    "Cy {{ x }} has 12|2.50|   12|002.2|%|Cy {{ x }}, 12|12.0|Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ '%s has %d' % (name, count) }}|{{ '%.2f' % 2.5 }}|{{ '%5d|%05.1f|%%' % (count, 2.25) }}|{{ '%s, %s' | format(name, count) }}|{{ '%.1f' | format(count) }}|{{ '%s' % name }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Ada has 3|2.50|    3|002.2|%|Ada, 3|3.0|Ada",
+    "Bo has 0|2.50|    0|002.2|%|Bo, 0|0.0|Bo",
+    "Cy {{ x }} has 12|2.50|   12|002.2|%|Cy {{ x }}, 12|12.0|Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{{ '%s has %d' % (name, count) }}|{{ '%.2f' % 2.5 }}|{{ '%5d|%05.1f|%%' % (count, 2.25) }}|{{ '%s, %s' | format(name, count) }}|{{ '%.1f' | format(count) }}|{{ '%s' % name }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Ada has 3|2.50|    3|002.2|%|Ada, 3|3.0|Ada",
+    "Bo has 0|2.50|    0|002.2|%|Bo, 0|0.0|Bo",
+    "Cy {{ x }} has 12|2.50|   12|002.2|%|Cy {{ x }}, 12|12.0|Cy {{ x }}"
+   ]
+  },
+  {
+   "template": "{% for n in notes %}{{ loop.index + 10 }}{% if loop.index % 2 == 0 %}*{% endif %}{% endfor %}{% set total = people | length * 2 %}{{ total }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "1112*4",
+    "0",
+    "112"
+   ]
+  },
+  {
+   "template": "{% for n in notes %}{{ loop.index + 10 }}{% if loop.index % 2 == 0 %}*{% endif %}{% endfor %}{% set total = people | length * 2 %}{{ total }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "1112*4",
+    "0",
+    "112"
+   ]
+  },
+  {
+   "template": "{% for n in notes %}{{ loop.index + 10 }}{% if loop.index % 2 == 0 %}*{% endif %}{% endfor %}{% set total = people | length * 2 %}{{ total }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "1112*4",
+    "0",
+    "112"
    ]
   }
  ]

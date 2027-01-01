@@ -94,7 +94,7 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template that includes itself, through b.j2");
     expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
-      ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
+      ["{% if a | groupby('x') %}A{% endif %}", "{% if a | groupby('x') %}"],
       ["{% if a | filesizeformat == 3 %}A{% endif %}", "{% if a | filesizeformat == 3 %}"],
       ["{% if a | upper('x') %}A{% endif %}", "{% if a | upper('x') %}"],
       ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
@@ -103,7 +103,7 @@ describe("a prompt file in Jinja", () => {
       ["{% if a %}A", "no {% endif %}"],
       ["{% for a in b %}A", "no {% endfor %}"],
       ["{% for a in b[::2] %}A{% endfor %}", "{% for a in b[::2] %}"],
-      ["{% for a in b if a + 1 %}A{% endfor %}", "{% for a in b if a + 1 %}"],
+      ["{% for a in b if a | groupby('x') %}A{% endfor %}", "{% for a in b if a | groupby('x') %}"],
       ["{% for a, c in b.items()[:2] %}A{% endfor %}", "{% for a, c in b.items()[:2] %}"],
       ["{% if a %}A{% endfor %}", "{% endfor %}"],
       ["A{% endif %}", "{% endif %}"],

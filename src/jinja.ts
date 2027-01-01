@@ -16,6 +16,10 @@ type Expression =
   | { kind: "text"; text: string }
   /** 3, true or none, written in the template. */
   | { kind: "constant"; value: number | boolean | null }
+  /** count + 1, "%s of %d" % (a, b); a minus before a value is 0 - value */
+  | { kind: "sum"; sign: "+" | "-" | "*" | "/" | "//" | "%" | "**"; left: Expression; right: Expression }
+  /** 1 < count < 5 */
+  | { kind: "all"; of: Expression[] }
   /** notes[:3], text[-200:], list[::-1] */
   | { kind: "part"; of: Expression; ends: (Expression | undefined)[] }
   | { kind: "not"; of: Expression }
@@ -29,7 +33,7 @@ type Expression =
   /** "it took " ~ seconds ~ " s" */
   | { kind: "glue"; parts: Expression[] }
   /** ["a", b] and { "a": b }, in a {% set %} */
-  | { kind: "list"; items: Expression[] }
+  | { kind: "list"; items: Expression[]; pair?: boolean }
   | { kind: "map"; entries: [string, Expression][] }
   /** reasons[status], and reasons.get(status, "none") with the other text in `or` */
   | { kind: "item"; of: Expression; key: Expression; or?: Expression }
@@ -137,7 +141,7 @@ const unquoted = (text: string): string =>
     one !== undefined ? (ESCAPES[one] ?? all) : String.fromCodePoint(octal ? parseInt(octal, 8) : parseInt(x ?? u ?? long, 16)),
   );
 
-const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|[()<>|,[\]{}:~=.])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|\/\/|\*\*|[()<>|,[\]{}:~=.+\-*/%])|(\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
@@ -180,26 +184,21 @@ function expressionOf(text: string): Expression | undefined {
   const compared = (): Expression | undefined => {
     const left = glued();
     if (!left) return undefined;
-    if (take("is")) {
-      const not = !!take("not");
-      const name = words[at]?.kind === "name" ? words[at++].text : "";
-      const known = /^(?:un)?defined$/.test(name);
-      if (known ? left.kind !== "name" : !Object.hasOwn(TESTS, name)) return undefined;
-      if (known) return { kind: "is", of: left, test: "defined", not: not !== (name === "undefined") };
-      if (TESTS[name].length < 2) return { kind: "is", of: left, test: name, not };
-      // is divisibleby(3), is divisibleby 3
-      const other = single();
-      return other && { kind: "is", of: left, test: name, with: other, not };
-    }
     const without = words[at]?.text === "not" && words[at + 1]?.text === "in" && !!take("not");
     if (take("in")) {
       const list = take("[") ? listed() : glued();
       return list && { kind: "in", of: left, list, not: without };
     }
-    const sign = take("==", "!=", "<", ">", "<=", ">=");
-    if (!sign) return left;
-    const right = glued();
-    return right && { kind: sign === "==" ? "same" : sign === "!=" ? "differs" : (sign as "<"), left, right };
+    // 1 < count < 5 asks both
+    const asked: Expression[] = [];
+    for (let before = left; ; ) {
+      const sign = take("==", "!=", "<", ">", "<=", ">=");
+      if (!sign) return asked.length > 1 ? { kind: "all", of: asked } : (asked[0] ?? left);
+      const right = glued();
+      if (!right) return undefined;
+      asked.push({ kind: sign === "==" ? "same" : sign === "!=" ? "differs" : (sign as "<"), left: before, right });
+      before = right;
+    }
   };
   /** The items of ["a", "b"] or (", "), after its bracket. */
   const listed = (end = "]"): Expression[] | undefined => {
@@ -211,16 +210,37 @@ function expressionOf(text: string): Expression | undefined {
     }
     return items;
   };
-  const glued = (): Expression | undefined => {
-    const first = value();
+  /** Values with one of these signs between them, from left to right. */
+  const reckoned = (next: () => Expression | undefined, ...signs: string[]): Expression | undefined => {
+    let left = next();
+    while (left) {
+      const sign = take(...signs) as "+" | undefined;
+      if (!sign) return left;
+      const right = next();
+      left = right && { kind: "sum", sign, left, right };
+    }
+    return left;
+  };
+  // in Jinja + and - bind least, then ~, then * and /, and ** most
+  const glued = () => reckoned(tied, "+", "-");
+  const times = () => reckoned(raised, "*", "/", "//", "%");
+  const raised = () => reckoned(value, "**");
+  const tied = (): Expression | undefined => {
+    const first = times();
     if (!first || words[at]?.text !== "~" || words[at].kind !== "sign") return first;
     const parts = [first];
     while (take("~")) {
-      const part = value();
+      const part = times();
       if (!part) return undefined;
       parts.push(part);
     }
     return { kind: "glue", parts };
+  };
+  const negative = (): Expression | undefined => {
+    if (!take("-")) return single();
+    const of = negative();
+    if (of?.kind === "constant" && typeof of.value === "number" && of.value) return { kind: "constant", value: -of.value };
+    return of && { kind: "sum", sign: "-", left: { kind: "constant", value: 0 }, right: of };
   };
   /** The entries of { "a": 1 }, after its bracket. */
   const mapped = (): [string, Expression][] | undefined => {
@@ -271,8 +291,23 @@ function expressionOf(text: string): Expression | undefined {
     }
     return given;
   };
+  /** What comes after a value and its filters: is number, is not divisibleby(3) */
+  const tested = (of: Expression): Expression | undefined => {
+    if (take("is")) {
+      const not = !!take("not");
+      const name = words[at]?.kind === "name" ? words[at++].text : "";
+      const known = /^(?:un)?defined$/.test(name);
+      if (known ? of.kind !== "name" : !Object.hasOwn(TESTS, name)) return undefined;
+      if (known) return tested({ kind: "is", of, test: "defined", not: not !== (name === "undefined") });
+      if (TESTS[name].length < 2) return tested({ kind: "is", of, test: name, not });
+      // is divisibleby(3), is divisibleby 3
+      const other = single();
+      return other && tested({ kind: "is", of, test: name, with: other, not });
+    }
+    return of;
+  };
   const value = (): Expression | undefined => {
-    let of = single();
+    let of = negative();
     while (of && take("|")) {
       let name = words[at]?.kind === "name" ? words[at++].text : "";
       if (name === "map" && words[at + 1]?.text === "attribute") name = "map(attribute)";
@@ -281,11 +316,15 @@ function expressionOf(text: string): Expression | undefined {
       if (!given || given.length > FILTERS[name].length - 1) return undefined;
       of = { kind: "filter", name, of, with: given };
     }
-    return of;
+    return of && tested(of);
   };
   const single = (): Expression | undefined => {
     if (take("(")) {
       const inside = chosen();
+      if (inside && take(",")) {
+        const more = listed(")");
+        return more && { kind: "list", items: [inside, ...more], pair: true };
+      }
       return inside && take(")") ? picked(inside) : undefined;
     }
     if (take("[")) {
@@ -354,7 +393,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       }
       at++;
       if (kind === "value" && /^super\s*\(/.test(text)) throw new JinjaError("a template with {{ super() }}, which only the app fills in");
-      const of = kind === "value" && (!/^\w+(?:\.\w+)*$/.test(text) || /^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text)) ? expressionOf(text) : undefined;
+      const of = kind === "value" && (!/^[A-Za-z_]\w*(?:\.\w+)*$/.test(text) || /^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text)) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     const open = ends && (ends === IF_ENDS ? "if" : /end(\w+)/.exec(ends.source)![1]);
@@ -453,6 +492,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
     else if (e.kind === "not") asked(e.of, own);
     else if (e.kind === "is") for (const each of [e.of, ...(e.with ? [e.with] : [])]) asked(each, own);
     else if (e.kind === "glue") for (const each of e.parts) asked(each, own);
+    else if (e.kind === "all") for (const each of e.of) asked(each, own);
     else if (e.kind === "list") for (const each of e.items) asked(each, own);
     else if (e.kind === "map") for (const [, each] of e.entries) asked(each, own);
     else if (e.kind === "item") for (const each of [e.of, e.key, ...(e.or ? [e.or] : [])]) asked(each, own);
@@ -545,7 +585,7 @@ const pairsOf = (map: object): unknown[] =>
 
 /** A list or map as Python prints it, ['a', 1, True], which is what a model is sent for {{ user.tags }}. */
 function python(value: unknown): string {
-  if (Array.isArray(value)) return PAIRS.has(value) ? `(${value.map(python).join(", ")})` : `[${value.map(python).join(", ")}]`;
+  if (Array.isArray(value)) return PAIRS.has(value) ? `(${value.map(python).join(", ")}${value.length === 1 ? "," : ""})` : `[${value.map(python).join(", ")}]`;
   if (value && typeof value === "object") return `{${Object.entries(value).map(([k, v]) => `${python(k)}: ${python(v)}`).join(", ")}}`;
   if (typeof value !== "string") return printed(value ?? null);
   const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
@@ -670,6 +710,43 @@ const numeric = (value: unknown, filter: string): number => {
   return n;
 };
 
+/** What + - * / // % and ** make of two values, as Python does: 7 / 2 is 3.5, 7 // 2 is 3, "a" + "b" is "ab". */
+function reckon(sign: string, left: unknown, right: unknown): unknown {
+  const wrong = (): never => {
+    throw new JinjaError(`the prompt reckons ${JSON.stringify(left)} ${sign} ${JSON.stringify(right)}, which Python refuses`);
+  };
+  if (sign === "+" && Array.isArray(left) && Array.isArray(right)) return [...left, ...right];
+  const [a, b] = [left, right].map((side) => numberOf(side) ?? (typeof side === "boolean" ? Number(side) : undefined));
+  if (sign === "%" && typeof left === "string" && a === undefined) return formatted(left, right);
+  if (a === undefined || b === undefined) {
+    // a text and a number that a case gives as text can't be told apart from two texts, and Python refuses the first
+    if (sign === "+" && typeof left === "string" && typeof right === "string" && a === undefined && b === undefined) return left + right;
+    if (sign === "+" && typeof left === "string" && typeof right === "string") return left + right;
+    if (sign === "*" && typeof left === "string" && a === undefined && typeof b === "number" && Number.isInteger(b)) return left.repeat(Math.max(b, 0));
+    return wrong();
+  }
+  if (/^(?:\/|\/\/|%)$/.test(sign) && b === 0) return wrong();
+  const floats = [left, right].some(isDecimal);
+  const n = sign === "+" ? a + b : sign === "-" ? a - b : sign === "*" ? a * b : sign === "/" ? a / b : sign === "//" ? Math.floor(a / b) : sign === "%" ? a - b * Math.floor(a / b) : a ** b;
+  if (!Number.isFinite(n)) return wrong();
+  return floats || sign === "/" || (sign === "**" && b < 0) ? decimal(n) : n;
+}
+
+/** "%s has %d" % (name, count), and the filter of that name: %s, %d, %f and %.2f. */
+function formatted(text: string, given: unknown): string {
+  const values = Array.isArray(given) ? [...given] : [given];
+  const out = text.replace(/%(?:(%)|(0?)(\d*)(?:\.(\d+))?([sdif])|([\s\S]?))/g, (all, percent, zero, width, digits, kind) => {
+    if (percent) return "%";
+    if (!kind) throw new JinjaError(`the prompt fills in ${JSON.stringify(text)}, where regressly can't read "${all}"`);
+    if (!values.length) throw new JinjaError(`the prompt fills in ${JSON.stringify(text)} with too few values`);
+    const value = values.shift();
+    const own = kind === "s" ? printed(value).slice(0, digits === undefined ? undefined : Number(digits)) : kind === "f" ? rounded(numeric(value, all), Number(digits ?? 6)).toFixed(Number(digits ?? 6)) : String(Math.trunc(numeric(value, all)));
+    return own.padStart(Number(width || 0), zero && kind !== "s" ? "0" : " ");
+  });
+  if (values.length) throw new JinjaError(`the prompt fills in ${JSON.stringify(text)} with too many values`);
+  return out;
+}
+
 /** The filters for numbers. */
 const NUMBERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
   // a text that is no number becomes 0, or what the filter is given for that
@@ -722,6 +799,7 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   },
   ...LISTS,
   ...NUMBERS,
+  format: (value, one, two, three, four) => formatted(printed(value), [one, two, three, four].filter((given) => given !== undefined)),
   truncate: (value, length, cut, end, leeway) => {
     const [text, most, close] = [[...printed(value)], Number(plain(length ?? 255)), printed(end ?? "...")];
     if (text.length <= most + Number(plain(leeway ?? 5))) return text.join("");
@@ -891,10 +969,17 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       }
       case "null":
         return null;
+      case "sum":
+        return reckon(e.sign, parsed(read(e.left, scope)), parsed(read(e.right, scope)));
+      case "all":
+        return e.of.every((each) => read(each, scope));
       case "glue":
         return e.parts.map((part) => printed(read(part, scope))).join("");
-      case "list":
-        return e.items.map((item) => read(item, scope));
+      case "list": {
+        const items = e.items.map((item) => read(item, scope));
+        if (e.pair) PAIRS.add(items);
+        return items;
+      }
       case "map":
         return Object.fromEntries(e.entries.map(([key, to]) => [key, read(to, scope)]));
       case "item": {
