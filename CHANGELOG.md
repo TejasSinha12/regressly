@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Python 3.12 strings with their own quotes in a placeholder, `f"Order {order["id"]}"`, are read whole, and so are the template strings of Python 3.14, `t"Hi {name}"`.
 - Code with braces inside a placeholder of a prompt, `{", ".join(f"- {r}" for r in rules)}` or `{json.dumps({"id": x})}`, is one var. Before, the rest of the code stayed in the prompt as text. A placeholder that only holds a text, like `${"```"}`, is that text.
 - `return parts.join("\n")` in JS or TS was read as a prompt of one line break when the list could not be read. It now says that the prompt is built with code.
 - A prompt gathered in a list is read from the code: `parts = [...]`, then `parts.append(...)` (or `.push()`, `.extend([...])`, `+= [...]`), then `"\n".join(parts)`. Lines added under a condition still need a copy.

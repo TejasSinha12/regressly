@@ -22,4 +22,13 @@ describe("code inside a placeholder", () => {
     expect(py(`f"Answer as {'\`\`\`'}json with {'{'}id{'}'}."`)).toMatchObject({ template: "Answer as ```json with {id}.", vars: [] });
     expect(ts('`Hi ${"a" + name}.`').vars).toHaveLength(1);
   });
+
+  it("may use the quotes of its own f-string, as Python 3.12 allows", () => {
+    expect(py(`f"Order {order["id"]} for {", ".join(names)}. Be kind."`).template).toBe("Order {{order}} for {{join_names}}. Be kind.");
+    expect(py(`f"As {{"id": {id}}}."`).template).toBe("As {");
+  });
+
+  it("is read in a template string of Python 3.14", () => {
+    expect(py(`t"You talk to {name}. Be kind."`)).toMatchObject({ template: "You talk to {{name}}. Be kind.", vars: ["name"] });
+  });
 });

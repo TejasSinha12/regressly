@@ -179,6 +179,27 @@ function pythonExprEnd(text: string, open: number): number | undefined {
   return undefined;
 }
 
+/**
+ * The index after an f-string that starts with `quote` at `i`. Since Python 3.12 the code in it may use the same quotes:
+ * f"Order {order["id"]}". Undefined when it has no placeholder that matters for it.
+ */
+function fStringEnd(source: string, i: number, quote: string): number | undefined {
+  for (let j = i + quote.length; j < source.length; j++) {
+    const c = source[j];
+    if (source.startsWith(quote, j)) return j + quote.length;
+    if (c === "\\") j++;
+    else if (c === "\n" && quote.length === 1) return undefined;
+    else if (c === "{" && source[j + 1] === "{") j++;
+    else if (c === "{") {
+      const close = pythonExprEnd(source, j);
+      // in older code a { may be closed nowhere: then the string ends at its quote, as before
+      if (close === undefined || (quote.length === 1 && source.slice(j, close).includes("\n"))) return undefined;
+      j = close;
+    }
+  }
+  return undefined;
+}
+
 /** The text of a placeholder that only holds a text or a number: ${"```"} in JS, where a template can't have ``` itself. */
 function constantIn(inside: string): string | undefined {
   if (/^\d+$/.test(inside)) return inside;
@@ -347,15 +368,15 @@ export function tokenize(source: string, language: Language, from = 0, to = sour
       continue;
     }
     if (language === "python") {
-      const m = /^([rRbBuUfF]{0,2})('''|"""|'|")/.exec(source.slice(i, i + 5));
+      const m = /^([rRbBuUfFtT]{0,2})('''|"""|'|")/.exec(source.slice(i, i + 5));
       if (m && (m[1] === "" || !/[\w]/.test(source[i - 1] ?? ""))) {
         const prefix = m[1].toLowerCase();
         const quote = m[2];
         const start = i;
         const bodyStart = i + m[0].length;
-        const end = endOf(source, i + m[1].length, quote, language);
+        const end = (/[ft]/.test(prefix) ? fStringEnd(source, i + m[1].length, quote) : undefined) ?? endOf(source, i + m[1].length, quote, language);
         const body = source.slice(bodyStart, end - quote.length);
-        tokens.push({ kind: "string", start, end, ...pythonTemplate(body, prefix.includes("r"), prefix.includes("f")) });
+        tokens.push({ kind: "string", start, end, ...pythonTemplate(body, prefix.includes("r"), /[ft]/.test(prefix)) });
         i = end;
         continue;
       }
