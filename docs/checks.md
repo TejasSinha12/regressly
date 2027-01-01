@@ -261,7 +261,8 @@ they work. The judge stays the same when you try another model with `--model`, s
 Other settings: `max-tokens` (default 16000), `effort` for Claude (`low` to `max`; left out for Haiku 4.5 and Sonnet 4.5,
 which don't have it), and `temperature` for
 OpenAI-compatible models (default 0; OpenAI's reasoning models only take their own temperature, so it is left out for
-them). A refused or cut-off answer fails its case with that reason.
+them). A refused or cut-off answer fails its case with that reason, and so does one that Claude could not fit into
+the [`output-schema`](test-files.md), which Opus 5.6 and Sonnet 5.6 report instead of sending an answer that breaks it.
 
 ## Your own checks
 

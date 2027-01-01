@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
+  instead of with whatever its checks made of half an answer.
 - Check `valid-tool-calls: true`: every call names a tool the model was offered, with arguments that fit that tool's schema. Finds the
   missing field and the number sent as text without writing a check for each tool.
 - `regressly import` turns promptfoo tests that share a chat (`_conversation`, by `conversationId`) into one case with `then:`.

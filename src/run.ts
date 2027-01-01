@@ -25,6 +25,7 @@ export interface CaseResult {
   error?: string;
   refused?: boolean;
   truncated?: boolean;
+  offSchema?: boolean;
   /** The answer came from the cache: no model call, no cost this time. */
   cached?: boolean;
   /** With --repeat: how many times the case ran, and how many of those passed. */
@@ -295,10 +296,16 @@ export function nextRequest(request: Request, answer: string, step: Step, vars: 
   };
 }
 
+const OFF_SCHEMA = "the model could not fit its answer into the output schema";
+
+/** An answer that stopped before it was done. An app uses nothing of it, so the tools it calls are not answered either. */
+export const stopped = (answer: Pick<Completion, "refused" | "truncated" | "offSchema">) => !!(answer.refused || answer.truncated || answer.offSchema);
+
 /** Why a chat can't go on after this answer, or undefined when it can. */
-export function chatEnd(answer: Pick<Completion, "text" | "refused" | "truncated" | "toolCalls">): string | undefined {
+export function chatEnd(answer: Pick<Completion, "text" | "refused" | "truncated" | "offSchema" | "toolCalls">): string | undefined {
   if (answer.refused) return "the model refused to answer";
   if (answer.truncated) return "the answer was cut off";
+  if (answer.offSchema) return OFF_SCHEMA;
   if (answer.toolCalls?.length) return `the model called ${answer.toolCalls.map((c) => c.name).join(", ")}, and the test doesn't say what the tool gives back. Add it under mock-tools`;
   return answer.text.trim() ? undefined : "the answer is empty";
 }
@@ -333,7 +340,7 @@ async function converse(job: Job, first: Request, options: RunOptions): Promise<
   for (;;) {
     const answer = await complete(job.provider, request, job.round, options);
     answers.push(answer);
-    const results = answer.refused || answer.truncated || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks);
+    const results = stopped(answer) || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks);
     // an app only says which tools it called, one after the other
     calls.push(...(answer.toolCalls ?? []).map((call, i) => ({ ...call, ...(results ? { result: results[i].result } : {}), ...(i && !isExec(job.provider.id) ? { together: true as const } : {}) })));
     if (!results) break;
@@ -387,13 +394,14 @@ async function ask(job: Job, request: Request, checks: Check[], options: RunOpti
     const cost = judged.length ? sum([job.provider.id === "echo" ? 0 : answer.cost, ...judged]) : answer.cost;
     if (answer.refused) results.unshift({ check: "answered", pass: false, reason: "the model refused to answer" });
     else if (answer.truncated) results.unshift({ check: "complete", pass: false, reason: "the answer was cut off at max-tokens" });
+    else if (answer.offSchema) results.unshift({ check: "output-schema", pass: false, reason: OFF_SCHEMA });
     // max-words and not-contains pass on nothing at all, so an empty answer needs its own verdict, unless a check asks for it
     else if (!answer.text.trim() && !answer.toolCalls?.length && !checks.some((c) => c.type === "equals" && !c.value.trim())) {
       results.unshift({ check: "answered", pass: false, reason: "the answer is empty" });
     }
     const mocks = isExec(job.provider.id) ? undefined : job.suite.cases[job.index].mocks;
     const rounds = mocks ? (sent.toolResults ?? []).slice(request.toolResults?.length ?? 0).filter((t) => !t.together).length + 1 : 0;
-    const gap = mocks && answer.open?.length && !answer.refused && !answer.truncated ? stuck(answer.open, mocks, rounds) : undefined;
+    const gap = mocks && answer.open?.length && !stopped(answer) ? stuck(answer.open, mocks, rounds) : undefined;
     if (gap) results.unshift(gap);
     // without its judge a case has no verdict, so it must not count as broken; unless another check failed anyway
     const unjudged = graded.find((g) => g.error)?.error;
@@ -411,6 +419,7 @@ async function ask(job: Job, request: Request, checks: Check[], options: RunOpti
       cost,
       refused: answer.refused,
       truncated: answer.truncated,
+      ...(answer.offSchema ? { offSchema: true } : {}),
       cached: answer.cached,
     };
     return { result, request: sent, open: answer.open };
@@ -474,6 +483,7 @@ function joinChat(parts: Answered[], count: number, said: string[]): Answered {
     cost: sum(asked.map((p) => p.cost)),
     refused: parts.some((p) => p.refused) || undefined,
     truncated: parts.some((p) => p.truncated) || undefined,
+    ...(parts.some((p) => p.offSchema) ? { offSchema: true } : {}),
     cached: asked.every((p) => p.cached) || undefined,
   };
 }

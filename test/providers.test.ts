@@ -123,6 +123,14 @@ describe("anthropic provider", () => {
     expect((await anthropicProvider("claude-opus-5-5", client).complete(request)).truncated).toBe(true);
   });
 
+  it("says when Claude could not fit its answer into the schema", async () => {
+    reply = { status: 200, body: message('{"priority": "hi', "schema_enforcement_failed") };
+    const out = await anthropicProvider("claude-opus-5-6", client).complete(request);
+    expect(out).toMatchObject({ offSchema: true, outputTokens: 500 });
+    reply = { status: 200, body: message("{}") };
+    expect(await anthropicProvider("claude-opus-5-6", client).complete(request)).not.toHaveProperty("offSchema");
+  });
+
   it("offers tools and returns the calls the model made, with their arguments", async () => {
     const tools = [{ name: "get_order", description: "Look up an order", schema: { type: "object", properties: { order_id: { type: "string" } } } }];
     reply = {

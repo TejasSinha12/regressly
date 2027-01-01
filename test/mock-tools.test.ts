@@ -82,6 +82,10 @@ describe("mock-tools", () => {
     expect(c.checks[0]).toEqual({ check: "finished", pass: false, reason: "the model still calls tools after 20 rounds of them" });
     // a model that was cut off or refused has its own verdict
     expect((await only(ORDER, says({ truncated: true, toolCalls: [call("find")] }))).checks[0].check).toBe("complete");
+    // nor is a tool answered whose arguments came with an answer that never fit the schema
+    const off = says({ offSchema: true, toolCalls: [call("find")] });
+    expect((await only(ORDER, off)).checks[0]).toEqual({ check: "output-schema", pass: false, reason: "the model could not fit its answer into the output schema" });
+    expect(off.sent).toHaveLength(1);
   });
 
   it("a case's own results win over the file's", async () => {

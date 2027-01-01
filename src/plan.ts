@@ -5,7 +5,7 @@ import { type Prices } from "./config.js";
 import { isExec } from "./exec.js";
 import { azureUrl, type Completion, type Request } from "./providers.js";
 import { formatCost } from "./report.js";
-import { chatEnd, MAX_ROUNDS, mockResults, nextRequest, requestOf, withPrice } from "./run.js";
+import { chatEnd, MAX_ROUNDS, mockResults, nextRequest, requestOf, stopped, withPrice } from "./run.js";
 import { checksFor, type Suite } from "./suite.js";
 
 /** What a run would do with one model. */
@@ -83,7 +83,7 @@ export async function planRun(suites: Suite[], modelsOf: (s: Suite) => string[],
               answer = saved;
               known = !!saved;
               if (!saved && c.mocks?.length && !isExec(model)) plan.mocked = true;
-              const results = saved && !saved.refused && !saved.truncated && calls <= MAX_ROUNDS && !isExec(model) ? mockResults(saved, c.mocks) : undefined;
+              const results = saved && !stopped(saved) && calls <= MAX_ROUNDS && !isExec(model) ? mockResults(saved, c.mocks) : undefined;
               if (!results) break;
               request = { ...request, toolResults: [...(request.toolResults ?? []), ...results] };
             }

@@ -15,6 +15,8 @@ export interface Completion {
   refused?: boolean;
   /** The answer hit the token limit and was cut off. */
   truncated?: boolean;
+  /** The model never got its answer into the output schema, and the API gave up on it (Claude's "schema_enforcement_failed"). */
+  offSchema?: boolean;
   /** The tools the model asked to call, in order, with the arguments it chose. */
   toolCalls?: ToolCall[];
   /**
@@ -239,6 +241,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           ms: Math.round(performance.now() - start),
           refused: response.stop_reason === "refusal" || undefined,
           truncated: response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded" || undefined,
+          ...(response.stop_reason === "schema_enforcement_failed" ? { offSchema: true } : {}),
           ...(toolCalls.length ? { toolCalls, message: response.content } : {}),
         };
       } catch (error) {
