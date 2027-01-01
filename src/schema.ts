@@ -20,6 +20,15 @@ const KEYWORDS = new Set([
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType",
 ]);
 
+/** An address as mail servers take it: dots only between parts, a domain of proper labels. A name without a dot, joe@example, is not one in an answer. */
+function isEmail(text: string): boolean {
+  const m = /^(?:[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+)*|"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[\x20-\x7e])*")@(.+)$/u.exec(text);
+  if (!m) return false;
+  const address = /^\[(?:(ipv6:)(.+)|(.+))\]$/i.exec(m[1]);
+  if (address) return address[1] ? isIPv6(address[2]) : isIPv4(address[3]);
+  return /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?$/u.test(m[1]);
+}
+
 /** A real calendar day, so 2026-02-30 is not a date. */
 function isDate(text: string): boolean {
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text);
@@ -35,7 +44,7 @@ const FORMATS: Record<string, (text: string) => boolean> = {
   time: isTime,
   "date-time": (text) => /^.{10}[T ]/i.test(text) && isDate(text.slice(0, 10)) && isTime(text.slice(11)),
   duration: (text) => /^P(?=.)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/.test(text),
-  email: (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text),
+  email: isEmail,
   hostname: (text) => text.length <= 253 && /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/i.test(text),
   uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text),
   uuid: (text) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(text),
