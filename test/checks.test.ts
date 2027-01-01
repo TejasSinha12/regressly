@@ -453,3 +453,8 @@ describe("sentences", () => {
 it("writes small and large amounts as a person would", () => {
   expect([0.0042, 1.5, 0.0000012, 5e-7, 1234.4, 100, 0].map(dollars)).toEqual(["$0.0042", "$1.5", "$0.0000012", "$0.0000005", "$1234", "$100", "$0"]);
 });
+
+it("reads JSON in a fence on one line", () => {
+  expect(run({ "json-field": { path: "a", equals: 1 } }, '```json {"a": 1}```').pass).toBe(true);
+  expect(run({ json: true }, '```{"a": 1} or {"a": 2}```').pass).toBe(false);
+});

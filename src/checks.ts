@@ -595,7 +595,8 @@ export function sentences(text: string): string[] {
 /** Models often wrap JSON in a ```json fence. Accept that, since apps usually strip it too. */
 export function extractJson(text: string): unknown {
   const fenced = /^\s*(```+|~~~+)[ \t]*(?:json[5c]?)?[ \t]*\r?\n([\s\S]*?)\r?\n?\1\s*$/i.exec(text);
-  return JSON.parse((fenced ? fenced[2] : text).replace(/^\uFEFF/, ""));
+  const line = fenced ? undefined : /^\s*```(?:json[5c]?)?[ \t]*([[{].*[\]}])[ \t]*```\s*$/i.exec(text);
+  return JSON.parse((fenced ? fenced[2] : line ? line[1] : text).replace(/^\uFEFF/, ""));
 }
 
 /** "ticket.tags[0]" or "$.ticket.tags[0]" -> ["ticket", "tags", 0]. Keys with dots or spaces: ["my key"]. */
