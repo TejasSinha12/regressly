@@ -20,6 +20,12 @@ describe("made-up numbers", () => {
     expect(numbers("2.5 stars", "2.50 stars")).toEqual([]);
   });
 
+  it("reads the numbers a prompt has in words", () => {
+    expect(numbers("24 hours, 3rd floor, 12 eggs, 99 items", "within twenty-four hours, on the third floor, a dozen eggs, ninety-nine items")).toEqual([]);
+    expect(numbers("45 days", "forty days, five people")).toEqual(["45"]);
+    expect(numbers("34", "thirty or four")).toEqual(["34"]);
+  });
+
   it("does not take one number for another", () => {
     expect(numbers("35 and 1.5 and 12", "3,5 and 15 and 1.2")).toEqual(["35", "1.5", "12"]);
     expect(numbers("version 1.2.3", "version 1.2.4")).toEqual(["1.2.3"]);

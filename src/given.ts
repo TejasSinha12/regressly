@@ -36,7 +36,20 @@ export const siteOf = (link: string) => sameLink(link).split(/[/?#]/)[0].replace
 
 const WORDS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
 const TENS = "thirty forty fifty sixty seventy eighty ninety".split(" ");
-const NUMBER_WORDS = new Map([...WORDS.map((w, i) => [w, String(i)] as const), ...TENS.map((w, i) => [w, String(30 + 10 * i)] as const)]);
+const ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" ");
+const NUMBER_WORDS = new Map([...WORDS.map((w, i) => [w, i] as const), ...TENS.map((w, i) => [w, 30 + 10 * i] as const), ...ORDINALS.map((w, i) => [w, i + 1] as const), ["dozen", 12] as const]);
+
+/** The numbers a text has in words: three, third, twenty-four. */
+function wordNumbers(text: string): string[] {
+  const words = [...text.toLowerCase().matchAll(/\p{L}+/gu)].map((m) => ({ n: NUMBER_WORDS.get(m[0]), at: m.index, end: m.index + m[0].length }));
+  return words.flatMap(({ n, at }, i) => {
+    if (n === undefined) return [];
+    const before = words[i - 1];
+    // twenty-four, or twenty four, which may also be two numbers
+    const joined = before?.n !== undefined && before.n >= 20 && before.n % 10 === 0 && n > 0 && n < 10 && /^[-\u2010\u2011 ]$/.test(text.slice(before.end, at));
+    return joined ? [String(n), String(before.n! + n)] : [String(n)];
+  });
+}
 
 /** ٣ and ३ are both 3. The digits of a script follow each other, so the first one before it that isn't a digit gives the value. */
 function plainDigits(text: string): string {
@@ -79,7 +92,7 @@ export function madeUp(answer: string, given: string, kinds: Kind[]): string[] {
   if (kinds.includes("numbers")) {
     const known = new Set(numbersIn(given).flatMap(readings));
     // "three days" in the prompt is a fair "3 days" in the answer
-    for (const word of given.toLowerCase().match(/\p{L}+/gu) ?? []) if (NUMBER_WORDS.has(word)) known.add(NUMBER_WORDS.get(word)!);
+    for (const n of wordNumbers(given)) known.add(n);
     // the numbers of a list are the answer's own, and a link is looked at as a link
     const text = answer.replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1");
     out.push(...numbersIn(text).filter((n) => !readings(n).some((r) => known.has(r))));

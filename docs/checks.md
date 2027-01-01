@@ -237,7 +237,8 @@ expect:
 ```
 
 Every number, link and address in the answer must be somewhere in what the model was sent: the system prompt, the chat so far, the
-prompt, tool results. `1,200.00` and `1200` are the same number, `three` in the prompt allows `3` in the answer, and the numbers of a list
+prompt, tool results. `1,200.00` and `1200` are the same number, `three`, `third` or
+`twenty-four` in the prompt allows `3` or `24` in the answer, and the numbers of a list
 (`1.`, `2.`) don't count. Leave `numbers` out when the answer is meant to calculate or count, or to know things the prompt doesn't say.
 
 With `exec:` models, only what the test sends is known, not what your app looked up.
