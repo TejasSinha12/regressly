@@ -1070,6 +1070,10 @@
           "description": "The answer is plain text: no **bold**, headings, bullets, code, links or tables. Numbered lists are fine.",
           "const": true
         },
+        "no-placeholders": {
+          "description": "The answer has nothing left to fill in, such as [Your Name] or {{order_id}}.",
+          "const": true
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",
