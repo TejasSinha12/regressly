@@ -1,7 +1,7 @@
 /**
- * Prompt files written in Jinja, for a test that says jinja: true. Most of the Jinja prompts in 46 real apps use nothing
- * but {{ name }}, {% if %} / {% elif %} / {% else %} and {% for x in list %}, and those are filled in here as Jinja does
- * with its own defaults, and {% set name = ... %} too. Any other tag is refused by name, so a prompt never reaches the model half filled in.
+ * Prompt files written in Jinja, for a test that says jinja: true. They are filled in as Jinja does with its own defaults,
+ * which test/fixtures/jinja/texts.json holds for some fifty templates (scripts/jinja-texts.py). A tag that isn't known is
+ * refused by name, and a value that can't be read is a var of that very name, so a prompt never reaches the model half filled in.
  */
 
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";

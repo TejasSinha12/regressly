@@ -39,17 +39,22 @@ A prompt file that starts with settings between `---` lines (an agent's `name:` 
 the app leaves them out: `{ file: ../agents/reviewer.md, front-matter: false }`. `regressly scan` prints that line for you.
 
 For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }`. Each case's vars choose the parts:
-`{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% elif tone == "warm" %}`, `{% else %}`, `not`, `and`, `or`,
-`in`, `<`, `| length` and `is defined` work too. `{% for note in notes %}` repeats its part for each item of a list in the case
-(`notes: [{ title: Late parcel }, { title: Refund }]`). The filters `join`, `length`, `default`, `tojson` (and `tojson(indent=2)`), `indent`,
-`upper`, `lower`, `trim`, `title`, `capitalize`, `replace`, `first`, `last`, `safe` and `escape` do what they do in Jinja; `{{ day | wordwrap }}`, with any other, is a var of that very name. White space is
+`{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% for note in notes %}` repeats its part for each item of a
+list in the case (`notes: [{ title: Late parcel }, { title: Refund }]`).
+
+Nearly all of Jinja is filled in, and the tests compare it with the real one: conditions, loops with `loop.index` and its kin,
+`{% set %}`, `{% with %}`, macros, `{% include "system/rules.md" %}`, `{% import %}`, `{% extends "base.md.j2" %}` with its blocks,
+sums such as `{{ loop.index + 1 }}`, parts of a list (`notes[:3]`), the filters for texts, numbers and lists
+(`users | map(attribute="name") | join(", ")`), tests such as `is number`, and Python's methods (`name.strip()`). The few filters
+left (`wordwrap`, `groupby`) and a function of the app's own, `{{ now() }}`, are a var of that very name. `{% call %}` and
+`{{ super() }}` are refused: test the finished text of such a prompt.
+
+Two things a test can't know: a case's vars are text, so `{{ vip }}` prints `true` where Python prints `True`, and a whole list,
+`{{ notes }}`, is written as JSON. White space is
 kept as Jinja does by default. When the app's Jinja `Environment` sets `trim_blocks` or `lstrip_blocks`, say so, or the test
 gets empty lines the app doesn't send: `jinja: { trim-blocks: true, lstrip-blocks: true }`. `regressly scan` prints
-this for you when it finds the settings in the code. `{% include "system/rules.md" %}`
-is read from the file's own folder or one above it. `{{ tone if tone else "calm" }}`, `{% set who = name ~ "!" %}`
-(also with a list or a map) and `words[tone]` are filled in too, and
-`{% raw %}` keeps its part as written. `{% with %}`, `{% block %}` and `{% extends "base.md.j2" %}` work too. A file with macros
-or `{{ super() }}` is refused: test its finished text.
+this for you when it finds the settings in the code. An included file
+is read from the prompt file's own folder or one above it.
 
 For a prompt in a **YAML or JSON config file**, name the keys that lead to it. CrewAI keeps its prompts this way:
 
@@ -197,7 +202,7 @@ a new prompt without a test doesn't go unnoticed. A test that holds a copy of th
 It also lists prompts kept in files of their own, such as `prompts/triage.md`, `query.prompt` or `system_prompt.txt`, with
 their `{{placeholders}}` or `{placeholders}`, and prompts in YAML and JSON config files, such as the tasks and agents of a
 CrewAI app. Code, SQL, error messages and stand-ins of the tests that sit in strings are
-left out. Jinja templates get `jinja: true` in their line; for one with macros it says that a test needs the
+left out. Jinja templates get `jinja: true` in their line; for one that can't be filled in here it says that a test needs the
 finished text.
 
 On Vercel's [ai-chatbot](https://github.com/vercel/ai-chatbot) (TypeScript) it finds 9 prompts in `lib/ai` (plus 5 tools, see [Tool calls](#tool-calls)), including the
