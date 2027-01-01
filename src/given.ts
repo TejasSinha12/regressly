@@ -88,6 +88,19 @@ function readings(number: string): string[] {
   return [...new Set(out)];
 }
 
+const SCALES: Record<string, number> = { k: 3, thousand: 3, lakh: 5, lakhs: 5, m: 6, mn: 6, million: 6, crore: 7, crores: 7, cr: 7, b: 9, bn: 9, billion: 9, trillion: 12 };
+/** 1.5 million, $2M, 40k: a number and the word that makes it larger. A lower-case m or b is a meter or a byte. */
+const SCALED = /(?<![\d.,])(\d+(?:[.,]\d+)*)(?:[ \u00A0\u202F-]?([Tt]housand|[Ll]akhs?|[Cc]rores?|[Mm]illion|[Bb]illion|[Tt]rillion|[Mm]n|[Bb]n|[Cc]r)|([kKMB]))(?![\p{L}\p{N}])/gu;
+
+/** 1.5 million as 1500000, without the rounding errors of 1.1 * 1000000. */
+function inFull(number: string, scale: string): string[] {
+  return readings(number).flatMap((n) => {
+    const [whole, part = ""] = n.split(".");
+    const zeros = SCALES[scale.toLowerCase()] - part.length;
+    return /^\d+$/.test(whole + part) && zeros >= 0 ? [(whole + part).replace(/^0+(?=\d)/, "") + "0".repeat(zeros)] : [];
+  });
+}
+
 const numbersIn = (text: string) => plainDigits(text).match(/\d+(?:[.,'’]\d+)*/g) ?? [];
 
 /** What of these kinds the answer has and `given`, all the text the model was sent, has not. As written in the answer, each once. */
@@ -105,6 +118,7 @@ export function madeUp(answer: string, given: string, kinds: Kind[]): string[] {
     const known = new Set(numbersIn(given).flatMap(readings));
     // "three days" in the prompt is a fair "3 days" in the answer
     for (const n of wordNumbers(given)) known.add(n);
+    for (const [, n, word, letter] of plainDigits(given).matchAll(SCALED)) for (const full of inFull(n, word ?? letter)) known.add(full);
     // "5 pm" in the prompt is a fair "17:00" in the answer
     const times = new Set([...plainDigits(given).matchAll(TIME)].flatMap(minutesOf));
     const timeKnown = (time: string, ...rest: unknown[]) => {
@@ -114,7 +128,7 @@ export function madeUp(answer: string, given: string, kinds: Kind[]): string[] {
       return minutesOf(match).some((t) => times.has(t)) || ((minute ?? "00") === "00" && readings(hour).some((h) => known.has(h)));
     };
     // the numbers of a list are the answer's own, and a link is looked at as a link
-    const text = plainDigits(answer).replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1").replace(TIME, (time, ...rest) => (timeKnown(time, ...rest) ? " " : time));
+    const text = plainDigits(answer).replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1").replace(SCALED, (all, n: string, word?: string, letter?: string) => (inFull(n, (word ?? letter)!).some((full) => known.has(full)) ? " " : all)).replace(TIME, (time, ...rest) => (timeKnown(time, ...rest) ? " " : time));
     out.push(...numbersIn(text).filter((n) => !readings(n).some((r) => known.has(r))));
   }
   return [...new Set(out)];

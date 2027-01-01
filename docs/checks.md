@@ -237,7 +237,8 @@ expect:
 ```
 
 Every number, link and address in the answer must be somewhere in what the model was sent: the system prompt, the chat so far, the
-prompt, tool results. `1,200.00` and `1200` are the same number, `three`, `third` or
+prompt, tool results. `1,200.00` and `1200` are the same number, as are
+`1.5 million` and `1,500,000`, `three`, `third` or
 `twenty-four` in the prompt allows `3` or `24` in the answer, `5pm` allows `17:00`, and the numbers of a list
 (`1.`, `2.`) don't count. Leave `numbers` out when the answer is meant to calculate or count, or to know things the prompt doesn't say.
 

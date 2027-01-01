@@ -26,6 +26,14 @@ describe("made-up numbers", () => {
     expect(numbers("34", "thirty or four")).toEqual(["34"]);
   });
 
+  it("knows 1.5 million, 40k and 2 crore in full, both ways", () => {
+    expect(numbers("$1.5 million, $1.5M, 40k users and 2 crore", "1,500,000 dollars, 40,000 users, ₹2,00,00,000")).toEqual([]);
+    expect(numbers("1,500,000 and 40,000 and 1100000", "$1.5 million, 40K and 1.1M")).toEqual([]);
+    expect(numbers("$1.6 million", "1,500,000 dollars")).toEqual(["1.6"]);
+    // 5 meters and 5 bytes are no millions
+    expect(numbers("5000000", "5m wide, 5b")).toEqual(["5000000"]);
+  });
+
   it("knows the same time in another spelling", () => {
     expect(numbers("Open 9:00 AM to 5:00 PM, or 09:00-17:00", "Open 9am-5pm")).toEqual([]);
     expect(numbers("until 5 p.m. or 5:30 PM", "until 17:00, on Friday 17:30")).toEqual([]);
