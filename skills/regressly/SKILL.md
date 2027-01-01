@@ -215,7 +215,8 @@ For files with `tools:`:
   writes its answer. `mock-tools: { get_order: { status: shipped } }` for every call, or by arguments, first fit wins:
   `get_order: [{ args: { order_id: "123" }, result: {...} }, { result: { error: not found } }]`. Tool checks see all calls, the other
   checks the final answer. Prefer it to `tool-results` when the choice of tools matters too. End each list with an entry without
-  `args`: a call that fits none fails the case. Leave out tools that act (a refund): the test stops there, and `tool-call` can check it.
+  `args`: a call that fits none fails the case. For a tool the agent asks again
+  until something is done: `check_refund: { in-turn: [{ result: pending }, { result: done }] }`. Leave out tools that act (a refund): the test stops there, and `tool-call` can check it.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the

@@ -162,7 +162,7 @@
       ]
     },
     "mock-tools": {
-      "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used.",
+      "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another.",
       "type": [
         "object",
         "null"
@@ -578,7 +578,7 @@
           }
         },
         "mock-tools": {
-          "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. A tool named here doesn't use the file's results.",
+          "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another. A tool named here doesn't use the file's results.",
           "type": [
             "object",
             "null"

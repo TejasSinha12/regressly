@@ -121,6 +121,27 @@ describe("mock-tools", () => {
     expect(await plan()).not.toHaveProperty("mocked");
   });
 
+  it("gives another result on a later call, also in the next message, and counts only calls that fit", async () => {
+    const status = (...turns: string[]) => `mock-tools: { get_order: [{ args: { id: 7 }, in-turn: [${turns.map((t) => `{ result: ${t} }`).join()}] }, { result: none }] }`;
+    const ask = { toolCalls: [call("get_order", { id: 7 })] };
+    const model = says({ toolCalls: [call("get_order", { id: 8 }), ...ask.toolCalls, ...ask.toolCalls] }, "Wait.", ask, ask, "Done.");
+    const cases = `[{ name: a, vars: { q: x, id: 7 }, tool-results: [{ call: get_order, args: { id: 7 }, result: old }], ${status("new", "pending", "done")}, expect: [{ contains: Wait }], then: [{ user: And now?, expect: [{ contains: Done }] }] }]`;
+    const c = await only(cases, model);
+    expect(c).toMatchObject({ pass: true });
+    expect(c.toolCalls!.map((t) => t.result)).toEqual(["none", "new", "pending", "done", "done"]);
+    // the plan follows the same results, or it would not find the saved answers
+    const dir = mkdtempSync(join(tmpdir(), "regressly-turns-"));
+    await only(cases, says({ toolCalls: ask.toolCalls }, ask, "Wait.", ask, "Done."), { cache: fileCache(dir) });
+    expect((await planRun([suite(cases)], () => ["fake:a"], { cacheDir: dir }))[0]).toMatchObject({ answers: 5, saved: 5 });
+  });
+
+  it("takes in-turn for every call of a tool, and keeps a result that only looks like it", () => {
+    const gives = (mocks: string) => parseSuite(`prompt: Hi\ntools: [{ name: a }]\ncases: [{ name: x, mock-tools: { a: ${mocks} }, expect: [{ contains: a }] }]`, "a.yaml").cases[0].mocks!.map((m) => m.gives.map((g) => g.result));
+    expect(gives("{ in-turn: [{ result: 1 }, { result: { in-turn: 2 } }] }")).toEqual([["1", '{"in-turn":2}']]);
+    expect(gives("{ in-turn: x, other: 1 }")).toEqual([['{"in-turn":"x","other":1}']]);
+    for (const bad of ["{ in-turn: [] }", "{ in-turn: [pending, done] }", "{ in-turn: [{ args: { a: 1 }, result: 1 }] }"]) expect(() => gives(bad), bad).toThrow(/mock-tools a: "in-turn" must be a list/);
+  });
+
   it("refuses what can't work", () => {
     const one = (mocks: string) => () => parseSuite(`prompt: Hi\ntools: [{ name: a }]\ncases: [{ name: x, mock-tools: ${mocks}, expect: [{ contains: a }] }]`, "a.yaml");
     expect(one("{ b: 1 }")).toThrow(/names "b", but the file's tools are a/);

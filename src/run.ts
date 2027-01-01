@@ -313,11 +313,24 @@ export function chatEnd(answer: Pick<Completion, "text" | "refused" | "truncated
 /** How often in a row the model may call tools. One that goes on after that is most likely going round in circles. */
 export const MAX_ROUNDS = 20;
 
-/** What the test gives back for these calls, made in one message; undefined when it has nothing for one of them. */
-export function mockResults(answer: Pick<Completion, "toolCalls" | "message">, mocks: Mock[] = []): ToolResult[] | undefined {
-  const results = (answer.toolCalls ?? []).map((call, i): ToolResult | undefined => {
-    const mock = mocks.find((m) => m.tool === call.name && (!m.args || calledWith(call, m.args)));
-    return mock && { ...call, result: mock.result, ...(i ? { together: true as const } : answer.message ? { message: answer.message } : {}) };
+/** Every tool call in a request that already has its result, the oldest first. */
+const callsIn = (r: Request): ToolCall[] => [...(r.history ?? []).flatMap((t) => t.toolResults ?? []), ...(r.toolResults ?? [])];
+
+/** The tool calls the model made in this run, without those the test began with. */
+export const madeSince = (start: Request, now: Request): ToolCall[] => callsIn(now).slice(callsIn(start).length);
+
+/**
+ * What the test gives back for these calls, made in one message; undefined when it has nothing for one of them. `before` are the
+ * calls the model made earlier, for a result that is not the same every time.
+ */
+export function mockResults(answer: Pick<Completion, "toolCalls" | "message">, mocks: Mock[] = [], before: ToolCall[] = []): ToolResult[] | undefined {
+  const mockFor = (call: ToolCall) => mocks.find((m) => m.tool === call.name && (!m.args || calledWith(call, m.args)));
+  const calls = answer.toolCalls ?? [];
+  const results = calls.map((call, i): ToolResult | undefined => {
+    const mock = mockFor(call);
+    if (!mock) return undefined;
+    const nth = mock.gives.length > 1 ? [...before, ...calls.slice(0, i)].filter((c) => mockFor(c) === mock).length : 0;
+    return { ...call, ...mock.gives[Math.min(nth, mock.gives.length - 1)], ...(i ? { together: true as const } : answer.message ? { message: answer.message } : {}) };
   });
   return results.length && results.every((r) => r !== undefined) ? results : undefined;
 }
@@ -333,14 +346,16 @@ interface Answer extends Completion {
 /** Ask the model, and as long as it calls tools the test has results for, give it those and ask again. */
 async function converse(job: Job, first: Request, options: RunOptions): Promise<{ answer: Answer; request: Request }> {
   // an app calls its own tools: what it reports has already happened
-  const mocks = isExec(job.provider.id) ? [] : job.suite.cases[job.index].mocks;
+  const c = job.suite.cases[job.index];
+  const mocks = isExec(job.provider.id) ? [] : c.mocks;
+  const start = requestOf(job.suite, c);
   let request = first;
   const answers: Answer[] = [];
   const calls: MadeCall[] = [];
   for (;;) {
     const answer = await complete(job.provider, request, job.round, options);
     answers.push(answer);
-    const results = stopped(answer) || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks);
+    const results = stopped(answer) || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks, madeSince(start, request));
     // an app only says which tools it called, one after the other
     calls.push(...(answer.toolCalls ?? []).map((call, i) => ({ ...call, ...(results ? { result: results[i].result } : {}), ...(i && !isExec(job.provider.id) ? { together: true as const } : {}) })));
     if (!results) break;

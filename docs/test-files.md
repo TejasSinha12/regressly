@@ -441,6 +441,9 @@ May 9." No real model was called.)*
 
 - A tool's result is text, `{ file: fixtures/order.json }`, or any other value, sent as JSON. A list of `{ args, result }`
   picks one by the arguments: the first that fits is used, `args` match as in `tool-call`, and one without `args` fits every call.
+- A tool whose answer changes, such as a job that is pending at first, has its results `in-turn:`, the last one for every later call:
+  `check_refund: { in-turn: [{ result: pending }, { result: done }] }`. It can have `args` beside it in a list, and then counts the
+  calls with these arguments.
 - `mock-tools:` stands at the top of the file or in a case. A tool named in the case doesn't use the file's results.
 - Tool checks see every call on the way. The other checks look at the answer after the last one, not at what the model says
   between its calls. Time and cost are those of all calls together.

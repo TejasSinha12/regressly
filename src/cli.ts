@@ -543,7 +543,10 @@ function sentLines(suite: Suite, c: Case): string[] {
   addFiles(request.attachments);
   add("user", request.prompt);
   for (const t of request.toolResults ?? []) add(`assistant called ${formatToolCall(t, Infinity)}, which returned`, t.result);
-  for (const m of c.mocks ?? []) add(`if the model calls ${m.tool}${m.args ? ` with ${JSON.stringify(m.args)}` : ""}, it gets`, m.result);
+  for (const m of c.mocks ?? []) {
+    const call = `if the model calls ${m.tool}${m.args ? ` with ${JSON.stringify(m.args)}` : ""}`;
+    m.gives.forEach((g, i) => add(`${call}${m.gives.length > 1 ? `, time ${i + 1}${i === m.gives.length - 1 ? " and later" : ""}` : ""}, it gets`, g.result));
+  }
   if (request.outputSchema) add("answer must fit the schema", request.outputSchema.name);
   const addChecks = (own: Check[]) => add("checks", [...suite.expect, ...own].map(describe).join("\n"));
   addChecks(c.expect);

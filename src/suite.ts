@@ -75,6 +75,11 @@ export interface Mock {
   tool: string;
   /** Only for calls with these arguments, matched as in a tool-call check. */
   args?: Record<string, unknown>;
+  /** What the first of these calls gets, the second, and so on. The last is for every later one. */
+  gives: Given[];
+}
+
+export interface Given {
   result: string;
 }
 
@@ -457,6 +462,9 @@ function resultText(value: unknown, vars: Record<string, string>, at: string, fi
   return typeof filled === "string" ? filled : JSON.stringify(filled);
 }
 
+/** The keys that say what a call gets; an entry has one of them. */
+const GIVES = ["result", "in-turn"];
+
 /**
  * `mock-tools:` what each tool gives back when the model calls it:
  *   mock-tools:
@@ -464,6 +472,7 @@ function resultText(value: unknown, vars: Record<string, string>, at: string, fi
  *     find_customer:                                    # or by the arguments; the first that fits is used
  *       - { args: { email: { icontains: "@acme.com" } }, result: { id: 7 } }
  *       - { result: { error: not found } }
+ *     check_refund: { in-turn: [{ result: pending }, { result: done }] }   # the first call, the second and every later one
  */
 function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], where: string, file: string, read: ReadText): Mock[] {
   if (value === undefined || value === null) return [];
@@ -472,10 +481,14 @@ function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], wh
     const at = `${where}, mock-tools ${tool}`;
     if (!tools.some((t) => t.name === tool)) throw new SuiteError(`${where}: "mock-tools" names "${tool}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
     // a list of other things is what the tool gives back, like search results
-    const byArgs = Array.isArray(given) && given.length > 0 && given.every((g) => isMap(g) && "result" in g && Object.keys(g).every((k) => k === "args" || k === "result"));
-    if (!byArgs) return [{ tool, result: resultText(given, vars, at, file, read) }];
-    return (given as { args?: unknown; result: unknown }[]).map(({ args, result }, i) => {
-      const nth = `${at}, result ${i + 1}`;
+    const entry = (g: unknown): g is Record<string, unknown> => isMap(g) && GIVES.filter((k) => k in g).length === 1 && Object.keys(g).every((k) => k === "args" || GIVES.includes(k));
+    const inTurn = isMap(given) && Object.keys(given).join() === "in-turn";
+    const byArgs = Array.isArray(given) && given.length > 0 && given.every(entry);
+    if (!byArgs && !inTurn) return [{ tool, gives: [{ result: resultText(given, vars, at, file, read) }] }];
+    return ((inTurn ? [given] : given) as Record<string, unknown>[]).map(({ args, ...gives }, i) => {
+      const nth = inTurn ? at : `${at}, result ${i + 1}`;
+      const turns = gives["in-turn"];
+      if (turns !== undefined && !(Array.isArray(turns) && turns.length && turns.every((t) => entry(t) && !("args" in t) && !("in-turn" in t)))) throw new SuiteError(`${nth}: "in-turn" must be a list of what each call gets, e.g. in-turn: [{ result: pending }, { result: done }]`);
       if (args !== undefined && !isMap(args)) throw new SuiteError(`${nth}: "args" must be a map of argument: value`);
       // filled as in a tool-call check, where a var that reads as a number also matches the number
       const wanted = args && ((fillEntry({ "tool-call": { name: tool, args } }, vars, new Set(Object.keys(vars)), nth) as { "tool-call": { args: Record<string, unknown> } })["tool-call"].args);
@@ -484,7 +497,7 @@ function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], wh
       } catch (error) {
         throw error instanceof CheckError ? new SuiteError(error.message) : error;
       }
-      return { tool, ...(wanted ? { args: wanted } : {}), result: resultText(result, vars, nth, file, read) };
+      return { tool, ...(wanted ? { args: wanted } : {}), gives: ((turns as Record<string, unknown>[] | undefined) ?? [gives]).map((g) => ({ result: resultText(g.result, vars, nth, file, read) })) };
     });
   });
 }
