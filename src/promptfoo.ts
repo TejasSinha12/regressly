@@ -28,9 +28,24 @@ const PROVIDERS: Record<string, string> = { anthropic: "anthropic", openai: "ope
 function modelOf(id: string): string | undefined {
   const [kind, ...rest] = id.split(":");
   if (id === "echo") return id;
+  if (kind === "bedrock") {
+    // which of Bedrock's APIs is asked makes no difference to the answer. Every model id has a dot: kb:, video: and others aren't models
+    const model = /^(?:converse:|runtime:chat:)?((?!arn:)[a-z0-9-]+\.[\w.:-]+)$/.exec(rest.join(":"))?.[1];
+    return model && `bedrock:${model}`;
+  }
+  if (kind === "vertex") {
+    const model = /^(?:chat:)?((claude|gemini)-[\w.@-]+)$/.exec(rest.join(":"));
+    return model ? `${model[2] === "claude" ? "vertex" : "gemini"}:${model[1]}` : undefined;
+  }
   if (["messages", "chat", "responses"].includes(rest[0]) && rest.length > 1) rest.shift();
   else if (["completion", "embedding", "embeddings", "image", "realtime", "assistant", "moderation"].includes(rest[0])) return undefined;
   return Object.hasOwn(PROVIDERS, kind) && rest[0] ? `${PROVIDERS[kind]}:${rest.join(":")}` : undefined;
+}
+
+/** What to know before a run about a model whose cloud is asked in another way here. */
+function cloudNote(id: string, model: string): string | undefined {
+  if (model.startsWith("bedrock:") && !model.includes("anthropic.")) return "regressly asks it through Bedrock's Chat Completions API with AWS_BEARER_TOKEN_BEDROCK; check in its model card that Bedrock offers it there";
+  return id.startsWith("vertex:") && model.startsWith("gemini:") ? "regressly asks Gemini through Google's Gemini API, with GEMINI_API_KEY, not through Vertex AI" : undefined;
 }
 
 /** A word as a shell reads it: in quotes when it has more than letters, digits and what paths use. */
@@ -369,7 +384,10 @@ export function fromPromptfoo(text: string, file: string, out: string, read: (pa
   const idOf = (p: { id: string; config: Dict }) => modelOf(p.id) ?? commandOf(p.id, relative(resolve("."), resolve(home, typeof p.config.basePath === "string" ? p.config.basePath : ".")).split(sep).join("/"));
   const models = [...new Set(providers.flatMap((p) => idOf(p) ?? []))];
   for (const p of providers) {
-    if (!idOf(p)) left.push(`provider ${p.id || "without an id"}: ${/^(?:python:|file:\/\/|golang:|ruby:)|\.(?:py|[cm]?[jt]s|rb|go)(?::\w+)?$/.test(p.id) ? "to test your own code, write a script that reads the prompt from standard input and prints the answer, and use model: exec:<command>" : "regressly has no such provider"}`);
+    const note = cloudNote(p.id, modelOf(p.id) ?? "");
+    if (note) left.push(`provider ${p.id}: ${note}`);
+    if (!idOf(p) && /^bedrock:.*\barn:/.test(p.id)) left.push(`provider ${p.id}: an ARN doesn't say which model is behind it; write model: bedrock:<the model's id>`);
+    else if (!idOf(p)) left.push(`provider ${p.id || "without an id"}: ${/^(?:python:|file:\/\/|golang:|ruby:)|\.(?:py|[cm]?[jt]s|rb|go)(?::\w+)?$/.test(p.id) ? "to test your own code, write a script that reads the prompt from standard input and prints the answer, and use model: exec:<command>" : "regressly has no such provider"}`);
     else if (!modelOf(p.id)) left.push(`provider ${p.id}: the command gets the prompt as its argument, as in promptfoo, but not the options and context after it`);
   }
   const first = providers.find((p) => idOf(p))?.config ?? {};

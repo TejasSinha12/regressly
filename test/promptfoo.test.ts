@@ -104,6 +104,19 @@ describe("fromPromptfoo", () => {
     expect(odd.left).toEqual([expect.stringContaining("(_conversation): write them as the messages of one case")]);
   });
 
+  it("knows the clouds' models, and says what is asked in another way", () => {
+    const of = (id: string) => {
+      const [m] = made(`prompts: ['{{q}}']\nproviders: ['${id}']\ntests: [{ vars: { q: hi }, assert: [{ type: contains, value: a }] }]`);
+      return [/^model: (.*)$/m.exec(m.text)?.[1].replace(/^"|"$/g, ""), m.left.length];
+    };
+    expect(of("bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0")).toEqual(["bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0", 0]);
+    expect(of("bedrock:converse:us.anthropic.claude-sonnet-5")).toEqual(["bedrock:us.anthropic.claude-sonnet-5", 0]);
+    expect(of("bedrock:runtime:chat:openai.gpt-oss-120b-1:0")).toEqual(["bedrock:openai.gpt-oss-120b-1:0", 1]);
+    expect(of("vertex:claude-sonnet-5-5")).toEqual(["vertex:claude-sonnet-5-5", 0]);
+    expect(of("vertex:chat:gemini-3.8-flash")).toEqual(["gemini:gemini-3.8-flash", 1]);
+    for (const id of ["bedrock:kb:us.anthropic.claude-sonnet-5", "bedrock:video:luma.ray-v2:0", "bedrock:converse:arn:aws:bedrock:us-east-1:1:application-inference-profile/claude", "vertex:live:gemini-3.8-live"]) expect(of(id), id).toEqual([undefined, 1]);
+  });
+
   it("brings over the provider's tools and answer schema", () => {
     const with_ = (config: string) => made(`prompts: ['{{q}}']\nproviders: [{ id: openai:gpt-x, config: ${config} }]\ntests: [{ vars: { q: hi }, assert: [{ type: trajectory:tool-used, value: find }] }]`)[0];
     const format = { type: "json_schema", json_schema: { name: "t", strict: true, schema: { type: "object", properties: {} } } };
