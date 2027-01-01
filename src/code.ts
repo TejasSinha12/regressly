@@ -299,13 +299,17 @@ function cleandoc(text: string): string {
   return [first.trimStart(), ...(rest.length ? dedent(rest.join("\n")).split("\n") : [])].join("\n").replace(/^\n+|\n+$/g, "");
 }
 
+/** Is there a new line between two places of the code? One after a backslash goes on with the same line, in Python. */
+const newLine = (source: string, from: number, to: number) => source.slice(from, to).replace(/\\\r?\n/g, "").includes("\n");
+
 /** Split code into string literals, words and punctuation, skipping comments. Good enough to find prompts, not a full parser. */
 export function tokenize(source: string, language: Language, from = 0, to = source.length): Token[] {
   const tokens: Token[] = [];
   let i = from;
   while (i < to) {
     const c = source[i];
-    if (/\s/.test(c)) {
+    // a backslash at the end of a line says that the next one belongs to it
+    if (/\s/.test(c) || (language === "python" && c === "\\" && /^\r?\n/.test(source.slice(i + 1, i + 3)))) {
       i++;
       continue;
     }
@@ -467,7 +471,7 @@ function joinLiterals(source: string, tokens: Token[], at: number, where: string
     let next: Token | undefined;
     // Python joins strings written next to each other, across lines only inside parentheses
     if (t?.kind === "string") {
-      if (language !== "python" || (!inParens && source.slice(tokens[i - 1].end, t.start).includes("\n"))) break;
+      if (language !== "python" || (!inParens && newLine(source, tokens[i - 1].end, t.start))) break;
       next = t;
     }
     else if (t?.kind === "punct" && t.text === "+") {
@@ -633,7 +637,7 @@ function wholeChoice(source: string, tokens: Token[], at: number, open: number):
   let depth = open;
   for (let i = at; i < tokens.length; i++) {
     const t = tokens[i];
-    if (depth <= 0 && source.slice(tokens[i - 1].end, t.start).includes("\n")) return true;
+    if (depth <= 0 && newLine(source, tokens[i - 1].end, t.start)) return true;
     if (t.kind !== "punct") continue;
     if ("([{".includes(t.text)) depth++;
     else if (")]}".includes(t.text)) depth--;
@@ -650,7 +654,7 @@ function valueEnd(source: string, tokens: Token[], at: number, language: Languag
     if (text === "." && tokens[i + 1]?.kind === "word") i += 2;
     else if (text === "(" || text === "[") {
       // a list or call on the next line is a new statement in Python
-      if (language === "python" && source.slice(tokens[i - 1].end, tokens[i].start).includes("\n")) return i;
+      if (language === "python" && newLine(source, tokens[i - 1].end, tokens[i].start)) return i;
       let depth = 0;
       for (; i < tokens.length; i++) {
         const t = tokens[i];
@@ -867,7 +871,7 @@ function fileRead(source: string, tokens: Token[], from: number): string | undef
   let depth = 0;
   for (let j = from; j < tokens.length; j++) {
     const t = tokens[j];
-    if (j > from && depth === 0 && source.slice(tokens[j - 1].end, t.start).includes("\n")) return undefined;
+    if (j > from && depth === 0 && newLine(source, tokens[j - 1].end, t.start)) return undefined;
     if (t.kind === "string") {
       const text = /^[a-z]{0,2}(["'`])([^"'`]*)\1$/i.exec(source.slice(t.start, t.end))?.[2];
       if (j === from || text === undefined || /\s/.test(text)) return undefined;
@@ -966,7 +970,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     for (let j = 0; j < tokens.length; j++) {
       const t = tokens[j];
       // a new line outside parentheses ends the statement, so a string further down is not this prompt
-      if (j > 0 && depth === 0 && (tokens[j - 1] as Other).text !== "=>" && source.slice(tokens[j - 1].end, t.start).includes("\n")) {
+      if (j > 0 && depth === 0 && (tokens[j - 1] as Other).text !== "=>" && newLine(source, tokens[j - 1].end, t.start)) {
         i = -1;
         break;
       }
@@ -1083,7 +1087,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
   for (; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--) k++;
   // ("..." if formal else "...") + b, ("..." + a) + b, "..." || other: this string is only a part of the prompt
   const after = tokens[k] as Other | undefined;
-  const sameStatement = after && (language === "js" || open > 0 || !source.slice(tokens[k - 1].end, after.start).includes("\n"));
+  const sameStatement = after && (language === "js" || open > 0 || !newLine(source, tokens[k - 1].end, after.start));
   if (sameStatement && (language === "python" ? /^(?:if|or|and|[+*])$/ : /^[+*?|&]$/).test(after.text) && !(after.text === "if" && wholeChoice(source, tokens, k, open))) {
     throw new CodeError(`${where}: the prompt is built with code (a string, then "${after.text}"). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
@@ -1091,7 +1095,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
   let added = false;
   for (;;) {
     const at = tokens[k] as Other | undefined;
-    if (at?.text === "+" && (language === "js" || open > 0 || !source.slice(tokens[k - 1].end, at.start).includes("\n"))) {
+    if (at?.text === "+" && (language === "js" || open > 0 || !newLine(source, tokens[k - 1].end, at.start))) {
       const more = joinLiterals(source, [{ ...literal, template, end: tokens[k - 1].end }, ...tokens.slice(k)], 0, where, language, open > 0);
       literal = more.literal;
       template = literal.template;

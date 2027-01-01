@@ -596,3 +596,9 @@ def short(topic):
     expect(extractPrompt('from jinja2 import Template\nT = Template("Pay $price for {{ item }}")\n', "T", "app.py").template).toBe("Pay $price for {{item}}");
   });
 });
+
+it("reads a Python prompt that goes on after a backslash to its end", () => {
+  const source = 'A = "You are kind. " \\\n    "Answer in one line."\nB = "Hi. " + \\\n  f"About {x}." \\\n  " Bye."\nC = "One."\n"not C"\n\ndef d(x):\n    return "You are kind. " \\\n        f"Talk about {x}."\n';
+  const text = (name: string) => extractPrompt(source, name, "app.py").template;
+  expect([text("A"), text("B"), text("C"), text("d")]).toEqual(["You are kind. Answer in one line.", "Hi. About {{x}}. Bye.", "One.", "You are kind. Talk about {{x}}."]);
+});
