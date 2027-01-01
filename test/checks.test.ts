@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { CheckError, countChars, countWords, describe, formatToolCall, isToolCheck, parseCheck, runCheck, runToolCheck, similarity, sentences } from "../src/checks.js";
+import { CheckError, countChars, countWords, describe, dollars, formatToolCall, isToolCheck, parseCheck, runCheck, runToolCheck, similarity, sentences } from "../src/checks.js";
 
 const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"), output);
 
@@ -448,4 +448,8 @@ describe("sentences", () => {
     ] as const)
       expect(sentences(text), text).toHaveLength(n);
   });
+});
+
+it("writes small and large amounts as a person would", () => {
+  expect([0.0042, 1.5, 0.0000012, 5e-7, 1234.4, 100, 0].map(dollars)).toEqual(["$0.0042", "$1.5", "$0.0000012", "$0.0000005", "$1234", "$100", "$0"]);
 });

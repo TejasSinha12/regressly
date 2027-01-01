@@ -642,7 +642,10 @@ export function label(text: string): string {
 
 /** $0.0042, $1.5: two significant digits, enough to see how far over a limit an answer went. */
 export function dollars(amount: number): string {
-  return `$${Number(amount.toPrecision(2))}`;
+  // above $100 two digits would drop whole dollars, and below a millionth a number is written as 5e-7
+  if (amount >= 100) return `$${Math.round(amount)}`;
+  const text = String(Number(amount.toPrecision(2)));
+  return `$${text.includes("e") ? amount.toFixed(20).replace(/^(0\.0*\d\d?).*$/, "$1").replace(/0$/, "") : text}`;
 }
 
 /** Text from a model without the control characters that could move the cursor, clear the screen or color a terminal. */
