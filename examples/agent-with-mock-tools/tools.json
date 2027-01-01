@@ -1,0 +1,17 @@
+[
+  {
+    "name": "get_order",
+    "description": "Look up an order by its number",
+    "input_schema": { "type": "object", "properties": { "order_id": { "type": "string" } }, "required": ["order_id"] }
+  },
+  {
+    "name": "start_refund",
+    "description": "Start a refund for an order. Returns the refund's id",
+    "input_schema": { "type": "object", "properties": { "order_id": { "type": "string" } }, "required": ["order_id"] }
+  },
+  {
+    "name": "check_refund",
+    "description": "Whether a refund is pending, done or rejected",
+    "input_schema": { "type": "object", "properties": { "refund_id": { "type": "string" } }, "required": ["refund_id"] }
+  }
+]

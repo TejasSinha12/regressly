@@ -457,6 +457,8 @@ May 9." No real model was called.)*
 - Every round is a call to the model, saved like any other. `regressly show` prints what each tool gave back.
 - An `exec:` app calls its own tools, so it doesn't use these.
 
+[examples/agent-with-mock-tools](../examples/agent-with-mock-tools) tests a refund agent this way, with a slow tool and one that breaks.
+
 **Tools kept in code.** Most apps define their tools in code, not in a JSON file. Point the test at them by name, the
 same way as prompts, and it always offers the model what the app offers:
 

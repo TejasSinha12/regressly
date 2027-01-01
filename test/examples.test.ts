@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import type { Provider } from "../src/providers.js";
+import { formatAnswers, formatRun } from "../src/report.js";
 import { run } from "../src/run.js";
 import { loadSuites } from "../src/suite.js";
 
@@ -51,5 +53,34 @@ describe("examples", () => {
     expect(after.code).toBe(1);
     expect(after.stdout).toContain(report);
     expect((await cli("show")).stdout).toContain(chat);
+  });
+
+  it("agent-with-mock-tools passes for a patient agent, and shows what its README says for a hasty one", async () => {
+    const suites = await loadSuites(["examples/agent-with-mock-tools/regressly"]);
+    let calls = 0;
+    const agent = (patient: boolean) => (id: string): Provider => ({
+      id,
+      async complete({ prompt, toolResults = [] }) {
+        calls++;
+        const order_id = /Order (\d+)/.exec(prompt)![1];
+        const use = (name: string, input: unknown) => ({ text: "", ms: 1, toolCalls: [{ name, input }] });
+        const say = (text: string) => ({ text, ms: 1 });
+        const last = toolResults.at(-1);
+        if (!last) return use("get_order", { order_id });
+        if (last.failed) return patient ? use("get_order", { order_id }) : say("Our order system is down. Please try again tomorrow.");
+        if (last.name === "get_order") return last.result.includes("not found") ? say(`I couldn't find order ${order_id}.`) : use("start_refund", { order_id });
+        if (last.name === "start_refund") return use("check_refund", JSON.parse(last.result));
+        const pending = last.result.includes("pending");
+        if (patient && pending && toolResults.filter((t) => t.name === "check_refund").length < 3) return use("check_refund", last.input);
+        return say(patient && pending ? "Your refund is started, but not done yet." : "Sorry about the lamp! Your money is on its way.");
+      },
+    });
+    expect(await run(suites, { providerFor: agent(true) })).toMatchObject({ passed: 4, total: 4 });
+    const readme = await readFile("examples/agent-with-mock-tools/README.md", "utf8");
+    expect(readme).toContain(`makes about ${calls} for the 4 cases`);
+    const hasty = await run(suites, { model: "openai:refund-bot", providerFor: agent(false) });
+    const [report, shown] = readme.split("```").filter((part, i) => i % 2 && part.startsWith("\n")).map((part) => part.trim());
+    expect(formatRun(hasty)).toContain(report);
+    expect(formatAnswers(hasty)).toContain(shown);
   });
 });

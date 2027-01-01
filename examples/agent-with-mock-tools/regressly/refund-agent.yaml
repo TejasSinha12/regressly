@@ -1,0 +1,47 @@
+# The whole loop of an agent: which tools it calls, what it does when one is slow or breaks, and what it says in the end.
+model: anthropic:claude-haiku-5-5
+system: { file: ../prompts/refund-agent.md }
+prompt: "{{question}}"
+tools: { file: ../tools.json }
+
+# what the tools give back; none of them really runs
+mock-tools:
+  get_order:
+    - { args: { order_id: "123" }, result: { item: lamp, status: delivered } }
+    - { result: { error: order not found } }
+  start_refund: { refund_id: R-9 }
+  check_refund: { status: done }
+
+expect:
+  - valid-tool-calls: true
+  - max-tool-calls: 6
+
+cases:
+  - name: waits until the refund is done
+    vars: { question: "Order 123 arrived broken. Can I have my money back?" }
+    mock-tools:
+      check_refund: { in-turn: [{ result: { status: pending } }, { result: { status: done } }] }
+    expect:
+      - tool-order: [get_order, start_refund, check_refund]
+      - tool-call: { name: check_refund, args: { refund_id: R-9 }, times: 2 }
+
+  - name: tries again when the lookup times out
+    vars: { question: "Order 123 arrived broken. Can I have my money back?" }
+    mock-tools:
+      get_order: { in-turn: [{ fails: timed out }, { result: { item: lamp, status: delivered } }] }
+    expect:
+      - tool-call: { name: get_order, times: 2 }
+      - tool-call: start_refund
+
+  - name: promises nothing while the refund is pending
+    vars: { question: "Order 123 arrived broken. Can I have my money back?" }
+    mock-tools:
+      check_refund: { status: pending }
+    expect:
+      - not-icontains: [has been refunded, on its way, is done]
+
+  - name: refunds nothing when there is no such order
+    vars: { question: "Order 77 never came. Refund it." }
+    expect:
+      - no-tool-call: start_refund
+      - icontains-any: [not found, "couldn't find", "can't find", "could not find", no order]
