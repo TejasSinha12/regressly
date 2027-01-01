@@ -63,3 +63,8 @@ describe("junit report", () => {
     expect(xml).toContain("<system-out>ding done\ttab</system-out>");
   });
 });
+
+it("leaves no color codes of an app's output behind", () => {
+  const xml = formatJUnit(runOf([kase("a", false, { output: "\x1b[31mNo\x1b[0m refund\n\tor so" })]));
+  expect(xml).toContain("<system-out>No refund\n\tor so</system-out>");
+});

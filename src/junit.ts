@@ -1,10 +1,10 @@
-import { answerWithCalls } from "./checks.js";
+import { answerWithCalls, plain } from "./checks.js";
 import type { Comparison } from "./compare.js";
 import type { CaseResult, RunResult } from "./run.js";
 
-/** XML 1.0 can't hold most control characters at all, so they are dropped; the rest is escaped. */
+/** XML 1.0 can't hold most control characters at all, so they are dropped, with the color codes they start; the rest is escaped. */
 function xml(text: string): string {
-  return text
+  return plain(text)
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

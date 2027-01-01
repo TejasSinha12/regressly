@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- The JUnit report drops the color codes of an app's output whole, instead of leaving `[31m` in the text.
 - Import from promptfoo: `not-starts-with` becomes the check of that name, and `g-eval` becomes `judge`.
 - When `contains` fails on a text that is there with other capitals, a curly quote or a no-break space, the reason says so.
 - A prompt with `\u2019`, `\xe9` or `\N{BULLET}` in the code is tested with the sign it stands for. The model was sent the escape itself, which is not what the app sends.
