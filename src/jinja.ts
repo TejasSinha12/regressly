@@ -447,6 +447,7 @@ function json(value: unknown, indent = 0, depth = 1): string {
 
 const ESCAPED: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&#34;" };
 const escape = (value: unknown) => printed(value).replace(/[&<>'"]/g, (c) => ESCAPED[c]);
+const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1).toLowerCase();
 const size = (value: unknown) => (value && typeof value === "object" ? Object.keys(value).length : [...plain(value)].length);
 
 /** Jinja's filters that real prompts use. Each function's parameters are the value and what the filter may be given. */
@@ -461,6 +462,14 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   upper: (value) => printed(value).toUpperCase(),
   lower: (value) => printed(value).toLowerCase(),
   trim: (value) => printed(value).trim(),
+  capitalize: (value) => capital(printed(value)),
+  // a word starts after a space, a dash or an opening bracket: "it's a re-run" is "It's A Re-Run"
+  title: (value) => printed(value).split(/([-\s({[<]+)/).map(capital).join(""),
+  replace: (value, from, to) => printed(value).split(printed(from ?? "")).join(printed(to ?? "")),
+  first: (value) => (Array.isArray(value) ? value : [...plain(value)])[0] ?? "",
+  last: (value) => (Array.isArray(value) ? value : [...plain(value)]).at(-1) ?? "",
+  string: (value) => printed(value),
+  safe: (value) => value,
   // every line but the first, and no empty ones; Python ends a line at more characters than \n
   indent: (value, by) => printed(value).replace(/\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]/g, "\n").replace(/\n(?=[^\n])/g, `\n${" ".repeat(Number(by ?? 4))}`),
   e: (value) => escape(value),
@@ -468,7 +477,7 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
 };
 
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
-const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"] };
+const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
 
 /** What a var's text holds when it is a list or a map, which a suite keeps as JSON. */
 function parsed(text: unknown): unknown {

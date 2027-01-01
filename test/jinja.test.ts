@@ -42,11 +42,11 @@ describe("a prompt file in Jinja", () => {
   });
 
   it("names every var it needs, in ifs too, and a case must set those it gets to", () => {
-    expect(jinjaVars("{% if a and b == 'x' %}{{ c }}{% elif not d %}{{ e | title }}{{ f | join(g) }}{% endif %}")).toEqual(["a", "b", "c", "d", "e | title", "f", "g"]);
+    expect(jinjaVars("{% if a and b == 'x' %}{{ c }}{% elif not d %}{{ e | wordwrap }}{{ f | join(g) }}{% endif %}")).toEqual(["a", "b", "c", "d", "e | wordwrap", "f", "g"]);
     expect(() => suite("{% if vip %}{{ name }}{% endif %}", "{ x: 1 }")).toThrow('no var called "vip"');
     expect(() => suite("{% if vip %}{{ name }}{% endif %}", "{ vip: true }")).toThrow('no var called "name"');
     // another filter makes it the var of that very name, and a case can always set one
-    expect(() => suite("{{ items | title }}", "{ x: 1 }")).toThrow('no var called "items | title"');
+    expect(() => suite("{{ items | wordwrap }}", "{ x: 1 }")).toThrow('no var called "items | wordwrap"');
     const s = suite("{{ day | upper }} {{ day | title }}", '{ "day | upper": MON, "day | title": Mon }');
     expect(requestOf(s, s.cases[0]).prompt).toBe("MON Mon");
   });
@@ -95,7 +95,7 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
-      ["{% if a | title == 'X' %}A{% endif %}", "{% if a | title == 'X' %}"],
+      ["{% if a | wordcount == 3 %}A{% endif %}", "{% if a | wordcount == 3 %}"],
       ["{% if a | join('x', 'y') %}A{% endif %}", "{% if a | join('x', 'y') %}"],
       ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
       ["{% if a not %}A{% endif %}", "{% if a not %}"],
@@ -137,6 +137,12 @@ describe("what a filter is given", () => {
     expect(filled(text, { tone: "" })).toBe("calm/calm//");
     expect(filled(text, { tone: "warm" })).toBe("warm/warm/warm/warm");
     expect(fillJinja(asJinja(text), {})).toEqual({ text: "calm/calm/calm/calm", missing: [] });
+  });
+
+  it("changes the words of a text, and takes the ends of a list", () => {
+    expect(filled("{{ t | title }}|{{ t | capitalize }}|{{ t | replace('re-run', 'test') | safe }}", { t: "it's a re-run (of ADA)" })).toBe("It's A Re-Run (Of Ada)|It's a re-run (of ada)|it's a test (of ADA)");
+    expect(filled("{{ l | first }}{{ l | last }}{{ l | first | upper }}{% if l | last == 'c' %}!{% endif %}", { l: '["a", "b", "c"]' })).toBe("acA!");
+    expect(filled("[{{ l | first }}]", { l: "[]" })).toBe("[]");
   });
 
   it("is refused under a name the filter doesn't have", () => {
