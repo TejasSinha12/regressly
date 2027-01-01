@@ -454,7 +454,9 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   length: (value) => size(value),
   count: (value) => size(value),
   join: (value, by) => (Array.isArray(value) ? value : [...plain(value)]).map(printed).join(by === undefined ? "" : printed(by)),
-  default: (value, other) => value ?? other ?? "",
+  // default(x, true) is also for a name that is there and empty
+  default: (value, other, empty) => (value === undefined || value === null || (empty !== undefined && !isNo(empty) && isNo(value)) ? (other ?? "") : value),
+  d: (value, other, empty) => FILTERS.default(value, other, empty),
   tojson: (value, indent) => json(value, Number(plain(indent ?? 0)) || 0),
   upper: (value) => printed(value).toUpperCase(),
   lower: (value) => printed(value).toLowerCase(),
@@ -466,7 +468,7 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
 };
 
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
-const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value"], tojson: ["indent"], indent: ["width"] };
+const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"] };
 
 /** What a var's text holds when it is a list or a map, which a suite keeps as JSON. */
 function parsed(text: unknown): unknown {
@@ -528,7 +530,7 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       case "filter": {
         const given = e.with.map((w) => read(w, scope));
         // default() is for a name that isn't there, so that one is not missing
-        const value = e.name === "default" && e.of.kind === "name" ? find(e.of.name, scope) : read(e.of, scope);
+        const value = (e.name === "default" || e.name === "d") && e.of.kind === "name" ? find(e.of.name, scope) : read(e.of, scope);
         return FILTERS[e.name](parsed(value), ...given);
       }
       case "in": {

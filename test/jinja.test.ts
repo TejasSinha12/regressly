@@ -132,6 +132,13 @@ describe("what a filter is given", () => {
     expect(filled("{{ a | default(default_value='none') }}", {})).toBe("none");
   });
 
+  it("default(x, true) fills in for an empty value too", () => {
+    const text = "{{ tone | default('calm', true) }}/{{ tone | default('calm', boolean=true) }}/{{ tone | default('calm') }}/{{ tone | d('calm') }}";
+    expect(filled(text, { tone: "" })).toBe("calm/calm//");
+    expect(filled(text, { tone: "warm" })).toBe("warm/warm/warm/warm");
+    expect(fillJinja(asJinja(text), {})).toEqual({ text: "calm/calm/calm/calm", missing: [] });
+  });
+
   it("is refused under a name the filter doesn't have", () => {
     expect(() => asJinja("{% if a | tojson(size=2) %}A{% endif %}")).toThrow("{% if a | tojson(size=2) %}");
   });
