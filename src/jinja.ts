@@ -16,6 +16,8 @@ type Expression =
   | { kind: "text"; text: string }
   /** 3, true or none, written in the template. */
   | { kind: "constant"; value: number | boolean | null }
+  /** notes[:3], text[-200:], list[::-1] */
+  | { kind: "part"; of: Expression; ends: (Expression | undefined)[] }
   | { kind: "not"; of: Expression }
   | { kind: "and" | "or" | "same" | "differs" | "<" | ">" | "<=" | ">="; left: Expression; right: Expression }
   /** x in ["a", "b"], or x in list, where the list or text is a var. */
@@ -135,7 +137,7 @@ const unquoted = (text: string): string =>
     one !== undefined ? (ESCAPES[one] ?? all) : String.fromCodePoint(octal ? parseInt(octal, 8) : parseInt(x ?? u ?? long, 16)),
   );
 
-const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|[()<>|,[\]{}:~=])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|[()<>|,[\]{}:~=.])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
@@ -226,12 +228,26 @@ function expressionOf(text: string): Expression | undefined {
     }
     return entries;
   };
-  /** What stands in the brackets after a name: reasons[status] */
+  /** What stands in the brackets after a name, and the names after those: reasons[status], notes[:3], users[0].name */
   const picked = (from: Expression): Expression | undefined => {
     let of: Expression | undefined = from;
-    while (of && take("[")) {
-      const key = glued();
-      of = key && take("]") ? { kind: "item", of, key } : undefined;
+    while (of) {
+      if (take(".")) {
+        if (words[at]?.kind !== "name") return undefined;
+        for (const text of words[at++].text.split(".")) of = { kind: "item", of: of!, key: { kind: "text", text } };
+        // users[0].name.upper()
+        if (words[at]?.text === "(" && words[at].kind === "sign") return undefined;
+        continue;
+      }
+      if (!take("[")) return of;
+      const ends: (Expression | undefined)[] = [];
+      for (let part = true; part; ) {
+        const end = [":", "]"].includes(words[at]?.text) && words[at].kind === "sign" ? undefined : glued();
+        ends.push(end);
+        part = !!take(":");
+      }
+      if (!take("]") || ends.length > 3 || (ends.length === 1 && !ends[0])) return undefined;
+      of = ends.length === 1 ? { kind: "item", of, key: ends[0]! } : { kind: "part", of, ends };
     }
     return of;
   };
@@ -262,11 +278,11 @@ function expressionOf(text: string): Expression | undefined {
   const single = (): Expression | undefined => {
     if (take("(")) {
       const inside = chosen();
-      return inside && take(")") ? inside : undefined;
+      return inside && take(")") ? picked(inside) : undefined;
     }
     if (take("[")) {
       const items = listed();
-      return items && { kind: "list", items };
+      return items && picked({ kind: "list", items });
     }
     if (take("{")) {
       const entries = mapped();
@@ -281,7 +297,7 @@ function expressionOf(text: string): Expression | undefined {
     if (word.text.endsWith(".get") && take("(")) {
       const given = listed(")");
       if (!given?.length || given.length > 2) return undefined;
-      return { kind: "item", of: { kind: "name", name: word.text.slice(0, -4) }, key: given[0], ...(given[1] ? { or: given[1] } : { or: { kind: "null" } }) };
+      return picked({ kind: "item", of: { kind: "name", name: word.text.slice(0, -4) }, key: given[0], ...(given[1] ? { or: given[1] } : { or: { kind: "null" } }) });
     }
     return picked({ kind: "name", name: word.text });
   };
@@ -431,6 +447,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
     else if (e.kind === "list") for (const each of e.items) asked(each, own);
     else if (e.kind === "map") for (const [, each] of e.entries) asked(each, own);
     else if (e.kind === "item") for (const each of [e.of, e.key, ...(e.or ? [e.or] : [])]) asked(each, own);
+    else if (e.kind === "part") for (const each of [e.of, ...e.ends]) each && asked(each, own);
     else if (e.kind === "choice") for (const each of [e.when, e.yes, ...(e.no ? [e.no] : [])]) asked(each, own);
     else if (e.kind === "filter") for (const each of [e.of, ...e.with]) asked(each, own);
     else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
@@ -577,6 +594,14 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
 const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
 
+/** A whole number for a place in a list; undefined for none. */
+function whole(value: unknown): number | undefined {
+  if (value === null || value === "") return undefined;
+  const n = Number(plain(value));
+  if (!Number.isInteger(n)) throw new JinjaError(`the prompt takes a part of a list at ${JSON.stringify(value)}, which is no whole number`);
+  return n;
+}
+
 /** What a var's text holds when it is a list or a map, which a suite keeps as JSON. */
 function parsed(text: unknown): unknown {
   if (typeof text !== "string" || !/^\s*[[{]/.test(text)) return text;
@@ -664,6 +689,18 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         // one letter of a text
         if (typeof of === "string" && /^-?\d+$/.test(key)) return [...of].at(Number(key)) ?? "";
         return e.or ? read(e.or, scope) : "";
+      }
+      case "part": {
+        const of = parsed(read(e.of, scope));
+        const [from, to, step = 1] = e.ends.map((end) => (end ? whole(read(end, scope)) : undefined));
+        const items = Array.isArray(of) ? of : typeof of === "string" ? [...of] : undefined;
+        if (!items || !step) throw new JinjaError("the prompt takes a part of something that is no list or text");
+        // as Python counts: from the end when below 0, and [::-1] turns it round
+        const place = (n: number | undefined, open: number) => (n === undefined ? open : Math.min(Math.max(n < 0 ? n + items.length : n, step < 0 ? -1 : 0), step < 0 ? items.length - 1 : items.length));
+        const [first, end] = [place(from, step < 0 ? items.length - 1 : 0), place(to, step < 0 ? -1 : items.length)];
+        const kept: unknown[] = [];
+        for (let n = first; step < 0 ? n > end : n < end; n += step) kept.push(items[n]);
+        return Array.isArray(of) ? kept : kept.join("");
       }
       case "choice":
         return isNo(read(e.when, scope)) ? (e.no ? read(e.no, scope) : "") : read(e.yes, scope);

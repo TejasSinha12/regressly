@@ -43,6 +43,8 @@ TEMPLATES = [
     "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
     "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
     "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
+    "{{ notes[:1] | join(',') }}|{{ notes[1:] | length }}|{{ notes[-2:] }}|{{ notes[::-1] }}|{{ notes[::2] }}|{{ name[:2] }}|{{ name[-2:] | upper }}|{{ note[1:3] }}|{{ name[5:] }}",
+    "{% set n = 1 %}{{ notes[:n] }}{{ notes[n:][0] if notes[n:] }}{% if people %}{{ people[0].name }}{{ people[-1]['age'] }}{{ people[0].name[0] }}{% endif %}{{ ['a', 'b'][1] }}{{ (tone or name)[:3] }}{{ notes[5:1] }}{{ notes[-1:-9:-1] }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
