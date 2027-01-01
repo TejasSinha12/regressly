@@ -532,6 +532,30 @@
     "Bo.a1b2x-y-",
     "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
    ]
+  },
+  {
+   "template": "{% set intro %}Hi {{ name }}{% if polite %}, please{% endif %}{% endset %}{{ intro }}! {{ intro | upper }}{% set loud | upper | trim %} {{ name }} {% endset %}[{{ loud }}]",
+   "filled": [
+    "Hi Ada, please! HI ADA, PLEASE[ADA]",
+    "Hi Bo! HI BO[BO]",
+    "Hi Cy {{ x }}, please! HI CY {{ X }}, PLEASE[CY {{ X }}]"
+   ]
+  },
+  {
+   "template": "{% set a, b = 1, name %}{{ a }}{{ b }}{% set x, y = pairs[0] if pairs else ('p', 'q') %}{{ x }}{{ y }}{% set ns = namespace(count=0, seen=[]) %}{% for n in notes %}{% set ns.count = ns.count + 1 %}{% if loop.first %}{% set ns.seen = ns.seen + [n] %}{% endif %}{% endfor %}{{ ns.count }}{{ ns.seen }}",
+   "filled": [
+    "1Adaa12['one']",
+    "1Bopq0[]",
+    "1Cy {{ x }}{{ a }}q1['x']"
+   ]
+  },
+  {
+   "template": "{% filter upper %}hi {{ name }}{% if polite %} x{% endif %}{% endfilter %}|{% filter indent(2) | replace('a', 'b') %}a\nb a{% endfilter %}|{% for n in notes %}{% set last %}{{ n }}.{% endset %}{{ last }}{% endfor %}{{ last is defined }}",
+   "filled": [
+    "HI ADA X|b\n  b b|one.two {{ x }}.False",
+    "HI BO|b\n  b b|False",
+    "HI CY {{ X }} X|b\n  b b|x.False"
+   ]
   }
  ],
  "blocks": [
@@ -2333,6 +2357,96 @@
     "Ada.[It's <b>\u00e9</b> & \"so\"][line two][][  three]a1b2x-y-",
     "Bo.a1b2x-y-",
     "Cy.{{.x.}}.[\ud83d\ude00 ok]a1b2x-y-"
+   ]
+  },
+  {
+   "template": "{% set intro %}Hi {{ name }}{% if polite %}, please{% endif %}{% endset %}{{ intro }}! {{ intro | upper }}{% set loud | upper | trim %} {{ name }} {% endset %}[{{ loud }}]",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada, please! HI ADA, PLEASE[ADA]",
+    "Hi Bo! HI BO[BO]",
+    "Hi Cy {{ x }}, please! HI CY {{ X }}, PLEASE[CY {{ X }}]"
+   ]
+  },
+  {
+   "template": "{% set intro %}Hi {{ name }}{% if polite %}, please{% endif %}{% endset %}{{ intro }}! {{ intro | upper }}{% set loud | upper | trim %} {{ name }} {% endset %}[{{ loud }}]",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Hi Ada, please! HI ADA, PLEASE[ADA]",
+    "Hi Bo! HI BO[BO]",
+    "Hi Cy {{ x }}, please! HI CY {{ X }}, PLEASE[CY {{ X }}]"
+   ]
+  },
+  {
+   "template": "{% set intro %}Hi {{ name }}{% if polite %}, please{% endif %}{% endset %}{{ intro }}! {{ intro | upper }}{% set loud | upper | trim %} {{ name }} {% endset %}[{{ loud }}]",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Hi Ada, please! HI ADA, PLEASE[ADA]",
+    "Hi Bo! HI BO[BO]",
+    "Hi Cy {{ x }}, please! HI CY {{ X }}, PLEASE[CY {{ X }}]"
+   ]
+  },
+  {
+   "template": "{% set a, b = 1, name %}{{ a }}{{ b }}{% set x, y = pairs[0] if pairs else ('p', 'q') %}{{ x }}{{ y }}{% set ns = namespace(count=0, seen=[]) %}{% for n in notes %}{% set ns.count = ns.count + 1 %}{% if loop.first %}{% set ns.seen = ns.seen + [n] %}{% endif %}{% endfor %}{{ ns.count }}{{ ns.seen }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "1Adaa12['one']",
+    "1Bopq0[]",
+    "1Cy {{ x }}{{ a }}q1['x']"
+   ]
+  },
+  {
+   "template": "{% set a, b = 1, name %}{{ a }}{{ b }}{% set x, y = pairs[0] if pairs else ('p', 'q') %}{{ x }}{{ y }}{% set ns = namespace(count=0, seen=[]) %}{% for n in notes %}{% set ns.count = ns.count + 1 %}{% if loop.first %}{% set ns.seen = ns.seen + [n] %}{% endif %}{% endfor %}{{ ns.count }}{{ ns.seen }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "1Adaa12['one']",
+    "1Bopq0[]",
+    "1Cy {{ x }}{{ a }}q1['x']"
+   ]
+  },
+  {
+   "template": "{% set a, b = 1, name %}{{ a }}{{ b }}{% set x, y = pairs[0] if pairs else ('p', 'q') %}{{ x }}{{ y }}{% set ns = namespace(count=0, seen=[]) %}{% for n in notes %}{% set ns.count = ns.count + 1 %}{% if loop.first %}{% set ns.seen = ns.seen + [n] %}{% endif %}{% endfor %}{{ ns.count }}{{ ns.seen }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "1Adaa12['one']",
+    "1Bopq0[]",
+    "1Cy {{ x }}{{ a }}q1['x']"
+   ]
+  },
+  {
+   "template": "{% filter upper %}hi {{ name }}{% if polite %} x{% endif %}{% endfilter %}|{% filter indent(2) | replace('a', 'b') %}a\nb a{% endfilter %}|{% for n in notes %}{% set last %}{{ n }}.{% endset %}{{ last }}{% endfor %}{{ last is defined }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "HI ADA X|b\n  b b|one.two {{ x }}.False",
+    "HI BO|b\n  b b|False",
+    "HI CY {{ X }} X|b\n  b b|x.False"
+   ]
+  },
+  {
+   "template": "{% filter upper %}hi {{ name }}{% if polite %} x{% endif %}{% endfilter %}|{% filter indent(2) | replace('a', 'b') %}a\nb a{% endfilter %}|{% for n in notes %}{% set last %}{{ n }}.{% endset %}{{ last }}{% endfor %}{{ last is defined }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "HI ADA X|b\n  b b|one.two {{ x }}.False",
+    "HI BO|b\n  b b|False",
+    "HI CY {{ X }} X|b\n  b b|x.False"
+   ]
+  },
+  {
+   "template": "{% filter upper %}hi {{ name }}{% if polite %} x{% endif %}{% endfilter %}|{% filter indent(2) | replace('a', 'b') %}a\nb a{% endfilter %}|{% for n in notes %}{% set last %}{{ n }}.{% endset %}{{ last }}{% endfor %}{{ last is defined }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "HI ADA X|b\n  b b|one.two {{ x }}.False",
+    "HI BO|b\n  b b|False",
+    "HI CY {{ X }} X|b\n  b b|x.False"
    ]
   }
  ]

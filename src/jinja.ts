@@ -47,6 +47,12 @@ type Node =
   | { kind: "text"; text: string }
   /** {{ name }}, or {{ items | join(", ") }} with what it asks in `of`. Anything else is the var of that very name. */
   | { kind: "value"; name: string; of?: Expression }
+  /** {% set a, b = 1, 2 %}, {% set ns.count = 1 %} */
+  | { kind: "sets"; names: string[]; to: Expression }
+  /** {% set ns = namespace(count=0) %} */
+  | { kind: "space"; name: string; names: [string, Expression][] }
+  /** {% set x %}...{% endset %}, {% filter upper %}...{% endfilter %}: `of` is what the filters make of the BODY. */
+  | { kind: "kept"; name?: string; of?: Expression; body: Node[] }
   | { kind: "set"; name: string; to: Expression }
   /** {% with a = b, c = d %}: names for the part inside it only. {% block name %} is one without names. */
   | { kind: "with"; names: [string, Expression][]; body: Node[] }
@@ -407,6 +413,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
         if (word === "if") nodes.push(choice());
         else if (word === "for") nodes.push(loop());
         else if (word === "set") nodes.push(named());
+        else if (word === "filter") nodes.push(kept("endfilter", text.slice(6)));
         else if (word === "include") nodes.push(...included());
         else if (word === "with") nodes.push(scoped());
         else if (word === "block") nodes.push(block());
@@ -422,18 +429,42 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     if (open) throw new JinjaError(`a template with a${open === "if" ? "n" : ""} {% ${open} %} that has no {% end${open} %}`);
     return nodes;
   };
-  const named = (): Node => {
-    const tag = pieces[at++].text;
-    const m = /^set\s+([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(tag);
-    const to = m && expressionOf(m[2]);
-    return m && to ? { kind: "set", name: m[1], to } : refuse(tag);
+  /** What the filters after a tag's name make of the text that follows: {% filter upper | trim %} */
+  const filtered = (filters: string): Expression | undefined => {
+    const swap = (e: Expression): Expression => (e.kind === "filter" ? { ...e, of: swap(e.of) } : e.kind === "name" ? { kind: "name", name: BODY } : e);
+    const of = expressionOf(`it | ${filters}`);
+    return of?.kind === "filter" ? swap(of) : undefined;
   };
-  const scoped = (): Node => {
+  const kept = (ends: "endset" | "endfilter", filters?: string, name?: string): Node => {
     const tag = pieces[at++].text;
+    const of = filters === undefined ? undefined : filtered(filters);
+    if (filters !== undefined && !of) return refuse(tag);
+    const inside = body(ends === "endset" ? /^endset$/ : /^endfilter$/);
+    at++;
+    return { kind: "kept", ...(name ? { name } : {}), ...(of ? { of } : {}), body: inside };
+  };
+  const named = (): Node => {
+    const tag = pieces[at].text;
+    const open = /^set\s+([A-Za-z_]\w*)\s*(?:\|([\s\S]+))?$/.exec(tag);
+    if (open) return kept("endset", open[2], open[1]);
+    at++;
+    const m = /^set\s+([A-Za-z_]\w*(?:\.\w+|(?:\s*,\s*[A-Za-z_]\w*)+)?)\s*=(?!=)([\s\S]+)$/.exec(tag);
+    const space = m && /^\s*namespace\s*\(([\s\S]*)\)\s*$/.exec(m[2]);
+    if (space) {
+      const names = assigned(space[1]);
+      return names && /^\w+$/.test(m[1]) ? { kind: "space", name: m[1], names } : refuse(tag);
+    }
+    const names = m?.[1].split(/\s*,\s*/) ?? [];
+    const to = m && expressionOf(names.length > 1 ? `(${m[2]})` : m[2]);
+    if (!m || !to) return refuse(tag);
+    return names.length > 1 || names[0].includes(".") ? { kind: "sets", names, to } : { kind: "set", name: names[0], to };
+  };
+  /** a = 1, b = [x, y] */
+  const assigned = (text: string): [string, Expression][] | undefined => {
     const names: [string, Expression][] = [];
     // a comma may also stand inside a value, so a part that is no whole value takes the next one with it
     let left = "";
-    for (const part of tag.slice(4).split(",")) {
+    for (const part of text.split(",")) {
       left += left ? `,${part}` : part;
       const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(left);
       const to = m && expressionOf(m[2]);
@@ -441,7 +472,12 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       names.push([m[1], to]);
       left = "";
     }
-    if (left.trim()) return refuse(tag);
+    return left.trim() ? undefined : names;
+  };
+  const scoped = (): Node => {
+    const tag = pieces[at++].text;
+    const names = assigned(tag.slice(4));
+    if (!names) return refuse(tag);
     const inside = body(/^endwith$/);
     at++;
     return { kind: "with", names, body: inside };
@@ -500,7 +536,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   at = first + 1;
   const file = other(pieces[first].text, "extends");
   // around its blocks only what it sets counts; its other text is never printed
-  const sets = body().filter((node) => node.kind === "set");
+  const sets = body().filter((node) => /^(?:sets?|space)$/.test(node.kind) || (node.kind === "kept" && node.name));
   return [...sets, ...parse(file.text, include, [...files, file.at], blocks, given)];
 }
 
@@ -508,7 +544,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
 export function jinjaVars(template: string, include?: Include, at?: string): string[] {
   const names = new Set<string>();
   // the names a loop gives its items are not the test's to set
-  const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || names.add(name);
+  const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || name === BODY || names.add(name);
   const asked = (e: Expression, own: string[]): void => {
     if (e.kind === "name") add(e.name, own);
     else if (e.kind === "not") asked(e.of, own);
@@ -534,6 +570,19 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
         asked(node.to, own);
         // the template's own from here on, also after the if it stands in
         own.push(node.name);
+      }
+      if (node.kind === "sets") {
+        asked(node.to, own);
+        own.push(...node.names.map((name) => name.split(".")[0]));
+      }
+      if (node.kind === "space") {
+        for (const [, to] of node.names) asked(to, own);
+        own.push(node.name);
+      }
+      if (node.kind === "kept") {
+        if (node.of) asked(node.of, [...own, BODY]);
+        walk(node.body, [...own]);
+        if (node.name) own.push(node.name);
       }
       if (node.kind === "with") {
         for (const [, to] of node.names) asked(to, own);
@@ -584,6 +633,9 @@ export function includeFrom(read: (path: string) => string): Include {
 }
 
 export const isJinja = (text: string): boolean => text.startsWith(MARK);
+
+/** The name that stands for the text between two tags. */
+const BODY = "the text between";
 
 /** What counts as no in an if: nothing, false, 0, and an empty list or map. */
 const NO = /^(?:|false|0|null|none|\[\]|\{\})$/i;
@@ -1149,6 +1201,30 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         if (node.kind === "for") return repeat(node, scope);
         // the values are read before any of the names is there, as Jinja does
         if (node.kind === "with") return write(node.body, { ...scope, ...Object.fromEntries(node.names.map(([name, to]) => [name, read(to, scope)])) });
+        if (node.kind === "sets") {
+          const value = parsed(read(node.to, scope));
+          const values = node.names.length === 1 ? [value] : itemsOf(value);
+          if (values.length !== node.names.length) throw new JinjaError(`the prompt sets ${node.names.join(", ")} from ${values.length} values`);
+          for (const [n, name] of node.names.entries()) {
+            const [first, key] = name.split(".");
+            if (key === undefined) scope[name] = values[n];
+            // the same namespace is seen in the loop and after it
+            else if (scope[first] && typeof scope[first] === "object") (scope[first] as Scope)[key] = values[n];
+            else throw new JinjaError(`the prompt sets ${name}, and ${first} is no namespace`);
+          }
+          return "";
+        }
+        if (node.kind === "space") {
+          scope[node.name] = Object.fromEntries(node.names.map(([name, to]) => [name, read(to, scope)]));
+          return "";
+        }
+        if (node.kind === "kept") {
+          const text = write(node.body, { ...scope });
+          const value = node.of ? read(node.of, { ...scope, [BODY]: text }) : text;
+          if (!node.name) return printed(value);
+          scope[node.name] = value;
+          return "";
+        }
         if (node.kind === "set") {
           scope[node.name] = read(node.to, scope);
           return "";
