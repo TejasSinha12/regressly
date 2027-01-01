@@ -324,6 +324,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
         const sent = { limitField, sendTemperature };
         const body = JSON.stringify({ model, messages, ...(sendTemperature ? { temperature: request.temperature } : {}), [limitField]: request.maxTokens, ...tools, ...format });
         let response: Response;
+        let reply: string;
         try {
           response = await fetchImpl(url, {
             method: "POST",
@@ -331,6 +332,8 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             body,
             signal: AbortSignal.timeout(300_000),
           });
+          // read in here as well: a connection can drop in the middle of an answer
+          reply = await response.text();
         } catch (error) {
           if (attempt < 2) {
             await sleep(1000 * 2 ** attempt);
@@ -350,11 +353,10 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             await sleep(asked ?? 1000 * 2 ** attempt);
             continue;
           }
-          if (response.status === 429) throw new ProviderError(`${id} rate limit hit, even after retries. Run with a lower --concurrency. ${errorMessage(await response.text())}`.trim());
+          if (response.status === 429) throw new ProviderError(`${id} rate limit hit, even after retries. Run with a lower --concurrency. ${errorMessage(reply)}`.trim());
         }
         if (!response.ok) {
-          const full = await response.text();
-          const refused = response.status === 400 ? refusedSetting(full) : undefined;
+          const refused = response.status === 400 ? refusedSetting(reply) : undefined;
           // checked against what this call sent: another call may have switched the setting meanwhile
           if (refused === "max_tokens" && sent.limitField === "max_tokens") {
             limitField = "max_completion_tokens";
@@ -366,7 +368,7 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
             attempt--;
             continue;
           }
-          const detail = errorMessage(full);
+          const detail = errorMessage(reply);
           if (response.status === 401) throw new ProviderError(`${id} rejected the API key (401).`);
           const pull = id.startsWith("ollama:") && response.status === 404 ? `. Download it with: ollama pull ${model}` : "";
           throw new ProviderError(`${id} returned ${response.status}: ${detail}${pull}`);
@@ -376,7 +378,6 @@ export function openaiCompatibleProvider(id: string, model: string, baseUrl: str
           usage?: { prompt_tokens?: number; completion_tokens?: number };
           error?: { message?: string };
         };
-        const reply = await response.text();
         try {
           data = JSON.parse(reply);
         } catch {

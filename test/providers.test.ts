@@ -381,6 +381,19 @@ describe("openai-compatible provider", () => {
     expect(n).toBe(1);
   });
 
+  it("asks again when the connection drops in the middle of an answer", async () => {
+    let n = 0;
+    const cut = () => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"choices":[{"mess')); c.error(new TypeError("terminated")); } }));
+    const fake = (times: number) => (async () => (n++ < times ? cut() : Response.json({ choices: [{ message: { content: "Hey" } }] }))) as unknown as typeof fetch;
+    const call = (times: number) => openaiCompatibleProvider("openai:a", "a", "http://x/v1", "k", fake(times)).complete(request);
+    expect((await call(1)).text).toBe("Hey");
+    expect(n).toBe(2);
+    n = 0;
+    // one case without an answer, not a run that stops with a stack trace
+    await expect(call(9)).rejects.toThrow(/Could not reach http:\/\/x\/v1\/chat\/completions: terminated/);
+    expect(n).toBe(3);
+  });
+
   it("reads Retry-After as seconds or as a date", () => {
     const now = Date.parse("2026-12-23T10:00:00Z");
     expect(retryAfter("2.5", now)).toBe(2500);
