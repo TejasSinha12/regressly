@@ -41,7 +41,8 @@ const NUMBER_WORDS = new Map([...WORDS.map((w, i) => [w, i] as const), ...TENS.m
 
 /** The numbers a text has in words: three, third, twenty-four. */
 function wordNumbers(text: string): string[] {
-  const words = [...text.toLowerCase().matchAll(/\p{L}+/gu)].map((m) => ({ n: NUMBER_WORDS.get(m[0]), at: m.index, end: m.index + m[0].length }));
+  text = text.toLowerCase();
+  const words = [...text.matchAll(/\p{L}+/gu)].map((m) => ({ n: NUMBER_WORDS.get(m[0]), at: m.index, end: m.index + m[0].length }));
   return words.flatMap(({ n, at }, i) => {
     if (n === undefined) return [];
     const before = words[i - 1];
@@ -59,6 +60,17 @@ function plainDigits(text: string): string {
     while (start - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--;
     return String(start - zero);
   });
+}
+
+/** 9 am, 9:30 p.m., 17:00 and 9:30, which may be morning or evening. Not 3:10:25, a time of its own, or a ratio like 16:9. */
+const TIME = /(?<![\d:.,])(\d{1,2})(?:[:.](\d\d))?[ \u00A0\u202F]?([ap])\.?m\b\.?|(?<![\d:.,])(\d{1,2}):(\d\d)(?![\d:])/gi;
+
+/** The minutes of the day a time may mean; none when it is no time, like 30:00. */
+function minutesOf([, hour, minute, half, hour24, minute24]: RegExpMatchArray): number[] {
+  const [h, m] = half ? [Number(hour), Number(minute ?? 0)] : [Number(hour24), Number(minute24)];
+  if (m > 59 || h > (half ? 12 : 24)) return [];
+  if (half) return [((h % 12) + (/p/i.test(half) ? 12 : 0)) * 60 + m];
+  return h >= 1 && h <= 12 ? [(h % 12) * 60 + m, ((h % 12) + 12) * 60 + m] : [(h % 24) * 60 + m];
 }
 
 /** The numbers a text may mean by "1,200.50" or "1.200,50": both spellings, without the marks between thousands. */
@@ -93,8 +105,16 @@ export function madeUp(answer: string, given: string, kinds: Kind[]): string[] {
     const known = new Set(numbersIn(given).flatMap(readings));
     // "three days" in the prompt is a fair "3 days" in the answer
     for (const n of wordNumbers(given)) known.add(n);
+    // "5 pm" in the prompt is a fair "17:00" in the answer
+    const times = new Set([...plainDigits(given).matchAll(TIME)].flatMap(minutesOf));
+    const timeKnown = (time: string, ...rest: unknown[]) => {
+      const match = [time, ...rest.slice(0, 5)] as RegExpMatchArray;
+      const [hour, minute] = match[3] ? [match[1], match[2]] : [match[4], match[5]];
+      // or the hour alone: "from 9 to 5" is a fair "9:00"
+      return minutesOf(match).some((t) => times.has(t)) || ((minute ?? "00") === "00" && readings(hour).some((h) => known.has(h)));
+    };
     // the numbers of a list are the answer's own, and a link is looked at as a link
-    const text = answer.replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1");
+    const text = plainDigits(answer).replace(LINK, " ").replace(EMAIL, " ").replace(/^([ \t>*_#-]*)\d+[.)](?=[\s*_])/gm, "$1").replace(TIME, (time, ...rest) => (timeKnown(time, ...rest) ? " " : time));
     out.push(...numbersIn(text).filter((n) => !readings(n).some((r) => known.has(r))));
   }
   return [...new Set(out)];

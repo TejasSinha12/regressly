@@ -26,6 +26,21 @@ describe("made-up numbers", () => {
     expect(numbers("34", "thirty or four")).toEqual(["34"]);
   });
 
+  it("knows the same time in another spelling", () => {
+    expect(numbers("Open 9:00 AM to 5:00 PM, or 09:00-17:00", "Open 9am-5pm")).toEqual([]);
+    expect(numbers("until 5 p.m. or 5:30 PM", "until 17:00, on Friday 17:30")).toEqual([]);
+    expect(numbers("9:00 to 5:00", "from 9 to 5")).toEqual([]);
+    expect(numbers("at 12 AM", "at 00:00")).toEqual([]);
+  });
+
+  it("does not take one time for another", () => {
+    expect(numbers("until 6 pm", "until 17:00")).toEqual(["6"]);
+    expect(numbers("until 18:00", "until 5pm")).toEqual(["18", "00"]);
+    expect(numbers("at 9:45", "at 9:30")).toEqual(["45"]);
+    expect(numbers("5 pm", "open at 5:30 pm")).toEqual([]);
+    expect(numbers("a ratio of 16:9", "HD")).toEqual(["16", "9"]);
+  });
+
   it("does not take one number for another", () => {
     expect(numbers("35 and 1.5 and 12", "3,5 and 15 and 1.2")).toEqual(["35", "1.5", "12"]);
     expect(numbers("version 1.2.3", "version 1.2.4")).toEqual(["1.2.3"]);
