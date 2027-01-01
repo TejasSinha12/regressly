@@ -54,9 +54,13 @@ function separatorOf(text: string): string {
 }
 
 function fromCsv(text: string, separator = separatorOf(text)): DataCase[] {
-  const [header, ...rows] = parseCsv(text, separator);
+  // a sheet keeps the rows and columns somebody emptied, and saves them as ",,,"
+  const blank = (cell: string) => !cell.trim();
+  const [header, ...rows] = parseCsv(text, separator).filter((row) => !row.cells.every(blank));
   if (!header) return [];
   const names = header.cells.map((n) => n.trim());
+  while (!names.at(-1) && rows.every(({ cells }) => cells.slice(names.length - 1).every(blank))) names.pop();
+  for (const { cells } of rows) while (cells.length > names.length && blank(cells.at(-1)!)) cells.pop();
   const empty = names.findIndex((n) => !n);
   if (empty >= 0) throw new DatasetError(`column ${empty + 1} has no name in the first row`);
   const twice = names.find((n, i) => names.indexOf(n) !== i);

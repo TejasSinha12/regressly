@@ -69,3 +69,19 @@ describe("CSV files from a spreadsheet", () => {
     expect(() => readDataset("a;b\n1;2;3\n", "q.csv")).toThrow(/line 2 has 3 cells.*text with a semicolon/);
   });
 });
+
+describe("what a sheet leaves behind", () => {
+  it("skips emptied rows and columns", () => {
+    const one = [{ name: "x", vars: { q: "x", a: "y" } }];
+    expect(readDataset("q,a\nx,y\n,\n,,\n  \n", "a.csv")).toEqual(one);
+    expect(readDataset("q,a,,\nx,y,,\n", "a.csv")).toEqual(one);
+    expect(readDataset("q;a;\nx;y\n;;\n", "a.csv")).toEqual(one);
+  });
+
+  it("still refuses a column with text and no name, and a row with too many cells", () => {
+    expect(() => readDataset("q,a,\nx,y,z\n", "a.csv")).toThrow(/column 3 has no name/);
+    expect(() => readDataset("q,,a\nx,,z\n", "a.csv")).toThrow(/column 2 has no name/);
+    expect(() => readDataset("q,a\nx,y,z\n", "a.csv")).toThrow(/line 2 has 3 cells/);
+    expect(() => readDataset(",,\n", "a.csv")).toThrow(/has no cases/);
+  });
+});
