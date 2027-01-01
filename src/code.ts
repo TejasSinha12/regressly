@@ -666,6 +666,67 @@ function valueEnd(source: string, tokens: Token[], at: number, language: Languag
   }
 }
 
+/** The bracket that closes the one at `open`, of any kind. */
+function closeOf(tokens: Token[], open: number): number | undefined {
+  let depth = 0;
+  for (let i = open; i < tokens.length; i++) {
+    if (tokens[i].kind !== "punct") continue;
+    const { text } = tokens[i] as Other;
+    if ("([{".includes(text)) depth++;
+    else if (")]}".includes(text) && --depth === 0) return i;
+  }
+  return undefined;
+}
+
+/**
+ * "Write about %s in %(lang)s." % values, in Python: the text with its vars, and the index after the values. Undefined when
+ * the values aren't written out one by one, so nobody can say which goes where.
+ */
+function percentFormat(source: string, tokens: Token[], literal: Literal, percent: number): { literal: Literal; next: number } | undefined {
+  // in an f-string {x} was a value, in any other text with % it is only text
+  if (/^[rb]*f/i.test(source.slice(literal.start, literal.start + 2))) return undefined;
+  const text = literal.plain ?? literal.template.replace(/\{\{(\w+)\}\}/g, "{$1}");
+  const first = tokens[percent + 1];
+  const open = first?.kind === "punct" ? first.text : "";
+  const next = first?.kind === "string" ? percent + 2 : open === "(" ? matching(tokens, percent + 1) + 1 : open === "{" ? (closeOf(tokens, percent + 1) ?? -1) + 1 : first?.kind === "word" ? valueEnd(source, tokens, percent + 1, "python") : 0;
+  if (!next) return undefined;
+  const items: [from: number, to: number][] = [];
+  if (open === "(") {
+    for (let i = percent + 2; i < next - 1; ) {
+      const end = itemEnd(tokens, i);
+      if (end === undefined || end === i) return undefined;
+      items.push([i, end]);
+      i = (tokens[end] as Other).text === "," ? end + 1 : end;
+    }
+  } else if (!open) items.push([percent + 1, next]);
+  const so: Literal = { kind: "string", start: literal.start, end: tokens[next - 1].end, template: "", vars: [], filled: {} };
+  let from = 0;
+  let used = 0;
+  for (const m of text.matchAll(/%(?:\((\w+)\))?[-+ #0]*\d*(?:\.\d+)?([a-zA-Z%])/g)) {
+    so.template += text.slice(from, m.index);
+    from = m.index + m[0].length;
+    if (m[2] === "%") so.template += "%";
+    else if (m[1]) {
+      const placeholder = plainVar(m[1], so);
+      so.template += placeholder;
+    } else {
+      const item = items[used++];
+      if (!item) return undefined;
+      const value = tokens[item[0]];
+      const code = source.slice(value.start, tokens[item[1] - 1].end);
+      if (/^\d+$/.test(code)) so.template += code;
+      else if (value.kind === "string" && item[1] === item[0] + 1 && !value.vars.length) so.template += value.template;
+      else {
+        const placeholder = IDENT.test(code) ? plainVar(code, so) : fillWithVar(code, `{${code}}`, so.vars, so.filled);
+        so.template += placeholder;
+      }
+    }
+  }
+  so.template += text.slice(from);
+  // values for %s and none for it, or the other way round: an error in Python too
+  return used && used !== items.length ? undefined : { literal: so, next };
+}
+
 function tokenText(t: Token | undefined): string {
   if (!t) return "the end of the file";
   return t.kind === "string" ? "a string" : t.text;
@@ -1100,6 +1161,15 @@ function readAt(source: string, name: string, path: string, language: Language, 
       literal = more.literal;
       template = literal.template;
       k += more.next - 1;
+      added = true;
+      for (; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--, added = false) k++;
+      continue;
+    }
+    const percent = language === "python" && at?.text === "%" && !added && (open > 0 || !newLine(source, tokens[k - 1].end, at.start)) ? percentFormat(source, tokens, { ...literal, template }, k) : undefined;
+    if (percent) {
+      ({ literal } = percent);
+      template = literal.template;
+      k = percent.next;
       added = true;
       for (; open > 0 && (tokens[k] as Other | undefined)?.text === ")"; open--, added = false) k++;
       continue;

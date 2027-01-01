@@ -602,3 +602,22 @@ it("reads a Python prompt that goes on after a backslash to its end", () => {
   const text = (name: string) => extractPrompt(source, name, "app.py").template;
   expect([text("A"), text("B"), text("C"), text("d")]).toEqual(["You are kind. Answer in one line.", "Hi. About {{x}}. Bye.", "One.", "You are kind. Talk about {{x}}."]);
 });
+
+describe("a Python text filled with %", () => {
+  const read = (code: string) => extractPrompt(`P = ${code}\n`, "P", "app.py");
+
+  it("has its values as vars", () => {
+    expect(read('"You help %s. Write %d lines about %s, 100%% in {json}." % (company, 3, user["topic"])')).toMatchObject({
+      template: "You help {{company}}. Write 3 lines about {{user}}, 100% in {json}.",
+      vars: ["company", "user"],
+    });
+    expect(read('"Talk about %s." % topic').template).toBe("Talk about {{topic}}.");
+    expect(read('"Talk like %s." % "a pirate"').template).toBe("Talk like a pirate.");
+    expect(read('("You help %(name)s. " "Cost: %(cost).2f." % {"name": n, "cost": c}).strip() + " Bye."').template).toBe("You help {{name}}. Cost: {{cost}}. Bye.");
+    expect(read('"Hi %(a)s." % values').vars).toEqual(["a"]);
+  });
+
+  it("is refused when nobody can say which value goes where", () => {
+    for (const code of ['"A %s and %s." % pair', '"A %s." % (a, b)', 'f"A {x} %s." % y']) expect(() => read(code)).toThrow("a string, then %");
+  });
+});
