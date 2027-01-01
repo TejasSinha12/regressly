@@ -159,6 +159,33 @@ export function unescape(body: string, raw: boolean, language: Language = "pytho
 }
 
 /** Turn a Python string body into a regressly template. Format-style strings use {name} and {{ for a literal brace. */
+/** Where the placeholder of an f-string that starts at `open` ends: {x:{width}}, {", ".join(f"- {r}" for r in rules)}. */
+function pythonExprEnd(text: string, open: number): number | undefined {
+  let depth = 0;
+  // after the ":" of {x:>{width}} quotes are text, not strings
+  let inFormat = false;
+  for (let j = open + 1; j < text.length; j++) {
+    const c = text[j];
+    if (!inFormat && (c === '"' || c === "'")) {
+      const quote = text.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+      const end = text.indexOf(quote, j + quote.length);
+      if (end < 0) return undefined;
+      j = end + quote.length - 1;
+    } else if (c === "}" && depth === 0) return j;
+    else if (inFormat ? c === "{" : "([{".includes(c)) depth++;
+    else if (inFormat ? c === "}" : ")]}".includes(c)) depth--;
+    else if (c === ":" && depth === 0 && !/\blambda\b/.test(text.slice(open, j))) inFormat = true;
+  }
+  return undefined;
+}
+
+/** The text of a placeholder that only holds a text or a number: ${"```"} in JS, where a template can't have ``` itself. */
+function constantIn(inside: string): string | undefined {
+  if (/^\d+$/.test(inside)) return inside;
+  const quote = inside[0];
+  return /^["'`]$/.test(quote ?? "") && inside.length > 1 && inside.indexOf(quote, 1) === inside.length - 1 && !inside.includes("\\") && !(quote === "`" && inside.includes("${")) ? inside.slice(1, -1) : undefined;
+}
+
 function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Literal, "template" | "vars" | "filled" | "plain"> {
   const vars: string[] = [];
   const filled: Record<string, string> = {};
@@ -172,7 +199,7 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
       continue;
     }
     if (c === "{") {
-      const close = text.indexOf("}", i);
+      const close = (fString ? pythonExprEnd(text, i) : undefined) ?? text.indexOf("}", i);
       if (close < 0) {
         out += c;
         continue;
@@ -189,7 +216,7 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
       }
       if (fString) {
         // {date.today()} and other code: the test sets the value, so the run doesn't depend on today's date
-        out += fillWithVar(withoutFormat(inside), `{${inside}}`, vars, filled);
+        out += constantIn(inside.trim()) ?? fillWithVar(withoutFormat(inside), `{${inside}}`, vars, filled);
         i = close;
         continue;
       }
@@ -209,19 +236,13 @@ function jsTemplate(body: string, backtick: boolean, raw: boolean): Pick<Literal
   if (!backtick) return { template: unescape(body, raw, "js"), vars, filled };
   let out = "";
   let last = 0;
-  // ${...} with no nested braces; the tokenizer already matched nested ones
   for (let i = 0; i < body.length; i++) {
     if (body[i] === "\\") {
       i++;
       continue;
     }
     if (body[i] === "$" && body[i + 1] === "{") {
-      let depth = 1;
-      let j = i + 2;
-      for (; j < body.length && depth; j++) {
-        if (body[j] === "{") depth++;
-        else if (body[j] === "}") depth--;
-      }
+      const j = jsExprEnd(body, i + 2);
       const inside = body.slice(i + 2, j - 1).trim();
       out += unescape(body.slice(last, i), raw, "js");
       if (IDENT.test(inside)) {
@@ -229,7 +250,7 @@ function jsTemplate(body: string, backtick: boolean, raw: boolean): Pick<Literal
         const placeholder = plainVar(inside, so);
         out = so.template + placeholder;
       } else {
-        out += fillWithVar(inside, "${" + inside + "}", vars, filled);
+        out += constantIn(inside) ?? fillWithVar(inside, "${" + inside + "}", vars, filled);
       }
       last = j;
       i = j - 1;
@@ -237,6 +258,24 @@ function jsTemplate(body: string, backtick: boolean, raw: boolean): Pick<Literal
   }
   out += unescape(body.slice(last), raw, "js");
   return { template: out, vars, filled };
+}
+
+/** The index after the } that closes a ${...} whose code starts at `j`. It may hold strings, templates and braces of its own. */
+function jsExprEnd(source: string, j: number): number {
+  let depth = 1;
+  while (j < source.length && depth) {
+    const d = source[j];
+    // text.replace(/"/g, "'"): the quote in the regular expression opens nothing
+    const regex = d === "/" && /[(,=:[!&|?{;]\s*$/.test(source.slice(Math.max(0, j - 20), j)) ? regexEnd(source, j, undefined) : undefined;
+    if (regex) j = regex;
+    else if (d === "'" || d === '"' || d === "`") j = endOf(source, j, d, "js");
+    else {
+      if (d === "{") depth++;
+      else if (d === "}") depth--;
+      j++;
+    }
+  }
+  return j;
 }
 
 /** Find where a string literal starting at `i` with `quote` ends (the index after the closing quote). */
@@ -249,21 +288,7 @@ function endOf(source: string, i: number, quote: string, language: Language): nu
       continue;
     }
     if (language === "js" && quote === "`" && c === "$" && source[j + 1] === "{") {
-      // skip the expression, which may hold strings and braces of its own
-      let depth = 1;
-      j += 2;
-      while (j < source.length && depth) {
-        const d = source[j];
-        // text.replace(/"/g, "'"): the quote in the regular expression opens nothing
-        const regex = d === "/" && /[(,=:[!&|?{;]\s*$/.test(source.slice(Math.max(0, j - 20), j)) ? regexEnd(source, j, undefined) : undefined;
-        if (regex) j = regex;
-        else if (d === "'" || d === '"' || d === "`") j = endOf(source, j, d, language);
-        else {
-          if (d === "{") depth++;
-          else if (d === "}") depth--;
-          j++;
-        }
-      }
+      j = jsExprEnd(source, j + 2);
       continue;
     }
     if (source.startsWith(quote, j)) return j + quote.length;
