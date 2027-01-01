@@ -901,6 +901,21 @@ const TRIMS: Record<string, (text: string) => string> = {
   trimEnd: (t) => t.trimEnd(),
 };
 
+/** What takes the indent off a prompt written inside indented code, in Python and as template tags from npm, by name. */
+const INDENTS: Record<Language, Record<string, (text: string) => string>> = {
+  python: { dedent: (t) => dedent(t), cleandoc: (t) => cleandoc(t) },
+  js: {
+    dedent: (t) => dedent(t).trim(),
+    stripIndent: (t) => dedent(t).trim(),
+    outdent: (t) => dedent(t).replace(/^[ \t]*\n/, "").replace(/\n[ \t]*$/, ""),
+    stripIndents: (t) => t.split("\n").map((line) => line.trim()).join("\n").trim(),
+    oneLine: (t) => t.replace(/\s*\n\s*/g, " ").trim(),
+  },
+};
+
+/** Calls that change a text in a way that isn't read here: the prompt sent is not the one written. */
+const CHANGES = new Set(["indent", "fill", "shorten"]);
+
 /** Calls that take the name or address of a text, not the text. */
 const LOOKUPS = new Set("get getenv pop setdefault getItem getElementById querySelector querySelectorAll locator open read_text readFile readFileSync require import_module fetch".split(" "));
 
@@ -951,7 +966,7 @@ export function extractPrompt(source: string, name: string, path: string, which 
         withTokens(source, language, index, (tokens) => {
           // p += RULES is read as "" + RULES: a name there is a value the test sets, or a constant to fill in
           const nothing: Token[] = [{ kind: "string", start: index, end: index, template: "", vars: [], filled: {} }, { kind: "punct", start: index, end: index, text: "+" }];
-          const indented = (tokens[0] as Other | undefined)?.text === "dedent" || (tokens[2] as Other | undefined)?.text === "dedent";
+          const indented = (tokens[0] as Other | undefined)?.text === "dedent" || /^(?:dedent|cleandoc)$/.test((tokens[2] as Other | undefined)?.text ?? "");
           const from = added && tokens[0]?.kind === "word" && !indented && !isFilledIn(tokens, 0, valueEnd(source, tokens, 0, language)) ? [...nothing, ...tokens] : tokens;
           return readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, { index, isFunction: false }, from, new Set([name]), 1, imports);
         }).prompt;
@@ -1242,7 +1257,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
   while (!constant) {
     const w = tokens[i] as Other | undefined;
     if (w?.kind === "punct" && w.text === "(") parens++;
-    else if (w?.kind === "word" && /^[.(]$/.test((tokens[i + 1] as Other | undefined)?.text ?? "")) wrappers.push(w.text);
+    else if (w?.kind === "word" && (/^[.(]$/.test((tokens[i + 1] as Other | undefined)?.text ?? "") || (language === "js" && Object.hasOwn(INDENTS.js, w.text) && tokens[i + 1]?.kind === "string"))) wrappers.push(w.text);
     else if (!(w?.kind === "punct" && w.text === "." && wrappers.length)) break;
     i++;
   }
@@ -1296,9 +1311,12 @@ function readAt(source: string, name: string, path: string, language: Language, 
   // ChatPromptTemplate.from_messages([("system", "You translate to {language}.")])
   const inChat = /\bfrom_?[mM]essages\b/.test(source) && /[([]\s*(["'])(?:system|human|user|ai|assistant)\1\s*,[\s(]*$/.test(source.slice(Math.max(0, first.start - 60), first.start));
   let literal = constant ? first : dollars ? withDollarVars(first) : withTemplateVars(first, language, where, inChat || wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
+  const changes = language === "python" ? wrappers.find((w, n) => CHANGES.has(w) && (wrappers[n - 1] === "textwrap" || /^from[ \t]+textwrap[ \t]+import\b/m.test(source))) : undefined;
+  if (changes) throw new CodeError(`${where}: the prompt is built with code (a string in ${changes}()). regressly can read a prompt written as one string; copy this one into the test file.`);
+  const unindent = wrappers.find((w) => Object.hasOwn(INDENTS[language], w));
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
-  let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
+  let template = isDoc ? cleandoc(literal.template) : unindent ? INDENTS[language][unindent](literal.template) : literal.template;
   // step out of the wrapping parentheses: textwrap.dedent("""...""").strip()
   let k = next;
   let open = parens;
