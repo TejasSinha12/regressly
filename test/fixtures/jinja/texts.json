@@ -292,6 +292,22 @@
     "x3",
     "ymore3"
    ]
+  },
+  {
+   "template": "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
+   "filled": [
+    "one\ntwo {{ x }}|one\n- two {{ x }}|Ada\tAda|It's <b>\u00e9</b> & \"so\" line two    three lines",
+    "||Bo\tBo|",
+    "x|x|Cy {{ x }}\tCy {{ x }}|\ud83d\ude00 ok\u2028"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
+   "filled": [
+    "one\u2022 two {{ x }}oneAtwo {{ x }}C:\\dirAdaone\\dtwo {{ x }}it's Adaab",
+    "C:\\dirBoit's Boab",
+    "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
+   ]
   }
  ],
  "blocks": [
@@ -1193,6 +1209,66 @@
     "x3",
     "x3",
     "ymore3"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one\ntwo {{ x }}|one\n- two {{ x }}|Ada\tAda|It's <b>\u00e9</b> & \"so\" line two    three lines",
+    "||Bo\tBo|",
+    "x|x|Cy {{ x }}\tCy {{ x }}|\ud83d\ude00 ok\u2028"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one\ntwo {{ x }}|one\n- two {{ x }}|Ada\tAda|It's <b>\u00e9</b> & \"so\" line two    three lines",
+    "||Bo\tBo|",
+    "x|x|Cy {{ x }}\tCy {{ x }}|\ud83d\ude00 ok\u2028"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one\ntwo {{ x }}|one\n- two {{ x }}|Ada\tAda|It's <b>\u00e9</b> & \"so\" line two    three lines",
+    "||Bo\tBo|",
+    "x|x|Cy {{ x }}\tCy {{ x }}|\ud83d\ude00 ok\u2028"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one\u2022 two {{ x }}oneAtwo {{ x }}C:\\dirAdaone\\dtwo {{ x }}it's Adaab",
+    "C:\\dirBoit's Boab",
+    "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one\u2022 two {{ x }}oneAtwo {{ x }}C:\\dirAdaone\\dtwo {{ x }}it's Adaab",
+    "C:\\dirBoit's Boab",
+    "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
+   ]
+  },
+  {
+   "template": "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one\u2022 two {{ x }}oneAtwo {{ x }}C:\\dirAdaone\\dtwo {{ x }}it's Adaab",
+    "C:\\dirBoit's Boab",
+    "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
    ]
   }
  ]

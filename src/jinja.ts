@@ -125,7 +125,15 @@ function piecesOf(template: string, blocks: Blocks): Piece[] {
   return pieces;
 }
 
-const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]{}:~=])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", "\\": "\\", "'": "'", '"': '"', "\n": "" };
+
+/** The text between quotes as Python reads it: join("\n") joins with a line break, and "\d" keeps its backslash. */
+const unquoted = (text: string): string =>
+  text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([0-7]{1,3})|([\s\S]))/g, (all, x, u, long, octal, one: string | undefined) =>
+    one !== undefined ? (ESCAPES[one] ?? all) : String.fromCodePoint(octal ? parseInt(octal, 8) : parseInt(x ?? u ?? long, 16)),
+  );
+
+const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|[()<>|,[\]{}:~=])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
@@ -134,7 +142,7 @@ function expressionOf(text: string): Expression | undefined {
   while (WORD.lastIndex < text.trimEnd().length) {
     const m = WORD.exec(text);
     if (!m) return undefined;
-    if (m[1] !== undefined) words.push({ kind: "text", text: m[1].slice(1, -1).replace(/\\(.)/g, "$1") });
+    if (m[1] !== undefined) words.push({ kind: "text", text: unquoted(m[1].slice(1, -1)) });
     else words.push({ kind: m[2] ? "sign" : m[3] ? "number" : "name", text: m[2] ?? m[3] ?? m[4] });
   }
   let at = 0;

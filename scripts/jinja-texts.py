@@ -36,6 +36,8 @@ TEMPLATES = [
     "{% set words = {\n  'formal': 'Dear ' ~ name,\n  \"warm\": 'Hello',\n} %}{{ words.get(tone, 'Hey') }}/{{ words.get(name, name) }}/{{ words['warm'] }}/{{ words.formal }}/{{ words.get('zz') }}/{{ words['zz'] }}{% if words.get('zz') %}no{% endif %}{% if tone in words %}!{% endif %}",
     "{% set steps = ['read', name, 'write'] %}{% for s in steps %}{{ loop.index }}.{{ s }} {% endfor %}{{ steps[0] }}{{ steps[-1] }}{{ steps | join('+') }}{% if steps | length > 2 %}:{% endif %}{{ areas['north'] }}",
     "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
+    "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
+    "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
