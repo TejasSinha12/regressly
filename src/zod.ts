@@ -54,7 +54,7 @@ const PATTERNS: Record<string, string> = {
 /** zod 4 gives every integer the safe-integer range unless the code sets its own limits. */
 const SAFE = Number.MAX_SAFE_INTEGER;
 /** Methods that change nothing the model sees. */
-const NO_SCHEMA = new Set(["trim", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "readonly", "catch", "startsWith", "endsWith", "includes", "finite", "safe"]);
+const NO_SCHEMA = new Set(["trim", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "finite", "safe"]);
 
 export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): ZodSchema {
   const calls = chain.filter((c) => c.method !== "coerce");
@@ -296,7 +296,23 @@ function format(schema: Record<string, unknown>, method: string, args: unknown[]
     const message = typeof arg === "string" || (arg && typeof arg === "object" && !Array.isArray(arg) && Object.keys(arg).every((k) => k === "message" || k === "error"));
     if (!message) fail(`.${method}() with options regressly can't copy yet (only an error message)`);
   }
-  return { ...schema, type: "string", ...(FORMATS[method] ? { format: FORMATS[method] } : {}), ...(PATTERNS[method] ? { pattern: PATTERNS[method] } : {}) };
+  const { format: _, ...rest } = schema;
+  const out = { ...rest, type: "string", ...(FORMATS[method] ? { format: FORMATS[method] } : {}) };
+  return PATTERNS[method] ? withPattern(out, PATTERNS[method]) : out;
+}
+
+/** One more pattern a text must fit. zod writes several of them as allOf. */
+function withPattern(schema: Record<string, unknown>, pattern: string): Record<string, unknown> {
+  const { pattern: had, allOf, ...rest } = schema;
+  const each = (p: unknown) => ({ type: "string", pattern: p });
+  if (Array.isArray(allOf)) return { ...rest, allOf: [...allOf, each(pattern)] };
+  return had === undefined ? { ...rest, pattern } : { ...rest, allOf: [each(had), each(pattern)] };
+}
+
+/** A rule for a text that zod writes as a pattern, and names in "format": .startsWith("x") is ^x.* */
+function textRule(schema: Record<string, unknown>, name: string | undefined, pattern: string): Record<string, unknown> {
+  const { format: _, ...rest } = schema;
+  return withPattern({ ...rest, ...(name ? { format: name } : {}) }, pattern);
 }
 
 function schemaArg(value: unknown, what: string, fail: (what: string) => never): ZodSchema {
@@ -408,6 +424,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
   const n = args[0];
   const num = (): number => (typeof n === "number" ? n : fail(`.${method}() needs a number written out in the file`));
+  const changed = (to: Record<string, unknown>) => new ZodSchema(to, s.optional, false, s.defaulted);
   const set = (key: string, value: unknown) => new ZodSchema({ ...schema, [key]: value }, s.optional, false, s.defaulted);
   if (NO_SCHEMA.has(method)) return s;
   switch (method) {
@@ -449,7 +466,19 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       return new ZodSchema(format(schema, method, args, fail), s.optional, false, s.defaulted);
     case "regex":
       if (!(n instanceof RegexLiteral)) fail(".regex() needs a /regex/ written out in the file");
-      return set("pattern", (n as RegexLiteral).source);
+      return changed(textRule(schema, undefined, (n as RegexLiteral).source));
+    case "startsWith":
+    case "endsWith":
+    case "includes": {
+      if (typeof n !== "string") return fail(`.${method}() needs a text written out in the file`);
+      const text = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const from = isMap(args[1]) && typeof args[1].position === "number" ? `^.{${args[1].position},}` : "";
+      return changed(method === "startsWith" ? textRule(schema, "starts_with", `^${text}.*`) : method === "endsWith" ? textRule(schema, "ends_with", `.*${text}$`) : textRule(schema, "includes", from + text));
+    }
+    case "lowercase":
+      return changed(textRule(schema, "lowercase", "^[^A-Z]*$"));
+    case "uppercase":
+      return changed(textRule(schema, "uppercase", "^[^a-z]*$"));
     case "strict":
       return set("additionalProperties", false);
     case "passthrough":

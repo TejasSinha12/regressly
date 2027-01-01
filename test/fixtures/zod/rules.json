@@ -1,0 +1,165 @@
+{
+ "zod": "4.6.7",
+ "schemas": {
+  "z.object({ a: z.string().startsWith(\"x.\"), b: z.string().endsWith(\"y\"), c: z.string().includes(\"q?\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "format": "starts_with",
+     "pattern": "^x\\..*"
+    },
+    "b": {
+     "type": "string",
+     "format": "ends_with",
+     "pattern": ".*y$"
+    },
+    "c": {
+     "type": "string",
+     "format": "includes",
+     "pattern": "q\\?"
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.string().startsWith(\"x\").endsWith(\"y\").includes(\"z\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "format": "includes",
+     "allOf": [
+      {
+       "type": "string",
+       "pattern": "^x.*"
+      },
+      {
+       "type": "string",
+       "pattern": ".*y$"
+      },
+      {
+       "type": "string",
+       "pattern": "z"
+      }
+     ]
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.string().email().regex(/x/) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "allOf": [
+      {
+       "type": "string",
+       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
+      {
+       "type": "string",
+       "pattern": "x"
+      }
+     ]
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.string().regex(/a/).regex(/b/) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "allOf": [
+      {
+       "type": "string",
+       "pattern": "a"
+      },
+      {
+       "type": "string",
+       "pattern": "b"
+      }
+     ]
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.string().regex(/a/).email(), b: z.string().regex(/a/).url() })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "format": "email",
+     "allOf": [
+      {
+       "type": "string",
+       "pattern": "a"
+      },
+      {
+       "type": "string",
+       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      }
+     ]
+    },
+    "b": {
+     "type": "string",
+     "format": "uri",
+     "pattern": "a"
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "z.object({ a: z.string().lowercase(), b: z.string().uppercase(), c: z.string().includes(\"x\", { position: 2 }) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "format": "lowercase",
+     "pattern": "^[^A-Z]*$"
+    },
+    "b": {
+     "type": "string",
+     "format": "uppercase",
+     "pattern": "^[^a-z]*$"
+    },
+    "c": {
+     "type": "string",
+     "format": "includes",
+     "pattern": "^.{2,}x"
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.string().regex(/a/i).min(2).describe(\"d\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "minLength": 2,
+     "pattern": "a",
+     "description": "d"
+    }
+   },
+   "required": [
+    "a"
+   ]
+  }
+ }
+}

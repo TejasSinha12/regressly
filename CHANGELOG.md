@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- zod: `.startsWith()`, `.endsWith()` and `.includes()`, and a second `.regex()`, are in the schema as zod writes them. They were left out without a word. `.lowercase()` and `.uppercase()` work too. Checked against the output of zod 4.6.7.
 - Jinja prompts may be built on another template with `{% extends "base.j2" %}` and blocks of their own.
 - Jinja prompts may use `{% with a = b %}` and `{% block name %}` (in a template that does not extend another one).
 - A prompt that the code cuts, `"..."[:500]`, is refused. It was read as if it were whole.
