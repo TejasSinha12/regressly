@@ -420,6 +420,30 @@
     "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
     "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
    ]
+  },
+  {
+   "template": "{{ count | float }}|{{ '3.7' | int }}|{{ 'x' | int }}|{{ 'x' | int(default=5) }}|{{ 'x' | float }}|{{ 2.5 | round }}|{{ 3.5 | round }}|{{ 3.14159 | round(2) }}|{{ 2.675 | round(2) }}|{{ 0.125 | round(2) }}|{{ count | round(1) }}|{{ 2.1 | round(method='ceil') }}|{{ 7 | round(0, 'floor') }}|{{ -2.5 | abs }}|{{ count | abs }}|{{ 2.0 | int }}|{{ ' 4 ' | int }}",
+   "filled": [
+    "3.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|3|3.0|7.0|2.5|3|2|4",
+    "0.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|0|3.0|7.0|2.5|0|2|4",
+    "12.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|12|3.0|7.0|2.5|12|2|4"
+   ]
+  },
+  {
+   "template": "{% set t = 'The quick brown fox jumps over' %}{{ t | truncate(12) }}|{{ t | truncate(12, true) }}|{{ t | truncate(27) }}|{{ t | truncate(25, leeway=0) }}|{{ t | truncate(9, end='\u2026') }}|{{ t | wordcount }}|{{ \"it's a-b\" | wordcount }}|{{ name | truncate }}|{{ 'abcdefghijklmnop' | truncate(6) }}",
+   "filled": [
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Ada|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Bo|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Cy {{ x }}|abc..."
+   ]
+  },
+  {
+   "template": "{{ '<p>Hi <b>you</b> &amp;\\n me</p><!-- x -->' | striptags }}|{{ name | center(7) }}|{{ name | center(8) }}|{{ 'abcd' | center(7) }}|{{ \"a b/c?d=\u00e9&(x)'\" | urlencode }}|{{ '--a-b--' | trim('-') }}|{{ 'a a a' | replace('a', 'b', 2) }}|{{ 'a\\n\\nb\\n' | indent(2, true) }}|{{ 'a\\n\\nb\\n' | indent(2, blank=true) }}|{{ 'a\\nb' | indent(first=true) }}",
+   "filled": [
+    "Hi you & me|  Ada  |  Ada   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
+   ]
   }
  ],
  "blocks": [
@@ -1801,6 +1825,96 @@
     "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Ada'), ('south', 2)]|[[1, 2], [3]]|[[1, 2], [3, '-']]|Ada, Bo|['north', 'south']|north+south|['a', 'b']|[1, None]",
     "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[]|[[1, 2], [3]]|[[1, 2], [3, '-']]||[]||[]|[]",
     "[('A', 3), ('b', 1), ('c', 2)]|[('A', 3), ('b', 1)]|[('north', 'Bo')]|[[1, 2], [3]]|[[1, 2], [3, '-']]||['north']|north|['{{ a }}']|['q']"
+   ]
+  },
+  {
+   "template": "{{ count | float }}|{{ '3.7' | int }}|{{ 'x' | int }}|{{ 'x' | int(default=5) }}|{{ 'x' | float }}|{{ 2.5 | round }}|{{ 3.5 | round }}|{{ 3.14159 | round(2) }}|{{ 2.675 | round(2) }}|{{ 0.125 | round(2) }}|{{ count | round(1) }}|{{ 2.1 | round(method='ceil') }}|{{ 7 | round(0, 'floor') }}|{{ -2.5 | abs }}|{{ count | abs }}|{{ 2.0 | int }}|{{ ' 4 ' | int }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "3.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|3|3.0|7.0|2.5|3|2|4",
+    "0.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|0|3.0|7.0|2.5|0|2|4",
+    "12.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|12|3.0|7.0|2.5|12|2|4"
+   ]
+  },
+  {
+   "template": "{{ count | float }}|{{ '3.7' | int }}|{{ 'x' | int }}|{{ 'x' | int(default=5) }}|{{ 'x' | float }}|{{ 2.5 | round }}|{{ 3.5 | round }}|{{ 3.14159 | round(2) }}|{{ 2.675 | round(2) }}|{{ 0.125 | round(2) }}|{{ count | round(1) }}|{{ 2.1 | round(method='ceil') }}|{{ 7 | round(0, 'floor') }}|{{ -2.5 | abs }}|{{ count | abs }}|{{ 2.0 | int }}|{{ ' 4 ' | int }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "3.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|3|3.0|7.0|2.5|3|2|4",
+    "0.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|0|3.0|7.0|2.5|0|2|4",
+    "12.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|12|3.0|7.0|2.5|12|2|4"
+   ]
+  },
+  {
+   "template": "{{ count | float }}|{{ '3.7' | int }}|{{ 'x' | int }}|{{ 'x' | int(default=5) }}|{{ 'x' | float }}|{{ 2.5 | round }}|{{ 3.5 | round }}|{{ 3.14159 | round(2) }}|{{ 2.675 | round(2) }}|{{ 0.125 | round(2) }}|{{ count | round(1) }}|{{ 2.1 | round(method='ceil') }}|{{ 7 | round(0, 'floor') }}|{{ -2.5 | abs }}|{{ count | abs }}|{{ 2.0 | int }}|{{ ' 4 ' | int }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "3.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|3|3.0|7.0|2.5|3|2|4",
+    "0.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|0|3.0|7.0|2.5|0|2|4",
+    "12.0|3|0|5|0.0|2.0|4.0|3.14|2.67|0.12|12|3.0|7.0|2.5|12|2|4"
+   ]
+  },
+  {
+   "template": "{% set t = 'The quick brown fox jumps over' %}{{ t | truncate(12) }}|{{ t | truncate(12, true) }}|{{ t | truncate(27) }}|{{ t | truncate(25, leeway=0) }}|{{ t | truncate(9, end='\u2026') }}|{{ t | wordcount }}|{{ \"it's a-b\" | wordcount }}|{{ name | truncate }}|{{ 'abcdefghijklmnop' | truncate(6) }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Ada|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Bo|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Cy {{ x }}|abc..."
+   ]
+  },
+  {
+   "template": "{% set t = 'The quick brown fox jumps over' %}{{ t | truncate(12) }}|{{ t | truncate(12, true) }}|{{ t | truncate(27) }}|{{ t | truncate(25, leeway=0) }}|{{ t | truncate(9, end='\u2026') }}|{{ t | wordcount }}|{{ \"it's a-b\" | wordcount }}|{{ name | truncate }}|{{ 'abcdefghijklmnop' | truncate(6) }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Ada|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Bo|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Cy {{ x }}|abc..."
+   ]
+  },
+  {
+   "template": "{% set t = 'The quick brown fox jumps over' %}{{ t | truncate(12) }}|{{ t | truncate(12, true) }}|{{ t | truncate(27) }}|{{ t | truncate(25, leeway=0) }}|{{ t | truncate(9, end='\u2026') }}|{{ t | wordcount }}|{{ \"it's a-b\" | wordcount }}|{{ name | truncate }}|{{ 'abcdefghijklmnop' | truncate(6) }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Ada|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Bo|abc...",
+    "The...|The quick...|The quick brown fox jumps over|The quick brown fox...|The\u2026|6|4|Cy {{ x }}|abc..."
+   ]
+  },
+  {
+   "template": "{{ '<p>Hi <b>you</b> &amp;\\n me</p><!-- x -->' | striptags }}|{{ name | center(7) }}|{{ name | center(8) }}|{{ 'abcd' | center(7) }}|{{ \"a b/c?d=\u00e9&(x)'\" | urlencode }}|{{ '--a-b--' | trim('-') }}|{{ 'a a a' | replace('a', 'b', 2) }}|{{ 'a\\n\\nb\\n' | indent(2, true) }}|{{ 'a\\n\\nb\\n' | indent(2, blank=true) }}|{{ 'a\\nb' | indent(first=true) }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Hi you & me|  Ada  |  Ada   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
+   ]
+  },
+  {
+   "template": "{{ '<p>Hi <b>you</b> &amp;\\n me</p><!-- x -->' | striptags }}|{{ name | center(7) }}|{{ name | center(8) }}|{{ 'abcd' | center(7) }}|{{ \"a b/c?d=\u00e9&(x)'\" | urlencode }}|{{ '--a-b--' | trim('-') }}|{{ 'a a a' | replace('a', 'b', 2) }}|{{ 'a\\n\\nb\\n' | indent(2, true) }}|{{ 'a\\n\\nb\\n' | indent(2, blank=true) }}|{{ 'a\\nb' | indent(first=true) }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Hi you & me|  Ada  |  Ada   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
+   ]
+  },
+  {
+   "template": "{{ '<p>Hi <b>you</b> &amp;\\n me</p><!-- x -->' | striptags }}|{{ name | center(7) }}|{{ name | center(8) }}|{{ 'abcd' | center(7) }}|{{ \"a b/c?d=\u00e9&(x)'\" | urlencode }}|{{ '--a-b--' | trim('-') }}|{{ 'a a a' | replace('a', 'b', 2) }}|{{ 'a\\n\\nb\\n' | indent(2, true) }}|{{ 'a\\n\\nb\\n' | indent(2, blank=true) }}|{{ 'a\\nb' | indent(first=true) }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Hi you & me|  Ada  |  Ada   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|   Bo  |   Bo   |  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b",
+    "Hi you & me|Cy {{ x }}|Cy {{ x }}|  abcd |a%20b/c%3Fd%3D%C3%A9%26%28x%29%27|a-b|b b a|  a\n\n  b\n|a\n  \n  b\n  |    a\n    b"
    ]
   }
  ]

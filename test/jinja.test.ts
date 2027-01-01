@@ -95,7 +95,7 @@ describe("a prompt file in Jinja", () => {
     expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a + 2 %}A{% endif %}", "{% if a + 2 %}"],
-      ["{% if a | wordcount == 3 %}A{% endif %}", "{% if a | wordcount == 3 %}"],
+      ["{% if a | filesizeformat == 3 %}A{% endif %}", "{% if a | filesizeformat == 3 %}"],
       ["{% if a | upper('x') %}A{% endif %}", "{% if a | upper('x') %}"],
       ["{% if a in ['x' %}A{% endif %}", "{% if a in ['x' %}"],
       ["{% if a not %}A{% endif %}", "{% if a not %}"],

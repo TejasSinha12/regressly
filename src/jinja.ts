@@ -655,6 +655,35 @@ const LISTS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = 
   },
 };
 
+/** A number with a decimal point, as Python prints one: 2.0 and not 2. It is kept as text, so that it stays one. */
+const decimal = (n: number): unknown => (Number.isInteger(n) ? `${n}.0` : n);
+const isDecimal = (value: unknown) => /\.\d/.test(printed(value));
+/** round() of Python: a half goes to the even side, 2.5 to 2. */
+function rounded(n: number, digits: number): number {
+  const by = 10 ** digits;
+  const half = Math.abs((n * by) % 1) === 0.5 && Number.isInteger(n * 2 ** 30);
+  return half ? (2 * Math.round((n * by) / 2)) / by : digits < 0 ? Math.round(n * by) / by : Number(n.toFixed(digits));
+}
+const numeric = (value: unknown, filter: string): number => {
+  const n = numberOf(value) ?? (yesNo(value, true) ? 1 : yesNo(value, false) ? 0 : undefined);
+  if (n === undefined) throw new JinjaError(`the prompt reckons with ${JSON.stringify(value)} (${filter}), which is no number`);
+  return n;
+};
+
+/** The filters for numbers. */
+const NUMBERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
+  // a text that is no number becomes 0, or what the filter is given for that
+  int: (value, other) => (/^\s*[-+]?\d+(?:\.\d*)?(?:e[-+]?\d+)?\s*$/i.test(printed(value)) ? Math.trunc(Number(printed(value))) + 0 : yesNo(value, true) ? 1 : (other ?? 0)),
+  float: (value, other) => (/^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*$/i.test(printed(value)) ? decimal(Number(printed(value))) : yesNo(value, true) ? "1.0" : (other ?? "0.0")),
+  abs: (value) => (isDecimal(value) ? decimal(Math.abs(numeric(value, "abs"))) : Math.abs(numeric(value, "abs"))),
+  round: (value, digits, way) => {
+    const [n, places] = [numeric(value, "round"), Number(plain(digits ?? 0))];
+    const name = plain(way ?? "common");
+    if (name !== "common") return decimal((name === "ceil" ? Math.ceil : Math.floor)(n * 10 ** places) / 10 ** places);
+    return isDecimal(value) ? decimal(rounded(n, places)) : rounded(n, places);
+  },
+};
+
 /** Jinja's filters that real prompts use. Each function's parameters are the value and what the filter may be given. */
 const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
   length: (value) => size(value),
@@ -666,18 +695,58 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   tojson: (value, indent) => json(value, Number(plain(indent ?? 0)) || 0),
   upper: (value) => printed(value).toUpperCase(),
   lower: (value) => printed(value).toLowerCase(),
-  trim: (value) => printed(value).trim(),
+  trim: (value, chars) => {
+    if (chars === undefined || chars === null) return printed(value).trim();
+    const [text, off] = [[...printed(value)], [...printed(chars)]];
+    while (text.length && off.includes(text[0])) text.shift();
+    while (text.length && off.includes(text.at(-1)!)) text.pop();
+    return text.join("");
+  },
   capitalize: (value) => capital(printed(value)),
   // a word starts after a space, a dash or an opening bracket: "it's a re-run" is "It's A Re-Run"
   title: (value) => printed(value).split(/([-\s({[<]+)/).map(capital).join(""),
-  replace: (value, from, to) => printed(value).split(printed(from ?? "")).join(printed(to ?? "")),
+  replace: (value, from, to, times) => {
+    const parts = printed(value).split(printed(from ?? ""));
+    const kept = times === undefined || times === null ? parts.length : Number(plain(times));
+    return parts.reduce((text, part, n) => text + printed(n <= kept ? (to ?? "") : (from ?? "")) + part);
+  },
   first: (value) => (Array.isArray(value) ? value : [...plain(value)])[0] ?? "",
   last: (value) => (Array.isArray(value) ? value : [...plain(value)]).at(-1) ?? "",
   string: (value) => printed(value),
   safe: (value) => value,
   // every line but the first, and no empty ones; Python ends a line at more characters than \n
-  indent: (value, by) => printed(value).replace(/\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]/g, "\n").replace(/\n(?=[^\n])/g, `\n${" ".repeat(Number(by ?? 4))}`),
+  indent: (value, by, first, blank) => {
+    const space = " ".repeat(Number(by ?? 4));
+    const text = printed(value).replace(/\r\n|[\r\v\f\x1c-\x1e\x85\u2028\u2029]/g, "\n");
+    return (isNo(first ?? false) ? "" : space) + text.replace(isNo(blank ?? false) ? /\n(?=[^\n])/g : /\n/g, `\n${space}`);
+  },
   ...LISTS,
+  ...NUMBERS,
+  truncate: (value, length, cut, end, leeway) => {
+    const [text, most, close] = [[...printed(value)], Number(plain(length ?? 255)), printed(end ?? "...")];
+    if (text.length <= most + Number(plain(leeway ?? 5))) return text.join("");
+    const kept = text.slice(0, Math.max(most - [...close].length, 0)).join("");
+    return (isNo(cut ?? false) && kept.includes(" ") ? kept.slice(0, kept.lastIndexOf(" ")) : kept) + close;
+  },
+  wordcount: (value) => printed(value).match(/[\p{L}\p{N}_]+/gu)?.length ?? 0,
+  striptags: (value) =>
+    printed(value)
+      .replace(/<!--.*?-->|<[^>]*>/gs, "")
+      .trim()
+      .split(/\s+/)
+      .join(" ")
+      .replace(/&(amp|lt|gt|quot|nbsp|#39|#34);/g, (_, name: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', nbsp: "\u00a0", "#39": "'", "#34": '"' })[name]!),
+  center: (value, width) => {
+    const text = printed(value);
+    const room = Math.max(Number(plain(width ?? 80)) - [...text].length, 0);
+    // Python puts the odd space on the left when the whole width is odd
+    const left = Math.floor(room / 2) + (room % 2 && Number(plain(width ?? 80)) % 2 ? 1 : 0);
+    return " ".repeat(left) + text + " ".repeat(room - left);
+  },
+  urlencode: (value) => {
+    if (value && typeof value === "object") throw new JinjaError("the prompt makes a query of a list or map with urlencode, which only the app fills in");
+    return encodeURIComponent(printed(value)).replace(/%2F/g, "/").replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  },
   e: (value) => escape(value),
   escape: (value) => escape(value),
 };
@@ -739,7 +808,7 @@ const GIVEN: Record<string, string[]> = {
   min: ["case_sensitive", "attribute"],
   dictsort: ["case_sensitive", "by", "reverse"],
   batch: ["linecount", "fill_with"],
-  default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
+  default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width", "first", "blank"], replace: ["old", "new", "count"], truncate: ["length", "killwords", "end", "leeway"], round: ["precision", "method"], int: ["default"], float: ["default"], trim: ["chars"], center: ["width"] };
 
 /** A whole number for a place in a list; undefined for none. */
 function whole(value: unknown): number | undefined {
