@@ -59,6 +59,9 @@ TEMPLATES = [
     "{{ 'a' + 'b' }}|{{ name + '!' }}|{{ notes + ['z'] }}|{{ '-' * 5 }}|{{ 1 < count < 5 }}|{{ 1 < count <= 12 == true }}|{% if 1 <= count <= 3 %}few{% endif %}|{{ count == 3 }}|{{ not polite }}|{{ name or 'none' }}|{{ (1, 2) }}|{{ (name,) }}",
     "{{ '%s has %d' % (name, count) }}|{{ '%.2f' % 2.5 }}|{{ '%5d|%05.1f|%%' % (count, 2.25) }}|{{ '%s, %s' | format(name, count) }}|{{ '%.1f' | format(count) }}|{{ '%s' % name }}",
     "{% for n in notes %}{{ loop.index + 10 }}{% if loop.index % 2 == 0 %}*{% endif %}{% endfor %}{% set total = people | length * 2 %}{{ total }}",
+    "{{ name.upper() }}|{{ name.lower().title() }}|{{ \"it's a re-run\".title() }}|{{ '  a b '.strip() }}|{{ 'xaxx'.rstrip('x') }}|{{ 'xxax'.lstrip('x') }}|{{ ' a '.lstrip() }}|{{ note.replace(' ', '_') }}|{{ name.split(' ')[0] }}|{{ 'a  b c'.split() }}|{{ 'a,b,c'.split(',', 1) }}|{{ 'a\\nb\\n'.splitlines() }}|{{ ''.splitlines() }}",
+    "{{ ', '.join(notes) }}|{{ '-'.join(['a', name]) }}|{% if name.startswith('A') %}A{% endif %}|{{ name.endswith(('o', 'a')) }}|{{ 'abcab'.find('ab') }}|{{ 'abcab'.find('z') }}|{{ 'abcab'.find('ca') }}|{{ 'abcab'.count('ab') }}|{{ [1, 2, 1].count(1) }}|{{ 'abc'.index('c') }}|{{ '12'.isdigit() }}|{{ ''.isdigit() }}",
+    "{{ areas.items() | list }}|{{ areas.keys() | list | length }}|{{ areas.values() | list }}|{% for p in people %}{{ p.name.upper() }}{{ p.keys() | join(',') }}{% endfor %}{{ people[0].name.lower() if people }}|{{ {'a': 1}.items() | list }}|{{ ['b', 'a'].index('a') }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

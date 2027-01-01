@@ -18,6 +18,8 @@ type Expression =
   | { kind: "constant"; value: number | boolean | null }
   /** count + 1, "%s of %d" % (a, b); a minus before a value is 0 - value */
   | { kind: "sum"; sign: "+" | "-" | "*" | "/" | "//" | "%" | "**"; left: Expression; right: Expression }
+  /** name.strip(), areas.items() */
+  | { kind: "call"; of: Expression; method: string; with: Expression[] }
   /** 1 < count < 5 */
   | { kind: "all"; of: Expression[] }
   /** notes[:3], text[-200:], list[::-1] */
@@ -260,8 +262,16 @@ function expressionOf(text: string): Expression | undefined {
       if (take(".")) {
         if (words[at]?.kind !== "name") return undefined;
         for (const text of words[at++].text.split(".")) of = { kind: "item", of: of!, key: { kind: "text", text } };
-        // users[0].name.upper()
-        if (words[at]?.text === "(" && words[at].kind === "sign") return undefined;
+        continue;
+      }
+      // the last name was a method: users[0].name.upper()
+      if (words[at]?.text === "(" && words[at].kind === "sign") {
+        const method: string | undefined = of.kind === "item" && of.key.kind === "text" ? of.key.text : of.kind === "name" ? /\.(\w+)$/.exec(of.name)?.[1] : undefined;
+        if (!method || !Object.hasOwn(METHODS, method)) return undefined;
+        at++;
+        const given: Expression[] | undefined = listed(")");
+        if (!given || given.length > METHODS[method].length - 1) return undefined;
+        of = { kind: "call", of: of.kind === "item" ? of.of : { kind: "name", name: (of as { name: string }).name.slice(0, -method.length - 1) }, method, with: given };
         continue;
       }
       if (!take("[")) return of;
@@ -333,11 +343,12 @@ function expressionOf(text: string): Expression | undefined {
     }
     if (take("{")) {
       const entries = mapped();
-      return entries && { kind: "map", entries };
+      return entries && picked({ kind: "map", entries });
     }
     const word = words[at++];
     if (!word || word.kind === "sign" || (word.kind === "name" && /^(?:and|or|not|is|in|if|else)$/.test(word.text))) return undefined;
-    if (word.kind === "text") return { kind: "text", text: word.text };
+    // ", ".join(notes)
+    if (word.kind === "text") return picked({ kind: "text", text: word.text });
     // 2.0 is printed as it is written, and a number here has no such form
     if (word.kind === "number") return /\.\d*0$/.test(word.text) ? { kind: "text", text: word.text } : { kind: "constant", value: Number(word.text) };
     if (/^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(word.text)) return { kind: "constant", value: /^n/i.test(word.text) ? null : /^t/i.test(word.text) };
@@ -498,7 +509,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
     else if (e.kind === "item") for (const each of [e.of, e.key, ...(e.or ? [e.or] : [])]) asked(each, own);
     else if (e.kind === "part") for (const each of [e.of, ...e.ends]) each && asked(each, own);
     else if (e.kind === "choice") for (const each of [e.when, e.yes, ...(e.no ? [e.no] : [])]) asked(each, own);
-    else if (e.kind === "filter") for (const each of [e.of, ...e.with]) asked(each, own);
+    else if (e.kind === "filter" || e.kind === "call") for (const each of [e.of, ...e.with]) asked(each, own);
     else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
     else if (e.kind !== "text" && e.kind !== "constant" && e.kind !== "null") for (const side of [e.left, e.right]) asked(side, own);
   };
@@ -875,6 +886,55 @@ const TESTS: Record<string, (value: unknown, other?: unknown) => boolean> = {
   le: (value, other) => order(value, other) <= 0,
 };
 
+const cutOff = (value: unknown, chars: unknown, start: boolean, end: boolean): string => {
+  const text = printed(value);
+  const kept = FILTERS.trim(text, chars) as string;
+  const from = text.indexOf(kept);
+  return (start ? "" : text.slice(0, from)) + kept + (end ? "" : text.slice(from + kept.length));
+};
+const mapOf = (value: unknown, method: string): object => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new JinjaError(`the prompt asks for .${method}() of ${JSON.stringify(value)}, which is no map`);
+  return value;
+};
+const starts = (value: unknown, wanted: unknown, test: (text: string, part: string) => boolean) => (Array.isArray(wanted) ? wanted : [wanted]).some((part) => test(printed(value), printed(part)));
+
+/** Python's own methods of texts, lists and maps that prompts use. Each function's parameters are the value and what the method may be given. */
+const METHODS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
+  upper: (value) => printed(value).toUpperCase(),
+  lower: (value) => printed(value).toLowerCase(),
+  capitalize: (value) => capital(printed(value)),
+  // unlike the filter, a new word starts after anything that is no letter: "It'S"
+  title: (value) => printed(value).replace(/\p{L}+/gu, capital),
+  strip: (value, chars) => cutOff(value, chars, true, true),
+  lstrip: (value, chars) => cutOff(value, chars, true, false),
+  rstrip: (value, chars) => cutOff(value, chars, false, true),
+  replace: (value, from, to, times) => FILTERS.replace(value, from, to, times),
+  split: (value, by, times) => {
+    const most = times === undefined ? Infinity : Number(plain(times));
+    if (by === undefined || by === null) {
+      if (most !== Infinity) throw new JinjaError("the prompt splits a text with a number and no sign to split at, which only the app fills in");
+      return printed(value).split(/\s+/).filter(Boolean);
+    }
+    const parts = printed(value).split(printed(by));
+    return parts.length - 1 > most && most >= 0 ? [...parts.slice(0, most), parts.slice(most).join(printed(by))] : parts;
+  },
+  splitlines: (value) => printed(value).replace(/\r?\n$/, "").split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).slice(0, printed(value) ? undefined : 0),
+  join: (by, value) => itemsOf(value).map(printed).join(printed(by)),
+  startswith: (value, wanted) => starts(value, wanted, (text, part) => text.startsWith(part)),
+  endswith: (value, wanted) => starts(value, wanted, (text, part) => text.endsWith(part)),
+  find: (value, part) => [...printed(value).split(printed(part))[0]].length * (printed(value).includes(printed(part)) ? 1 : 0) - (printed(value).includes(printed(part)) ? 0 : 1),
+  count: (value, part) => (Array.isArray(value) ? value.filter((item) => isSame(item, part)).length : printed(value).split(printed(part)).length - 1),
+  index: (value, part) => {
+    const at = Array.isArray(value) ? value.findIndex((item) => isSame(item, part)) : (METHODS.find(value, part) as number);
+    if (at < 0) throw new JinjaError(`the prompt asks where ${JSON.stringify(part)} stands in ${JSON.stringify(value)}, which doesn't have it`);
+    return at;
+  },
+  isdigit: (value) => /^\p{Nd}+$/u.test(printed(value)),
+  items: (value) => pairsOf(mapOf(value, "items")),
+  keys: (value) => Object.keys(mapOf(value, "keys")),
+  values: (value) => Object.values(mapOf(value, "values")),
+};
+
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
 const GIVEN: Record<string, string[]> = {
   join: ["d", "attribute"],
@@ -969,6 +1029,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       }
       case "null":
         return null;
+      case "call":
+        return METHODS[e.method](parsed(read(e.of, scope)), ...e.with.map((w) => parsed(read(w, scope))));
       case "sum":
         return reckon(e.sign, parsed(read(e.left, scope)), parsed(read(e.right, scope)));
       case "all":

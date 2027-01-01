@@ -476,6 +476,30 @@
     "0",
     "112"
    ]
+  },
+  {
+   "template": "{{ name.upper() }}|{{ name.lower().title() }}|{{ \"it's a re-run\".title() }}|{{ '  a b '.strip() }}|{{ 'xaxx'.rstrip('x') }}|{{ 'xxax'.lstrip('x') }}|{{ ' a '.lstrip() }}|{{ note.replace(' ', '_') }}|{{ name.split(' ')[0] }}|{{ 'a  b c'.split() }}|{{ 'a,b,c'.split(',', 1) }}|{{ 'a\\nb\\n'.splitlines() }}|{{ ''.splitlines() }}",
+   "filled": [
+    "ADA|Ada|It'S A Re-Run|a b|xa|ax|a |It's_<b>\u00e9</b>_&_\"so\"\nline_two\n\n__three\n|Ada|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "BO|Bo|It'S A Re-Run|a b|xa|ax|a ||Bo|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "CY {{ X }}|Cy {{ X }}|It'S A Re-Run|a b|xa|ax|a |\ud83d\ude00_ok\u2028|Cy|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]"
+   ]
+  },
+  {
+   "template": "{{ ', '.join(notes) }}|{{ '-'.join(['a', name]) }}|{% if name.startswith('A') %}A{% endif %}|{{ name.endswith(('o', 'a')) }}|{{ 'abcab'.find('ab') }}|{{ 'abcab'.find('z') }}|{{ 'abcab'.find('ca') }}|{{ 'abcab'.count('ab') }}|{{ [1, 2, 1].count(1) }}|{{ 'abc'.index('c') }}|{{ '12'.isdigit() }}|{{ ''.isdigit() }}",
+   "filled": [
+    "one, two {{ x }}|a-Ada|A|True|0|-1|2|2|2|2|True|False",
+    "|a-Bo||True|0|-1|2|2|2|2|True|False",
+    "x|a-Cy {{ x }}||False|0|-1|2|2|2|2|True|False"
+   ]
+  },
+  {
+   "template": "{{ areas.items() | list }}|{{ areas.keys() | list | length }}|{{ areas.values() | list }}|{% for p in people %}{{ p.name.upper() }}{{ p.keys() | join(',') }}{% endfor %}{{ people[0].name.lower() if people }}|{{ {'a': 1}.items() | list }}|{{ ['b', 'a'].index('a') }}",
+   "filled": [
+    "[('north', 'Ada'), ('south', 2)]|2|['Ada', 2]|ADAname,lead,ageBOname,lead,ageada|[('a', 1)]|1",
+    "[]|0|[]||[('a', 1)]|1",
+    "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
+   ]
   }
  ],
  "blocks": [
@@ -2067,6 +2091,96 @@
     "1112*4",
     "0",
     "112"
+   ]
+  },
+  {
+   "template": "{{ name.upper() }}|{{ name.lower().title() }}|{{ \"it's a re-run\".title() }}|{{ '  a b '.strip() }}|{{ 'xaxx'.rstrip('x') }}|{{ 'xxax'.lstrip('x') }}|{{ ' a '.lstrip() }}|{{ note.replace(' ', '_') }}|{{ name.split(' ')[0] }}|{{ 'a  b c'.split() }}|{{ 'a,b,c'.split(',', 1) }}|{{ 'a\\nb\\n'.splitlines() }}|{{ ''.splitlines() }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ADA|Ada|It'S A Re-Run|a b|xa|ax|a |It's_<b>\u00e9</b>_&_\"so\"\nline_two\n\n__three\n|Ada|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "BO|Bo|It'S A Re-Run|a b|xa|ax|a ||Bo|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "CY {{ X }}|Cy {{ X }}|It'S A Re-Run|a b|xa|ax|a |\ud83d\ude00_ok\u2028|Cy|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]"
+   ]
+  },
+  {
+   "template": "{{ name.upper() }}|{{ name.lower().title() }}|{{ \"it's a re-run\".title() }}|{{ '  a b '.strip() }}|{{ 'xaxx'.rstrip('x') }}|{{ 'xxax'.lstrip('x') }}|{{ ' a '.lstrip() }}|{{ note.replace(' ', '_') }}|{{ name.split(' ')[0] }}|{{ 'a  b c'.split() }}|{{ 'a,b,c'.split(',', 1) }}|{{ 'a\\nb\\n'.splitlines() }}|{{ ''.splitlines() }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ADA|Ada|It'S A Re-Run|a b|xa|ax|a |It's_<b>\u00e9</b>_&_\"so\"\nline_two\n\n__three\n|Ada|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "BO|Bo|It'S A Re-Run|a b|xa|ax|a ||Bo|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "CY {{ X }}|Cy {{ X }}|It'S A Re-Run|a b|xa|ax|a |\ud83d\ude00_ok\u2028|Cy|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]"
+   ]
+  },
+  {
+   "template": "{{ name.upper() }}|{{ name.lower().title() }}|{{ \"it's a re-run\".title() }}|{{ '  a b '.strip() }}|{{ 'xaxx'.rstrip('x') }}|{{ 'xxax'.lstrip('x') }}|{{ ' a '.lstrip() }}|{{ note.replace(' ', '_') }}|{{ name.split(' ')[0] }}|{{ 'a  b c'.split() }}|{{ 'a,b,c'.split(',', 1) }}|{{ 'a\\nb\\n'.splitlines() }}|{{ ''.splitlines() }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ADA|Ada|It'S A Re-Run|a b|xa|ax|a |It's_<b>\u00e9</b>_&_\"so\"\nline_two\n\n__three\n|Ada|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "BO|Bo|It'S A Re-Run|a b|xa|ax|a ||Bo|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]",
+    "CY {{ X }}|Cy {{ X }}|It'S A Re-Run|a b|xa|ax|a |\ud83d\ude00_ok\u2028|Cy|['a', 'b', 'c']|['a', 'b,c']|['a', 'b']|[]"
+   ]
+  },
+  {
+   "template": "{{ ', '.join(notes) }}|{{ '-'.join(['a', name]) }}|{% if name.startswith('A') %}A{% endif %}|{{ name.endswith(('o', 'a')) }}|{{ 'abcab'.find('ab') }}|{{ 'abcab'.find('z') }}|{{ 'abcab'.find('ca') }}|{{ 'abcab'.count('ab') }}|{{ [1, 2, 1].count(1) }}|{{ 'abc'.index('c') }}|{{ '12'.isdigit() }}|{{ ''.isdigit() }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "one, two {{ x }}|a-Ada|A|True|0|-1|2|2|2|2|True|False",
+    "|a-Bo||True|0|-1|2|2|2|2|True|False",
+    "x|a-Cy {{ x }}||False|0|-1|2|2|2|2|True|False"
+   ]
+  },
+  {
+   "template": "{{ ', '.join(notes) }}|{{ '-'.join(['a', name]) }}|{% if name.startswith('A') %}A{% endif %}|{{ name.endswith(('o', 'a')) }}|{{ 'abcab'.find('ab') }}|{{ 'abcab'.find('z') }}|{{ 'abcab'.find('ca') }}|{{ 'abcab'.count('ab') }}|{{ [1, 2, 1].count(1) }}|{{ 'abc'.index('c') }}|{{ '12'.isdigit() }}|{{ ''.isdigit() }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "one, two {{ x }}|a-Ada|A|True|0|-1|2|2|2|2|True|False",
+    "|a-Bo||True|0|-1|2|2|2|2|True|False",
+    "x|a-Cy {{ x }}||False|0|-1|2|2|2|2|True|False"
+   ]
+  },
+  {
+   "template": "{{ ', '.join(notes) }}|{{ '-'.join(['a', name]) }}|{% if name.startswith('A') %}A{% endif %}|{{ name.endswith(('o', 'a')) }}|{{ 'abcab'.find('ab') }}|{{ 'abcab'.find('z') }}|{{ 'abcab'.find('ca') }}|{{ 'abcab'.count('ab') }}|{{ [1, 2, 1].count(1) }}|{{ 'abc'.index('c') }}|{{ '12'.isdigit() }}|{{ ''.isdigit() }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "one, two {{ x }}|a-Ada|A|True|0|-1|2|2|2|2|True|False",
+    "|a-Bo||True|0|-1|2|2|2|2|True|False",
+    "x|a-Cy {{ x }}||False|0|-1|2|2|2|2|True|False"
+   ]
+  },
+  {
+   "template": "{{ areas.items() | list }}|{{ areas.keys() | list | length }}|{{ areas.values() | list }}|{% for p in people %}{{ p.name.upper() }}{{ p.keys() | join(',') }}{% endfor %}{{ people[0].name.lower() if people }}|{{ {'a': 1}.items() | list }}|{{ ['b', 'a'].index('a') }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "[('north', 'Ada'), ('south', 2)]|2|['Ada', 2]|ADAname,lead,ageBOname,lead,ageada|[('a', 1)]|1",
+    "[]|0|[]||[('a', 1)]|1",
+    "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
+   ]
+  },
+  {
+   "template": "{{ areas.items() | list }}|{{ areas.keys() | list | length }}|{{ areas.values() | list }}|{% for p in people %}{{ p.name.upper() }}{{ p.keys() | join(',') }}{% endfor %}{{ people[0].name.lower() if people }}|{{ {'a': 1}.items() | list }}|{{ ['b', 'a'].index('a') }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "[('north', 'Ada'), ('south', 2)]|2|['Ada', 2]|ADAname,lead,ageBOname,lead,ageada|[('a', 1)]|1",
+    "[]|0|[]||[('a', 1)]|1",
+    "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
+   ]
+  },
+  {
+   "template": "{{ areas.items() | list }}|{{ areas.keys() | list | length }}|{{ areas.values() | list }}|{% for p in people %}{{ p.name.upper() }}{{ p.keys() | join(',') }}{% endfor %}{{ people[0].name.lower() if people }}|{{ {'a': 1}.items() | list }}|{{ ['b', 'a'].index('a') }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "[('north', 'Ada'), ('south', 2)]|2|['Ada', 2]|ADAname,lead,ageBOname,lead,ageada|[('a', 1)]|1",
+    "[]|0|[]||[('a', 1)]|1",
+    "[('north', 'Bo')]|1|['Bo']|name,lead,age|[('a', 1)]|1"
    ]
   }
  ]

@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- jinja: Python's own methods are read: `{{ name.strip() }}`, `{{ ', '.join(tags) }}`, `{% if url.startswith('https') %}`, `split`, `replace`, `items` and the like.
 - jinja: a template may reckon: `{{ loop.index + 1 }}`, `{{ (score * 100) | round(1) }}`, `{{ '%.2f' % price }}`, `{% if 1 <= count <= 3 %}`, with whole and decimal numbers as Python has them.
 - jinja: `int`, `float`, `round`, `abs`, `truncate`, `wordcount`, `striptags`, `urlencode` and `center` are read, and what `trim`, `replace` and `indent` may be given besides.
 - jinja: the filters for lists are read: `sort`, `reverse`, `unique`, `map`, `select`, `reject`, `selectattr`, `rejectattr`, `sum`, `min`, `max`, `items`, `dictsort`, `batch` and `list`, as in `{{ users | map(attribute='name') | join(', ') }}`.
