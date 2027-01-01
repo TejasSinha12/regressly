@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `json-schema`: `dependentSchemas`, and the `dependencies` of draft 7, are checked.
 - `json-schema`: `true` and `false` can stand for a schema anywhere in it, as JSON Schema allows: `properties: { note: true }`.
 - `json-schema`: `multipleOf` is exact. 8.75000000000001 passed as a multiple of 0.25, and any number below a billionth as a multiple of 1.
 - `json-schema`: a time zone such as `+24:00` or `+10:60`, a second 60 in the middle of a day, and a duration that mixes weeks with other parts are refused.

@@ -58,3 +58,17 @@ describe("true and false as schemas", () => {
     expect(fits({ if: { type: "string" }, then: false }, "a")).toBe(false);
   });
 });
+
+describe("a key that brings rules with it", () => {
+  const rule = { required: ["address"], properties: { address: { type: "string" } } };
+  it("is read from dependentSchemas, and from draft 7's dependencies", () => {
+    for (const schema of [{ dependentSchemas: { card: rule } }, { dependencies: { card: rule } }]) {
+      expect(fits(schema, { name: "a" })).toBe(true);
+      expect(fits(schema, { card: 1, address: "x" })).toBe(true);
+      expect(schemaErrors(schema, { card: 1 })).toEqual(['$ is missing "address"']);
+      expect(fits(schema, { card: 1, address: 2 })).toBe(false);
+    }
+    expect(schemaErrors({ dependencies: { card: ["address"] } }, { card: 1 })).toEqual(['$ has "card", so it needs "address" too']);
+    expect(() => validateSchema({ dependentSchemas: { card: { requird: [] } } })).toThrow('dependentSchemas.card uses "requird"');
+  });
+});

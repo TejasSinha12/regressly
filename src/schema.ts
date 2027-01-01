@@ -15,9 +15,9 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "additionalItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "dependentSchemas", "dependencies", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "additionalItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
-  "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType",
+  "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType", "contentSchema",
 ]);
 
 /** What may follow the "https:" of an address. Letters such as é are let through, as every browser and client does. */
@@ -174,7 +174,7 @@ function resolveRef(ref: unknown, root: Schema): Schema | undefined {
 }
 
 const LISTS = ["anyOf", "oneOf", "allOf", "prefixItems"];
-const MAPS = ["properties", "patternProperties", "$defs", "definitions"];
+const MAPS = ["dependentSchemas", "properties", "patternProperties", "$defs", "definitions"];
 const ONE = ["not", "if", "then", "else", "contains", "propertyNames", "items", "additionalItems", "additionalProperties"];
 
 /** JSON Schema lets true (anything) and false (nothing) stand for a schema. Written as {} and { not: {} } there is one form to check. */
@@ -183,6 +183,13 @@ function written(schema: unknown): unknown {
   if (schema === false) return { not: {} };
   if (!isMap(schema)) return schema;
   const out: Schema = { ...schema };
+  // draft 7 has one word for both: { card: [address] } and { card: { required: [address] } }
+  if (isMap(out.dependencies)) {
+    const needs = Object.entries(out.dependencies);
+    out.dependentRequired = { ...(out.dependentRequired as Schema), ...Object.fromEntries(needs.filter(([, need]) => Array.isArray(need))) };
+    out.dependentSchemas = { ...(out.dependentSchemas as Schema), ...Object.fromEntries(needs.filter(([, need]) => !Array.isArray(need))) };
+    delete out.dependencies;
+  }
   for (const key of LISTS) if (Array.isArray(out[key])) out[key] = out[key].map(written);
   for (const key of MAPS) if (isMap(out[key])) out[key] = Object.fromEntries(Object.entries(out[key]).map(([k, v]) => [k, written(v)]));
   for (const key of ONE) {
@@ -225,6 +232,11 @@ function validatePart(schema: unknown, path: string, root: unknown): void {
       }
       validatePart(v, `${path}.patternProperties.${pattern}`, root);
     }
+  }
+  if (schema.dependencies !== undefined) throw new SchemaError(`${path}.dependencies must be a map of key: [keys it needs], or key: a schema`);
+  if (schema.dependentSchemas !== undefined) {
+    if (!isMap(schema.dependentSchemas)) throw new SchemaError(`${path}.dependentSchemas must be a map of key: a schema`);
+    for (const [k, v] of Object.entries(schema.dependentSchemas)) validatePart(v, `${path}.dependentSchemas.${k}`, root);
   }
   const dependent = schema.dependentRequired;
   if (dependent !== undefined && !(isMap(dependent) && Object.values(dependent).every((list) => Array.isArray(list) && list.every((k) => typeof k === "string")))) {
@@ -394,6 +406,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     for (const [key, needs] of Object.entries((schema.dependentRequired ?? {}) as Record<string, string[]>)) {
       if (Object.hasOwn(value, key)) for (const other of needs) if (!Object.hasOwn(value, other)) errors.push(`${path} has "${key}", so it needs "${other}" too`);
     }
+    for (const [key, own] of Object.entries((schema.dependentSchemas ?? {}) as Record<string, Schema>)) if (Object.hasOwn(value, key)) errors.push(...errorsIn(own, value, path, root, refs));
     for (const key of (schema.required ?? []) as string[]) if (!Object.hasOwn(value, key)) errors.push(`${path} is missing "${key}"`);
     for (const [key, child] of Object.entries(value)) {
       const where = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
