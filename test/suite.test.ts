@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCheck } from "../src/checks.js";
-import { filterSuites, loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
+import { filterSuites, findSuiteFiles, loadSuites, parseSuite, render, resolveFileRef, SuiteError } from "../src/suite.js";
 
 const good = `
 model: echo
@@ -547,4 +547,10 @@ it("takes a Claude tool with its prompt caching setting", () => {
   expect(tools("cache_control: { type: ephemeral },")).toEqual(tools(""));
   // examples are part of what the model reads, so leaving them out silently would test another tool
   expect(() => tools("input_examples: [{}],")).toThrow(/unknown field "input_examples"/);
+});
+
+it("reads a file once, however often and however it is named", async () => {
+  const files = await findSuiteFiles(["examples", "./examples", "test/../examples"]);
+  expect(files.length).toBeGreaterThan(0);
+  expect(await findSuiteFiles([...files, ...files.map((f) => `./${f}`)])).toEqual(files);
 });

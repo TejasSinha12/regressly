@@ -1097,7 +1097,8 @@ export async function findSuiteFiles(paths: string[]): Promise<string[]> {
     const info = await stat(path).catch(() => null);
     if (!info) throw new SuiteError(`${path} does not exist`);
     if (info.isFile()) {
-      out.push(path);
+      // ./tests/a.yaml and tests/a.yaml are one file
+      out.push(normalize(path));
       return;
     }
     for (const entry of await readdir(path, { withFileTypes: true })) {
