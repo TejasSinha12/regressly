@@ -38,6 +38,11 @@ TEMPLATES = [
     "{% set tone = 'x' if tone else 'y' %}{{ tone }}{% set n = 3 %}{% if count > n %}more{% endif %}{{ n }}",
     "{{ notes | join(\"\\n\") }}|{{ notes | join('\\n- ') }}|{{ name ~ \"\\t\" ~ name }}|{{ note | replace(\"\\n\", \" \") }}{% if \"\\n\" in note %}lines{% endif %}",
     "{{ notes | join(\"\\u2022 \") }}{{ notes | join('\\x41') }}{{ \"C:\\\\dir\" ~ name }}{{ notes | join(\"\\d\") }}{{ 'it\\'s ' ~ name }}{% set line = \"a\\\nb\" %}{{ line }}",
+    "{% for p in people %}{{ p }}{% endfor %}{{ people | first }}{{ pairs[0] }}{% for a in pairs %}{{ a }}{% endfor %}",
+    "{{ [1, 'a', true, none, 2.5, \"it's\", 'x\"y', name] }}{{ {'a': 1, 'b': [name]} }}{{ notes | first }}",
+    "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
+    "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
+    "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

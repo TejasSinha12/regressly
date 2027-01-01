@@ -14,6 +14,8 @@ const MARK = "\u0001jinja\u0001";
 type Expression =
   | { kind: "name"; name: string }
   | { kind: "text"; text: string }
+  /** 3, true or none, written in the template. */
+  | { kind: "constant"; value: number | boolean | null }
   | { kind: "not"; of: Expression }
   | { kind: "and" | "or" | "same" | "differs" | "<" | ">" | "<=" | ">="; left: Expression; right: Expression }
   /** x in ["a", "b"], or x in list, where the list or text is a var. */
@@ -272,10 +274,10 @@ function expressionOf(text: string): Expression | undefined {
     }
     const word = words[at++];
     if (!word || word.kind === "sign" || (word.kind === "name" && /^(?:and|or|not|is|in|if|else)$/.test(word.text))) return undefined;
-    if (word.kind !== "name") return { kind: "text", text: word.text };
-    // a test writes yes: true, which its vars hold as "true"
-    if (/^(?:[Tt]rue|[Ff]alse)$/.test(word.text)) return { kind: "text", text: word.text.toLowerCase() };
-    if (/^[Nn]one$/.test(word.text)) return { kind: "text", text: "" };
+    if (word.kind === "text") return { kind: "text", text: word.text };
+    // 2.0 is printed as it is written, and a number here has no such form
+    if (word.kind === "number") return /\.\d*0$/.test(word.text) ? { kind: "text", text: word.text } : { kind: "constant", value: Number(word.text) };
+    if (/^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(word.text)) return { kind: "constant", value: /^n/i.test(word.text) ? null : /^t/i.test(word.text) };
     if (word.text.endsWith(".get") && take("(")) {
       const given = listed(")");
       if (!given?.length || given.length > 2) return undefined;
@@ -283,15 +285,14 @@ function expressionOf(text: string): Expression | undefined {
     }
     return picked({ kind: "name", name: word.text });
   };
-  /** a if b else c. A bare none or true there is refused: a test holds those as text, and Jinja prints None. */
+  /** a if b else c */
   const chosen = (): Expression | undefined => {
-    const word = words[at];
     const yes = either();
     if (!yes || !take("if")) return yes;
     const when = either();
-    const other = take("else") ? words[at] : undefined;
+    const other = take("else");
     const no = other && chosen();
-    if (!when || (other && !no) || [word, other].some((w) => w?.kind === "name" && /^(?:[Nn]one|[Tt]rue|[Ff]alse)$/.test(w.text))) return undefined;
+    if (!when || (other && !no)) return undefined;
     return { kind: "choice", when, yes, ...(no ? { no } : {}) };
   };
   const whole = chosen();
@@ -329,7 +330,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       }
       at++;
       if (kind === "value" && /^super\s*\(/.test(text)) throw new JinjaError("a template with {{ super() }}, which only the app fills in");
-      const of = kind === "value" && /[|~[]|\.get\(|\sif\s/.test(text) ? expressionOf(text) : undefined;
+      const of = kind === "value" && /[|~[{"']|\.get\(|\sif\s|^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     const open = ends && (ends === IF_ENDS ? "if" : /end(\w+)/.exec(ends.source)![1]);
@@ -433,7 +434,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
     else if (e.kind === "choice") for (const each of [e.when, e.yes, ...(e.no ? [e.no] : [])]) asked(each, own);
     else if (e.kind === "filter") for (const each of [e.of, ...e.with]) asked(each, own);
     else if (e.kind === "in") for (const each of [e.of, e.list].flat()) asked(each, own);
-    else if (e.kind !== "text" && e.kind !== "null") for (const side of [e.left, e.right]) asked(side, own);
+    else if (e.kind !== "text" && e.kind !== "constant" && e.kind !== "null") for (const side of [e.left, e.right]) asked(side, own);
   };
   const walk = (nodes: Node[], own: string[]): void => {
     for (const node of nodes) {
@@ -505,7 +506,21 @@ function printed(value: unknown): string {
   if (value === true) return "True";
   if (value === false) return "False";
   if (value === null) return "None";
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
+  return typeof value === "object" ? python(value) : String(value);
+}
+
+/** A list or map as Python prints it, ['a', 1, True], which is what a model is sent for {{ user.tags }}. */
+function python(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(python).join(", ")}]`;
+  if (value && typeof value === "object") return `{${Object.entries(value).map(([k, v]) => `${python(k)}: ${python(v)}`).join(", ")}}`;
+  if (typeof value !== "string") return printed(value ?? null);
+  const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
+  const named: Record<string, string> = { "\n": "\\n", "\t": "\\t", "\r": "\\r", "\\": "\\\\", [quote]: `\\${quote}` };
+  const coded = (c: string) => {
+    const code = c.codePointAt(0)!.toString(16);
+    return c === " " ? c : code.length < 3 ? `\\x${code.padStart(2, "0")}` : code.length < 5 ? `\\u${code.padStart(4, "0")}` : `\\U${code.padStart(8, "0")}`;
+  };
+  return quote + value.replace(/[\n\t\r\\'"]|[\p{C}\p{Z}]/gu, (c) => named[c] ?? (/['"]/.test(c) ? c : coded(c))) + quote;
 }
 
 const isNo = (value: unknown): boolean => NO.test(typeof value === "object" && value ? JSON.stringify(value) : printed(value));
@@ -595,6 +610,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
     switch (e.kind) {
       case "text":
         return e.text;
+      case "constant":
+        return e.value;
       case "name":
         return get(e.name, scope);
       case "not":
@@ -644,6 +661,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         const key = plain(read(e.key, scope));
         const at = Array.isArray(of) && /^-\d+$/.test(key) ? String(of.length + Number(key)) : key;
         if (of && typeof of === "object" && Object.hasOwn(of, at)) return (of as Scope)[at];
+        // one letter of a text
+        if (typeof of === "string" && /^-?\d+$/.test(key)) return [...of].at(Number(key)) ?? "";
         return e.or ? read(e.or, scope) : "";
       }
       case "choice":

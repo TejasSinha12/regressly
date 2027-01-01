@@ -308,6 +308,46 @@
     "C:\\dirBoit's Boab",
     "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
    ]
+  },
+  {
+   "template": "{% for p in people %}{{ p }}{% endfor %}{{ people | first }}{{ pairs[0] }}{% for a in pairs %}{{ a }}{% endfor %}",
+   "filled": [
+    "{'name': 'Ada', 'lead': True, 'age': 36}{'name': 'Bo', 'lead': False, 'age': 4.5}{'name': 'Ada', 'lead': True, 'age': 36}['a', 1]['a', 1]['b', None]",
+    "",
+    "{'name': '', 'lead': False, 'age': 0}{'name': '', 'lead': False, 'age': 0}['{{ a }}', 'q']['{{ a }}', 'q']"
+   ]
+  },
+  {
+   "template": "{{ [1, 'a', true, none, 2.5, \"it's\", 'x\"y', name] }}{{ {'a': 1, 'b': [name]} }}{{ notes | first }}",
+   "filled": [
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Ada']{'a': 1, 'b': ['Ada']}one",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Bo']{'a': 1, 'b': ['Bo']}",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Cy {{ x }}']{'a': 1, 'b': ['Cy {{ x }}']}x"
+   ]
+  },
+  {
+   "template": "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
+   "filled": [
+    "it isTrueFalseNoneAdaTrue",
+    "it isTrueFalseNoneNoneFalse",
+    "it isTrueFalseNoneCy {{ x }}True"
+   ]
+  },
+  {
+   "template": "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
+   "filled": [
+    "Aa!",
+    "Bo",
+    "C}no tone"
+   ]
+  },
+  {
+   "template": "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
+   "filled": [
+    "['It\\'s <b>\u00e9</b> & \"so\"\\nline two\\n\\n  three\\n', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['\ud83d\ude00 ok\\u2028', 'a\\nb\\\\', '\\u200b\\xa0\\x01']"
+   ]
   }
  ],
  "blocks": [
@@ -1269,6 +1309,156 @@
     "one\u2022 two {{ x }}oneAtwo {{ x }}C:\\dirAdaone\\dtwo {{ x }}it's Adaab",
     "C:\\dirBoit's Boab",
     "xxC:\\dirCy {{ x }}xit's Cy {{ x }}ab"
+   ]
+  },
+  {
+   "template": "{% for p in people %}{{ p }}{% endfor %}{{ people | first }}{{ pairs[0] }}{% for a in pairs %}{{ a }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "{'name': 'Ada', 'lead': True, 'age': 36}{'name': 'Bo', 'lead': False, 'age': 4.5}{'name': 'Ada', 'lead': True, 'age': 36}['a', 1]['a', 1]['b', None]",
+    "",
+    "{'name': '', 'lead': False, 'age': 0}{'name': '', 'lead': False, 'age': 0}['{{ a }}', 'q']['{{ a }}', 'q']"
+   ]
+  },
+  {
+   "template": "{% for p in people %}{{ p }}{% endfor %}{{ people | first }}{{ pairs[0] }}{% for a in pairs %}{{ a }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "{'name': 'Ada', 'lead': True, 'age': 36}{'name': 'Bo', 'lead': False, 'age': 4.5}{'name': 'Ada', 'lead': True, 'age': 36}['a', 1]['a', 1]['b', None]",
+    "",
+    "{'name': '', 'lead': False, 'age': 0}{'name': '', 'lead': False, 'age': 0}['{{ a }}', 'q']['{{ a }}', 'q']"
+   ]
+  },
+  {
+   "template": "{% for p in people %}{{ p }}{% endfor %}{{ people | first }}{{ pairs[0] }}{% for a in pairs %}{{ a }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "{'name': 'Ada', 'lead': True, 'age': 36}{'name': 'Bo', 'lead': False, 'age': 4.5}{'name': 'Ada', 'lead': True, 'age': 36}['a', 1]['a', 1]['b', None]",
+    "",
+    "{'name': '', 'lead': False, 'age': 0}{'name': '', 'lead': False, 'age': 0}['{{ a }}', 'q']['{{ a }}', 'q']"
+   ]
+  },
+  {
+   "template": "{{ [1, 'a', true, none, 2.5, \"it's\", 'x\"y', name] }}{{ {'a': 1, 'b': [name]} }}{{ notes | first }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Ada']{'a': 1, 'b': ['Ada']}one",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Bo']{'a': 1, 'b': ['Bo']}",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Cy {{ x }}']{'a': 1, 'b': ['Cy {{ x }}']}x"
+   ]
+  },
+  {
+   "template": "{{ [1, 'a', true, none, 2.5, \"it's\", 'x\"y', name] }}{{ {'a': 1, 'b': [name]} }}{{ notes | first }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Ada']{'a': 1, 'b': ['Ada']}one",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Bo']{'a': 1, 'b': ['Bo']}",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Cy {{ x }}']{'a': 1, 'b': ['Cy {{ x }}']}x"
+   ]
+  },
+  {
+   "template": "{{ [1, 'a', true, none, 2.5, \"it's\", 'x\"y', name] }}{{ {'a': 1, 'b': [name]} }}{{ notes | first }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Ada']{'a': 1, 'b': ['Ada']}one",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Bo']{'a': 1, 'b': ['Bo']}",
+    "[1, 'a', True, None, 2.5, \"it's\", 'x\"y', 'Cy {{ x }}']{'a': 1, 'b': ['Cy {{ x }}']}x"
+   ]
+  },
+  {
+   "template": "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "it isTrueFalseNoneAdaTrue",
+    "it isTrueFalseNoneNoneFalse",
+    "it isTrueFalseNoneCy {{ x }}True"
+   ]
+  },
+  {
+   "template": "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "it isTrueFalseNoneAdaTrue",
+    "it isTrueFalseNoneNoneFalse",
+    "it isTrueFalseNoneCy {{ x }}True"
+   ]
+  },
+  {
+   "template": "{{ 'it is' }}{{ true }}{{ False }}{{ none }}{{ name if polite else none }}{{ true if polite else false }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "it isTrueFalseNoneAdaTrue",
+    "it isTrueFalseNoneNoneFalse",
+    "it isTrueFalseNoneCy {{ x }}True"
+   ]
+  },
+  {
+   "template": "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "Aa!",
+    "Bo",
+    "C}no tone"
+   ]
+  },
+  {
+   "template": "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "Aa!",
+    "Bo",
+    "C}no tone"
+   ]
+  },
+  {
+   "template": "{{ name[0] }}{{ name[-1] }}{{ name[99] }}{% if count == 3 and polite == true %}!{% endif %}{% if tone == none %}no tone{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "Aa!",
+    "Bo",
+    "C}no tone"
+   ]
+  },
+  {
+   "template": "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "['It\\'s <b>\u00e9</b> & \"so\"\\nline two\\n\\n  three\\n', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['\ud83d\ude00 ok\\u2028', 'a\\nb\\\\', '\\u200b\\xa0\\x01']"
+   ]
+  },
+  {
+   "template": "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "['It\\'s <b>\u00e9</b> & \"so\"\\nline two\\n\\n  three\\n', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['\ud83d\ude00 ok\\u2028', 'a\\nb\\\\', '\\u200b\\xa0\\x01']"
+   ]
+  },
+  {
+   "template": "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "['It\\'s <b>\u00e9</b> & \"so\"\\nline two\\n\\n  three\\n', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['', 'a\\nb\\\\', '\\u200b\\xa0\\x01']",
+    "['\ud83d\ude00 ok\\u2028', 'a\\nb\\\\', '\\u200b\\xa0\\x01']"
    ]
   }
  ]
