@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Models of `cerebras:`, `fireworks:`, `nvidia:`, `perplexity:` and `huggingface:`, each with its own key.
 - `json-field: { path: tags, min-items: 1, max-items: 5 }` checks how many items a list in a JSON answer has.
 - Check `not-starts-with: [Sure, Certainly]`: the answer gets to the point, for text an app pastes as it is.
 - Check `ends-with: "?"` (or a list): the answer ends with a question, a sign-off or a closing tag.

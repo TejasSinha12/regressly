@@ -497,6 +497,11 @@ export const HOSTED: Record<string, { url: string; key: string }> = {
   xai: { url: "https://api.x.ai/v1", key: "XAI_API_KEY" },
   together: { url: "https://api.together.xyz/v1", key: "TOGETHER_API_KEY" },
   openrouter: { url: "https://openrouter.ai/api/v1", key: "OPENROUTER_API_KEY" },
+  cerebras: { url: "https://api.cerebras.ai/v1", key: "CEREBRAS_API_KEY" },
+  fireworks: { url: "https://api.fireworks.ai/inference/v1", key: "FIREWORKS_API_KEY" },
+  nvidia: { url: "https://integrate.api.nvidia.com/v1", key: "NVIDIA_API_KEY" },
+  perplexity: { url: "https://api.perplexity.ai", key: "PERPLEXITY_API_KEY" },
+  huggingface: { url: "https://router.huggingface.co/v1", key: "HF_TOKEN" },
 };
 
 /**

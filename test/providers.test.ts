@@ -425,9 +425,9 @@ describe("choosing a provider", () => {
       seen.push(`${url} ${(init.headers as Record<string, string>).authorization} ${JSON.parse(init.body as string).model}`);
       return Response.json({ choices: [{ message: { content: "ok" } }] });
     }) as unknown as typeof fetch;
-    const env = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", MISTRAL_API_KEY: "m", DEEPSEEK_API_KEY: "d", XAI_API_KEY: "x", TOGETHER_API_KEY: "t", OPENROUTER_API_KEY: "r" };
+    const env = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", MISTRAL_API_KEY: "m", DEEPSEEK_API_KEY: "d", XAI_API_KEY: "x", TOGETHER_API_KEY: "t", OPENROUTER_API_KEY: "r", CEREBRAS_API_KEY: "c", FIREWORKS_API_KEY: "f", NVIDIA_API_KEY: "n", PERPLEXITY_API_KEY: "p", HF_TOKEN: "h" };
     // a model name may hold slashes and colons of its own
-    for (const spec of ["gemini:some-model", "groq:some-model", "mistral:some-model", "deepseek:some-model", "xai:some-model", "together:vendor/some-model", "openrouter:vendor/some-model:free"]) {
+    for (const spec of ["gemini:some-model", "groq:some-model", "mistral:some-model", "deepseek:some-model", "xai:some-model", "together:vendor/some-model", "openrouter:vendor/some-model:free", "cerebras:a", "fireworks:accounts/fireworks/models/a", "nvidia:vendor/a", "perplexity:a", "huggingface:vendor/a"]) {
       const provider = providerFor(spec, env, fake);
       expect(provider.id).toBe(spec);
       await provider.complete(request);
@@ -440,6 +440,11 @@ describe("choosing a provider", () => {
       "https://api.x.ai/v1/chat/completions Bearer x some-model",
       "https://api.together.xyz/v1/chat/completions Bearer t vendor/some-model",
       "https://openrouter.ai/api/v1/chat/completions Bearer r vendor/some-model:free",
+      "https://api.cerebras.ai/v1/chat/completions Bearer c a",
+      "https://api.fireworks.ai/inference/v1/chat/completions Bearer f accounts/fireworks/models/a",
+      "https://integrate.api.nvidia.com/v1/chat/completions Bearer n vendor/a",
+      "https://api.perplexity.ai/chat/completions Bearer p a",
+      "https://router.huggingface.co/v1/chat/completions Bearer h vendor/a",
     ]);
     // never falls back to another provider's key
     expect(() => providerFor("groq:some-model", { OPENAI_API_KEY: "k" })).toThrow("Set GROQ_API_KEY to use groq: models.");

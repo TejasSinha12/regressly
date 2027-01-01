@@ -101,7 +101,7 @@ the name scan prints. regressly never runs the tools; it checks which ones the m
   makes a case of every row and a var of every column, and a shared check can use them (`- icontains: "{{expected}}"`).
   In `json-field` and `tool-call` args a var like `2` matches the number and the text. A var can hold a whole list:
   `contains-all: "{{must_mention}}"`.
-- Models: `anthropic:`, `openai:`, `azure:` (then the deployment name), `bedrock:` (then the model id; Claude needs `@anthropic-ai/bedrock-sdk` in the project), `vertex:` (Claude only, with `@anthropic-ai/vertex-sdk`), `gemini:`, `groq:`, `mistral:`, `deepseek:`, `xai:`, `together:`, `openrouter:` and `ollama:`, each followed by the model name.
+- Models: `anthropic:`, `openai:`, `azure:` (then the deployment name), `bedrock:` (then the model id; Claude needs `@anthropic-ai/bedrock-sdk` in the project), `vertex:` (Claude only, with `@anthropic-ai/vertex-sdk`), `gemini:`, `groq:`, `mistral:`, `deepseek:`, `xai:`, `together:`, `openrouter:`, `cerebras:`, `fireworks:`, `nvidia:`, `perplexity:`, `huggingface:` and `ollama:`, each followed by the model name.
 - When adding a new LLM call, add a test file for it: real inputs from the repo, checks for what the code relies on
   (JSON keys, length limits, required facts), and a few awkward cases.
 - Never put API keys in test files. If the app keeps them in a `.env`, run with `--env .env` (or set `env: .env` in

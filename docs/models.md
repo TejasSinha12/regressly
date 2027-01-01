@@ -20,6 +20,11 @@
 | `xai:<model>` | xAI's Grok | `XAI_API_KEY` |
 | `together:<vendor/model>` | open models hosted by Together AI | `TOGETHER_API_KEY` |
 | `openrouter:<vendor/model>` | any model on OpenRouter | `OPENROUTER_API_KEY` |
+| `cerebras:<model>` | open models hosted by Cerebras | `CEREBRAS_API_KEY` |
+| `fireworks:<model>` | open models hosted by Fireworks AI (`fireworks:accounts/fireworks/models/<model>`) | `FIREWORKS_API_KEY` |
+| `nvidia:<vendor/model>` | open models hosted by NVIDIA | `NVIDIA_API_KEY` |
+| `perplexity:<model>` | Perplexity's Sonar models, which search the web | `PERPLEXITY_API_KEY` |
+| `huggingface:<vendor/model>` | open models through Hugging Face | `HF_TOKEN` |
 | `ollama:llama3.2` | a local Ollama | Ollama running (`OLLAMA_HOST` if not on 127.0.0.1:11434) |
 | `exec:<command>` | your whole app, see [below](#your-whole-app) | nothing |
 | `echo` | no model: returns the prompt | nothing; free, for checking test files |
