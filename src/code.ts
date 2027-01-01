@@ -563,6 +563,56 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
   return { literal, next };
 }
 
+/**
+ * return "\\n".join(parts) in Python and return parts.join("\\n") in JS, where the function fills the list line by line:
+ * parts = [...], then parts.append(...) or parts.push(...). Gives the same return with the list written out in it. Undefined
+ * when a line is added under a condition or in a loop, or the list is used for anything else, since it isn't always the same then.
+ */
+function grownList(source: string, body: Token[], at: number, language: Language): Token[] | undefined {
+  const text = (n: number) => (body[n] as Other | undefined)?.text;
+  const inPython = language === "python";
+  let open = at;
+  while (text(open) === "(") open++;
+  const list = inPython ? open + 4 : open;
+  const name = text(list);
+  const joined = inPython ? body[open]?.kind === "string" && text(open + 1) === "." && text(open + 2) === "join" && text(open + 3) === "(" && text(list + 1) === ")" : text(list + 1) === "." && /^(?:join|filter)$/.test(text(list + 2) ?? "");
+  if (!joined || !name || body[list].kind !== "word") return undefined;
+  const items: Token[] = [];
+  const places = [body[at - 1].start];
+  const comma = (from: Token): Token => ({ kind: "punct", text: ",", start: from.end, end: from.end });
+  const add = (from: number, to: number) => {
+    const part = body.slice(from, to);
+    if (!part.length) return;
+    if (items.length && (items.at(-1) as Other).text !== ",") items.push(comma(items.at(-1)!));
+    items.push(...part);
+  };
+  let created = false;
+  for (let i = 0; i < at - 1; i++) {
+    if (body[i].kind !== "word" || text(i) !== name || text(i - 1) === ".") continue;
+    let value = i + 1;
+    // parts: list[str] = [...] and const parts: string[] = [...]
+    if (!created && text(value) === ":") while (value < at && text(value) !== "=" && !newLine(source, body[value - 1].end, body[value].start)) value++;
+    if (!created && text(value) === "=" && text(value + 1) === "[") {
+      const close = closeOf(body, value + 1) ?? body.length;
+      // [...] + rules, [...].map(...)
+      const after = body[close + 1];
+      if (/^[.+*[(?|&]$/.test(text(close + 1) ?? "") && !(inPython && newLine(source, body[close].end, after.start))) return undefined;
+      add(value + 2, close);
+      created = true;
+    } else if (created && text(i + 1) === "." && text(i + 2) === (inPython ? "append" : "push") && text(i + 3) === "(") {
+      add(i + 4, closeOf(body, i + 3) ?? body.length);
+    } else if (created && inPython && ((text(i + 1) === "." && text(i + 2) === "extend" && text(i + 3) === "(" && text(i + 4) === "[") || (text(i + 1) === "+" && text(i + 2) === "=" && text(i + 3) === "["))) {
+      const from = text(i + 1) === "." ? i + 4 : i + 3;
+      add(from + 1, closeOf(body, from) ?? body.length);
+    } else return undefined;
+    places.push(body[i].start);
+  }
+  if (!created || !inFirstBlock(source, body, places, language)) return undefined;
+  const { start, end } = body[list];
+  const bracket = (b: string): Token => ({ kind: "punct", text: b, start, end });
+  return [...body.slice(at, list), bracket("["), ...items, bracket("]"), ...body.slice(list + 1)];
+}
+
 /** Is a text or constant filled in here, and nothing else done with it: RULES.format(topic=topic), not RULES.format() if x else y? */
 function isFilledIn(tokens: Token[], from: number, to: number): boolean {
   let depth = 0;
@@ -752,7 +802,7 @@ function inFirstBlock(source: string, body: Token[], places: number[], language:
   const lines = body.slice(first + 1).filter((t) => startsLine(t.start) && (t as Other).text !== "}");
   const outermost = Math.min(...lines.map((t) => indent(t.start)));
   // "if x: p += y" on one line isn't always run either
-  const alone = (at: number) => /^\s*(?:(?:let|var|return)\s+)?$/.test(source.slice(source.lastIndexOf("\n", at - 1) + 1, at));
+  const alone = (at: number) => /^\s*(?:(?:let|var|const|return)\s+)?$/.test(source.slice(source.lastIndexOf("\n", at - 1) + 1, at));
   return first >= 0 && places.every((at) => indent(at) === outermost && alone(at));
 }
 
@@ -1059,6 +1109,8 @@ function readAt(source: string, name: string, path: string, language: Language, 
   // an arrow function, even one that returns a string directly: its prompt depends on its arguments
   let arrow = false;
   let returns = 0;
+  // the code above the return without the lines its text was gathered from: a constant named in one of those is no local
+  let above: string | undefined;
   // calls the string is passed through, e.g. dedent
   const wrappers: string[] = [];
   // how many "(" are open where the string starts, e.g. PROMPT = ( "..." "..." )
@@ -1116,6 +1168,12 @@ function readAt(source: string, name: string, path: string, language: Language, 
       i = stringReturns[which - 1];
     }
     i++;
+    // one return, so nothing is left out of the list before it
+    const grown = body.filter((t) => t.kind === "word" && t.text === "return").length === 1 ? grownList(source, body, i, language) : undefined;
+    if (grown) {
+      above = tokens.slice(0, i).flatMap((t) => (t.kind === "string" || grown.includes(t) ? [] : [t.text])).join(" ");
+      tokens = [...tokens.slice(0, i), ...grown, ...tokens.slice(end)];
+    }
   } else if (which > 1) {
     throw new CodeError(`${where} is not a function, so "return" doesn't apply`);
   }
@@ -1178,6 +1236,10 @@ function readAt(source: string, name: string, path: string, language: Language, 
   }
   // state.get("messages"), os.getenv("PROMPT"): the string says where the value is kept, it isn't the prompt
   const lookup = wrappers.at(-1);
+  // parts.join("\\n"): the string goes between the lines
+  if (language === "js" && !joined && lookup === "join" && t?.kind === "string" && (tokens[i - 1] as Other).text === "(") {
+    throw new CodeError(`${where}: the prompt is built with code (a list with code in it, joined). regressly can read a prompt written as one string; copy this one into the test file.`);
+  }
   if (t?.kind === "string" && lookup && LOOKUPS.has(lookup) && (tokens[i - 1] as Other).text === "(") {
     const text = source.slice(t.start, t.end);
     if (/^(?:open|read)/.test(lookup)) throw new CodeError(`${where} is read from the file ${text} when the app runs. Point the test at that file: { file: ... }`);
@@ -1263,7 +1325,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     }
   }
   before += source.slice(at, literal.start);
-  inline(prompt, source, path, before, new Set([...seen, name]), imports);
+  inline(prompt, source, path, above ?? before, new Set([...seen, name]), imports);
   return { prompt, isFunction: isFunction || arrow };
 }
 

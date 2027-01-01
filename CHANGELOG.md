@@ -20,6 +20,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `return parts.join("\n")` in JS or TS was read as a prompt of one line break when the list could not be read. It now says that the prompt is built with code.
+- A prompt gathered in a list is read from the code: `parts = [...]`, then `parts.append(...)` (or `.push()`, `.extend([...])`, `+= [...]`), then `"\n".join(parts)`. Lines added under a condition still need a copy.
 - An `exec:` app or `run` check that takes too long is stopped with everything it started. Before, only the shell was, and the app kept running. Ctrl+C stops them too.
 - `{ file: agents/reviewer.md, front-matter: false }` leaves out the settings between `---` lines at the top of a prompt file, as apps do. `scan` writes it for such a file.
 - Find a prompt given as blocks, `system: [{ type: "text", text: "..." }]`, the form Claude takes to cache a prompt: `{ file: app.ts, name: run.system }`.
