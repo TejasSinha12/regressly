@@ -39,7 +39,7 @@ export class RegexLiteral {
   ) {}
 }
 
-const FORMATS: Record<string, string> = { email: "email", url: "uri", uuid: "uuid", datetime: "date-time", date: "date", ipv4: "ipv4", ipv6: "ipv6" };
+const FORMATS: Record<string, string> = { email: "email", url: "uri", uuid: "uuid", datetime: "date-time", date: "date", ipv4: "ipv4", ipv6: "ipv6", duration: "duration", guid: "uuid", uuidv4: "uuid", uuidv6: "uuid", uuidv7: "uuid", httpUrl: "uri", ...Object.fromEntries("nanoid cuid cuid2 ulid xid ksuid base64 base64url emoji jwt cidrv4 cidrv6 e164 hostname hex mac".split(" ").map((name) => [name, name])) };
 /** The patterns zod 4's toJSONSchema() puts next to a format (copied from zod 4.6; `time` gets a pattern only). */
 const PATTERNS: Record<string, string> = {
   email: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
@@ -50,7 +50,40 @@ const PATTERNS: Record<string, string> = {
   time: "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
   ipv4: "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$",
   ipv6: "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$",
+  guid: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+  uuidv4: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+  uuidv6: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-6[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+  uuidv7: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+  nanoid: "^[a-zA-Z0-9_-]{21}$",
+  cuid: "^[cC][0-9a-z]{6,}$",
+  cuid2: "^[0-9a-z]+$",
+  ulid: "^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$",
+  xid: "^[0-9a-vA-V]{20}$",
+  ksuid: "^[A-Za-z0-9]{27}$",
+  base64: "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+  base64url: "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$",
+  emoji: "^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$",
+  cidrv4: "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\/([0-9]|[1-2][0-9]|3[0-2])$",
+  cidrv6: "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$",
+  e164: "^\\+[1-9]\\d{6,14}$",
+  hostname: "^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$",
+  hex: "^[0-9a-fA-F]*$",
+  mac: "^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$",
+  duration: "^P(?:(\\d+W)|(?!.*W)(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+([.,]\\d+)?S)?)?)$",
 };
+/** Formats that only stand on their own, z.hostname(), and not after z.string(). */
+const ALONE = new Set(["hostname", "hex", "mac", "httpUrl", "duration"]);
+
+/** The pattern of .datetime() and .time() with settings, as zod puts it together. */
+function timePattern(method: string, { precision, offset, local }: Json): string {
+  const minutes = "(?:[01]\\d|2[0-3]):[0-5]\\d";
+  const exact = precision === -1 ? minutes : precision === 0 ? `${minutes}:[0-5]\\d` : typeof precision === "number" ? `${minutes}:[0-5]\\d\\.\\d{${precision}}` : undefined;
+  const loose = exact ?? `${minutes}(?::[0-5]\\d(?:\\.\\d+)?)?`;
+  if (method === "time") return `^${loose}$`;
+  const zones = offset ? "Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)" : "Z";
+  return `${PATTERNS.date.slice(0, -1)}T(?:${exact ?? `${minutes}:[0-5]\\d(?:\\.\\d+)?`}(?:${zones})${local ? `|${loose}` : ""})$`;
+}
+
 /** zod 4 gives every integer the safe-integer range unless the code sets its own limits. */
 const SAFE = Number.MAX_SAFE_INTEGER;
 /** Methods that change nothing the model sees. */
@@ -59,10 +92,12 @@ const NO_SCHEMA = new Set(["trim", "normalize", "overwrite", "toLowerCase", "toU
 const NEW_OBJECT = new Set(["strict", "passthrough", "loose", "strip", "catchall", "partial", "required", "extend", "pick", "omit"]);
 
 export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): ZodSchema {
-  const calls = chain.filter((c) => c.method !== "coerce");
+  // z.iso.date() is a text, and z.date() a Date
+  const iso = chain[0]?.method === "iso" && !chain[0].args;
+  const calls = chain.slice(iso ? 1 : 0).filter((c) => c.method !== "coerce");
   const [base, ...rest] = calls;
   if (!base || !base.args) fail(`zod schema without a type`);
-  let out = baseSchema(base.method, base.args!, fail);
+  let out = iso && /^(?:datetime|date|time|duration)$/.test(base.method) ? new ZodSchema(format({}, base.method, base.args!, fail)) : baseSchema(base.method, base.args!, fail);
   for (const call of rest) out = modify(out, call, fail);
   return new ZodSchema(compact(out.schema), out.optional, false, out.defaulted);
 }
@@ -292,15 +327,21 @@ export function agentsPlainSchema(schema: Json, fail: (what: string) => never, r
   return out;
 }
 
-/** A string format: `.email()`, `z.uuid()`. Only an error message may be passed, as other options change zod's pattern. */
+/** A string format: `.email()`, `z.uuid()`. Besides an error message only the settings of times are known, as any other changes zod's pattern. */
 function format(schema: Record<string, unknown>, method: string, args: unknown[], fail: (what: string) => never): Record<string, unknown> {
+  const isTime = method === "datetime" || method === "time";
+  let settings: Json = {};
   for (const arg of args) {
-    const message = typeof arg === "string" || (arg && typeof arg === "object" && !Array.isArray(arg) && Object.keys(arg).every((k) => k === "message" || k === "error"));
-    if (!message) fail(`.${method}() with options regressly can't copy yet (only an error message)`);
+    if (typeof arg === "string") continue;
+    if (!isMap(arg) || !Object.keys(arg).every((k) => k === "message" || k === "error" || (isTime && /^(?:precision|offset|local)$/.test(k)))) return fail(`.${method}() with options regressly can't copy yet (only an error message)`);
+    settings = arg;
   }
   const { format: _, ...rest } = schema;
-  const out = { ...rest, type: "string", ...(FORMATS[method] ? { format: FORMATS[method] } : {}) };
-  return PATTERNS[method] ? withPattern(out, PATTERNS[method]) : out;
+  // a time without a zone, or without seconds, is not what JSON Schema calls a date-time
+  const name = settings.local || settings.precision === -1 ? undefined : FORMATS[method];
+  const out = { ...rest, type: "string", ...(name ? { format: name } : {}), ...(/^base64/.test(method) ? { contentEncoding: method } : {}) };
+  const pattern = isTime ? timePattern(method, settings) : PATTERNS[method];
+  return pattern ? withPattern(out, pattern) : out;
 }
 
 /** One more pattern a text must fit. zod writes several of them as allOf. */
@@ -341,12 +382,6 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "any":
     case "unknown":
       return new ZodSchema({});
-    case "email":
-    case "url":
-    case "uuid":
-    case "ipv4":
-    case "ipv6":
-      return new ZodSchema(format({}, method, args, fail));
     case "literal": {
       if (Array.isArray(first) && first.length > 1 && first.every((v) => v === null || ["string", "number", "boolean"].includes(typeof v))) return new ZodSchema(listOf(first));
       const type = first === null ? "null" : typeof first;
@@ -396,6 +431,7 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "nullable":
       return nullable(schemaArg(first, "z.nullable()'s argument", fail));
     default:
+      if (method in FORMATS && !/^(?:datetime|duration)$/.test(method)) return new ZodSchema(format({}, method, args, fail));
       return fail(`z.${method}() is a zod type regressly can't copy yet`);
   }
 }
@@ -481,15 +517,6 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       const high = "maximum" in schema || "exclusiveMaximum" in schema ? {} : { maximum: SAFE };
       return new ZodSchema({ ...schema, type: "integer", ...low, ...high }, s.optional, false, s.defaulted);
     }
-    case "email":
-    case "url":
-    case "uuid":
-    case "datetime":
-    case "date":
-    case "time":
-    case "ipv4":
-    case "ipv6":
-      return new ZodSchema(format(schema, method, args, fail), s.optional, false, s.defaulted);
     case "regex":
       if (!(n instanceof RegexLiteral)) fail(".regex() needs a /regex/ written out in the file");
       return changed(textRule(schema, undefined, (n as RegexLiteral).source));
@@ -609,6 +636,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
     case "step":
       return set("multipleOf", num());
   }
+  if (type === "string" && (method in FORMATS || method === "time") && !ALONE.has(method)) return changed(format(schema, method, args, fail));
   return fail(`.${method}() is a zod method regressly can't copy yet${type ? ` (on a ${type})` : ""}`);
 }
 

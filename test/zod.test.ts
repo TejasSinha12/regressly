@@ -51,7 +51,7 @@ const search = tool({ description: "Search the web", parameters: jsonSchema({ ty
 export const tools = { getWeather, search, lookup: tool({ inputSchema: z.object({ id: z.string().uuid() }) }) };
 
 export const broken = tool({ inputSchema: z.object({ kind: z.enum(kinds) }) });
-export const odd = tool({ inputSchema: z.object({ when: z.string().cuid2() }) });
+export const odd = tool({ inputSchema: z.object({ when: z.string().pipe(z.string()) }) });
 `;
 
 // OpenAI Agents SDK and LangChain JS
@@ -108,7 +108,7 @@ describe("reading tool() and zod schemas from code", () => {
 
   it("refuses what it can't copy, naming why and where", () => {
     expect(() => extractData(aiSdk, "broken", "lib/tools.ts")).toThrow(/line 46 \("kinds" is imported from another file/);
-    expect(() => extractData(aiSdk, "odd", "lib/tools.ts")).toThrow(/\.cuid2\(\) is a zod method regressly can't copy yet \(on a string\)/);
+    expect(() => extractData(aiSdk, "odd", "lib/tools.ts")).toThrow(/\.pipe\(\) is a zod method regressly can't copy yet \(on a string\)/);
   });
 
   it("reads OpenAI Agents SDK and LangChain tools, which name themselves", () => {
@@ -204,7 +204,7 @@ describe("zod schemas come out as zod 4's toJSONSchema() writes them", () => {
     expect(field("z.string().url()")).toEqual({ type: "string", format: "uri" });
     expect(field('z.string().email("Bad email")')).toMatchObject({ format: "email", pattern: expect.stringContaining("@") });
     expect(field("z.ipv4()")).toMatchObject({ type: "string", format: "ipv4" });
-    expect(() => field("z.string().datetime({ offset: true })")).toThrow(/\.datetime\(\) with options regressly can't copy yet/);
+    expect(() => field("z.string().jwt({ alg: 'HS256' })")).toThrow(/\.jwt\(\) with options regressly can't copy yet/);
     expect(() => field("z.date()")).toThrow(/z\.date\(\) has no JSON Schema form/);
     expect(() => field("z.bigint()")).toThrow(/z\.bigint\(\) has no JSON Schema form/);
   });
