@@ -201,7 +201,7 @@ function fillCheck(value: unknown, vars: Record<string, string>, names: Set<stri
 }
 
 /** Checks that take a list of texts, which a case can hold in one var. */
-const LIST_CHECKS = ["contains-all", "contains-any", "icontains-all", "icontains-any", "one-of", "starts-with", "ends-with", "not-contains", "not-icontains"];
+const LIST_CHECKS = ["contains-all", "contains-any", "icontains-all", "icontains-any", "one-of", "starts-with", "not-starts-with", "ends-with", "not-contains", "not-icontains"];
 
 /** Checks that look for the text they are given. */
 const TEXT_CHECKS = [...LIST_CHECKS, "contains", "icontains", "equals"];

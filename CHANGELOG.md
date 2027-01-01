@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Check `not-starts-with: [Sure, Certainly]`: the answer gets to the point, for text an app pastes as it is.
 - Check `ends-with: "?"` (or a list): the answer ends with a question, a sign-off or a closing tag.
 - Check `no-repeats: true`: the answer says no sentence twice and is not stuck in a loop, as small models can be.
 - Check `no-emoji: true`: the answer has no emoji, flags and 1️⃣ included.

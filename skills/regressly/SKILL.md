@@ -139,7 +139,7 @@ cases:
       - icontains: 30 days
 ```
 
-Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `ends-with`, `regex` and
+Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `not-starts-with`, `ends-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
 `json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `tool-order`, `max-tool-calls`, `valid-tool-calls`, `no-new`, `links-to`, `no-markdown`, `no-placeholders`, `no-emoji`, `no-repeats`, `any-of`, `run`, and `judge`.
 
@@ -168,6 +168,7 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   graders): the whole answer must be one of them. Case, quotes and a final period are ignored, so `"Positive."`
   passes, but `The sentiment is positive` fails, as it would in code that compares the label.
 - `starts-with: [Yes, No]` (or one text) when the answer must open with a verdict or a fixed heading.
+- `not-starts-with: [Sure, Certainly, Great question, Here is]` when the app shows or pastes the answer as it is, so it must not open with chat.
 - `ends-with: "?"` (or a list) when the answer must end with a question, a sign-off or a closing tag.
 - `not-icontains: [as an ai, i cannot]` for phrases the app must never say; the failure names each one found.
 - `max-chars: 160` when the answer goes somewhere with a character limit (SMS, a title field, a push notification).

@@ -21,6 +21,7 @@ What a test can ask of an answer. All of them are exact and free, except `judge`
 | `one-of: [a, b, c]` | is exactly one of these labels (ignores case, quotes and a final period) |
 | `starts-with: text` / `starts-with: [a, b]` | begins with the text (or one of them) |
 | `ends-with: text` / `ends-with: [a, b]` | ends with the text (or one of them): a question mark, a sign-off, a closing tag |
+| `not-starts-with: text` / `not-starts-with: [a, b]` | begins with none of them: no `Sure,` or `Great question` before the answer |
 | `regex: /pattern/flags` | matches the pattern |
 | `not-regex: /pattern/flags` | doesn't match it anywhere (the failure shows the line that did) |
 | `max-sentences: n` / `min-sentences: n` | has at most / at least n sentences; a list item or a heading counts as one, and "Dr." or "e.g." ends none |

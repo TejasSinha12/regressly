@@ -732,6 +732,17 @@
             }
           ]
         },
+        "not-starts-with": {
+          "description": "The answer doesn't begin with this text, or any of them.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
         "ends-with": {
           "description": "The answer ends with this text, or one of them.",
           "anyOf": [

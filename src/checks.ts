@@ -20,6 +20,7 @@ export type Check =
   | { type: "equals"; value: string }
   /** The answer (after leading spaces) begins with one of these, e.g. "Yes" or "No" before the explanation. */
   | { type: "starts-with"; values: string[] }
+  | { type: "not-starts-with"; values: string[] }
   | { type: "ends-with"; values: string[] }
   /** The whole answer is one of these labels, e.g. a classifier's categories. Ignores case, quotes and a final period. */
   | { type: "one-of"; values: string[] }
@@ -96,7 +97,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "ends-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "valid-tool-calls", "no-new", "links-to", "no-markdown", "no-repeats", "no-emoji", "no-placeholders", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "not-starts-with", "ends-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "valid-tool-calls", "no-new", "links-to", "no-markdown", "no-repeats", "no-emoji", "no-placeholders", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -158,6 +159,11 @@ export function parseCheck(entry: unknown, where: string): Check {
     case "ends-with": {
       const list = Array.isArray(value) ? value : [value];
       if (!list.length || !list.every(isLabel)) throw new CheckError(`${where}: "ends-with" needs text or a list of texts, e.g. "ends-with: [Kind regards, Best wishes]"`);
+      return { type, values: list.map(String) };
+    }
+    case "not-starts-with": {
+      const list = Array.isArray(value) ? value : [value];
+      if (!list.length || !list.every(isLabel)) throw new CheckError(`${where}: "not-starts-with" needs text or a list of texts, e.g. "not-starts-with: [Sure, Certainly]"`);
       return { type, values: list.map(String) };
     }
     case "regex":
@@ -325,6 +331,8 @@ export function describe(check: Check): string {
       return `equals "${check.value}"`;
     case "ends-with":
       return `ends-with ${check.values.map((v) => `"${shorten(v, 30)}"`).join(" or ")}`;
+    case "not-starts-with":
+      return `not-starts-with ${check.values.map((v) => `"${shorten(v, 30)}"`).join(" or ")}`;
     case "starts-with":
       return `starts-with ${check.values.map((v) => `"${shorten(v, 30)}"`).join(" or ")}`;
     case "one-of":
@@ -775,6 +783,11 @@ export function runCheck(check: Check, output: string): CheckResult {
       const end = output.trimEnd();
       if (check.values.some((v) => end.endsWith(v.trimEnd()))) return { check: name, pass: true };
       return fail(`answer ends with "${[...shorten(end, Infinity)].slice(-30).join("")}", not ${check.values.map((v) => `"${v}"`).join(" or ")}`);
+    }
+    case "not-starts-with": {
+      const start = output.trimStart();
+      const found = check.values.find((v) => start.startsWith(v.trimStart()));
+      return found === undefined ? { check: name, pass: true } : fail(`answer starts with "${shorten(start, 40)}"`);
     }
     case "one-of": {
       const answer = label(output);

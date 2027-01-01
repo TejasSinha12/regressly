@@ -469,3 +469,10 @@ it("ends-with takes one text or a list, before trailing spaces", () => {
   });
   expect(() => parseCheck({ "ends-with": [] }, "t")).toThrow(/needs text or a list/);
 });
+
+it("not-starts-with names how an answer opens", () => {
+  const check = { "not-starts-with": ["Sure", "Here is"] };
+  expect(run(check, " Here is the email you asked for:\nDear Ada").reason).toBe('answer starts with "Here is the email you asked for: Dear A…"');
+  expect(run(check, "Dear Ada,\nHere is your order. Sure!").pass).toBe(true);
+  expect(() => parseCheck({ "not-starts-with": "" }, "t")).toThrow(/needs text or a list/);
+});
