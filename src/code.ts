@@ -1442,7 +1442,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
     }
   }
   before += source.slice(at, literal.start);
-  inline(prompt, source, path, above ?? before, new Set([...seen, name]), imports);
+  inline(prompt, source, path, literal.start, above ?? before, new Set([...seen, name]), imports);
   return { prompt, isFunction: isFunction || arrow };
 }
 
@@ -1452,13 +1452,15 @@ function readAt(source: string, name: string, path: string, language: Language, 
  * filled in: a function's prompt depends on its arguments, and a name that is a parameter or set earlier in the function
  * (`before`) is the caller's to give.
  */
-function inline(prompt: CodePrompt, source: string, path: string, before: string, seen: Set<string>, imports?: Imports): void {
+function inline(prompt: CodePrompt, source: string, path: string, at: number, before: string, seen: Set<string>, imports?: Imports): void {
   for (const v of [...prompt.vars]) {
     // ${PROMPTS.rules} is code, but code that only names a text: the text can be read
-    const member = v in prompt.filled ? memberOf(prompt.filled[v]) : undefined;
+    const named = v in prompt.filled ? memberOf(prompt.filled[v]) : undefined;
+    const own = named && /^(?:self|cls|this)$/.test(named.root) ? ownClass(source, named.key, at, languageOf(path)!) : undefined;
+    const member = own && named ? { root: own, key: named.key } : named;
     const root = member?.root ?? v;
     const label = member ? `${member.root}.${member.key}` : v;
-    if ((v in prompt.filled && !member) || seen.has(label) || new RegExp(`(?<![\\w$])${root.replace(/\$/g, "\\$")}(?![\\w$])`).test(before)) continue;
+    if ((v in prompt.filled && !member) || seen.has(label) || (!own && new RegExp(`(?<![\\w$])${root.replace(/\$/g, "\\$")}(?![\\w$])`).test(before))) continue;
     const part = member ? memberPrompt(source, member, path, seen, imports) : (constantPrompt(source, v, path, seen, imports) ?? imported(source, v, seen, imports));
     if (!part) continue;
     delete prompt.filled[v];
@@ -1507,6 +1509,20 @@ interface Member {
 function memberOf(shown: string): Member | undefined {
   const m = /^\$?\{\s*([A-Za-z_$][\w$]*)(?:\.([A-Za-z_$][\w$]*)(?:\.value)?|\[\s*(["'])([\w$ -]+)\3\s*\])\s*\}$/.exec(shown);
   return m ? { root: m[1], key: m[2] ?? m[4] } : undefined;
+}
+
+/**
+ * The class around `at`, for {self.ROLE} and ${this.role} in one of its methods, when it gives that field a value and nothing in
+ * the file gives it another: no self.ROLE = ..., and no other class with a ROLE of its own, which may be one built on this.
+ */
+function ownClass(source: string, key: string, at: number, language: Language): string | undefined {
+  const k = key.replace(/\$/g, "\\$");
+  const sets = source.match(new RegExp(`(?<=^[ \\t]+(?:(?:public|private|protected|static|readonly|override|declare)[ \\t]+)*)${k}[ \\t]*(?::[^=\\n]+)?=(?!=)|\\b(?:self|cls|this)\\.${k}[ \\t]*(?::[^=\\n]+)?[-+|?]*=(?![=>])`, "gm")) ?? [];
+  if (sets.length !== 1 || /^(?:self|cls|this)\./.test(sets[0])) return undefined;
+  const classes = source.slice(0, at).matchAll(language === "python" ? /^class[ \t]+(\w+)/gm : /^(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class[ \t]+([\w$]+)/gm);
+  const name = [...classes].at(-1)?.[1];
+  const inside = name ? insideOf(source, name, language) : undefined;
+  return inside?.isClass && inside.from <= at && at < inside.end ? name : undefined;
 }
 
 /** The text of a field of a top-level object (JS/TS) or class (Python), or of a constant in a file imported whole. */
