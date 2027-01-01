@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- zod: `z.int32()`, `z.uint32()`, `z.float32()`, `z.float64()`, `z.xor()`, `z.never()`, `z.partialRecord()` and `z.preprocess()` are read.
 - zod: `z.iso.datetime()` and its kin, `.datetime({ offset: true })` with every setting, and the id and text formats (`z.uuidv4()`, `z.nanoid()`, `z.cuid2()`, `z.base64()`, `z.jwt()`, `z.e164()`, `z.hostname()`...) are read, each with the pattern zod gives it.
 - zod: enums of TypeScript are read, `z.enum(Color)`, `z.nativeEnum(Color)` and `z.literal(Color.Red)`, as are `Object.values(COLORS)`, `.exclude()`, `.extract()` and `z.literal(["a", "b"])`.
 - zod: a description given to an object before `.strict()`, `.extend()`, `.partial()` and the like is left out, since zod loses it there too.

@@ -1224,6 +1224,106 @@
     "b",
     "c"
    ]
+  },
+  "z.object({ a: z.int32(), b: z.uint32(), c: z.float32(), d: z.float64(), e: z.int32().min(1).max(5) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "integer",
+     "minimum": -2147483648,
+     "maximum": 2147483647
+    },
+    "b": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4294967295
+    },
+    "c": {
+     "type": "number",
+     "minimum": -3.4028234663852886e+38,
+     "maximum": 3.4028234663852886e+38
+    },
+    "d": {
+     "type": "number",
+     "minimum": -1.7976931348623157e+308,
+     "maximum": 1.7976931348623157e+308
+    },
+    "e": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e"
+   ]
+  },
+  "z.object({ a: z.never(), b: z.xor([z.string(), z.number()]), c: z.partialRecord(z.enum([\"x\", \"y\"]), z.string()) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "not": {}
+    },
+    "b": {
+     "oneOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "c": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string",
+      "enum": [
+       "x",
+       "y"
+      ]
+     },
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "z.object({ a: z.preprocess((x) => (x ? [x, 1] : x), z.string().min(2)), b: z.preprocess((x) => x, z.int()).describe(\"d\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "minLength": 2
+    },
+    "b": {
+     "description": "d",
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "z.object({ a: z.preprocess((x) => x, z.string()).optional() })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string"
+    }
+   }
   }
  }
 }

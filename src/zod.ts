@@ -375,6 +375,16 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "bigint":
     case "date":
       return fail(`z.${method}() has no JSON Schema form (zod's toJSONSchema() refuses it, so the app can't send this tool either)`);
+    case "int32":
+      return new ZodSchema({ type: "integer", minimum: -2147483648, maximum: 2147483647 });
+    case "uint32":
+      return new ZodSchema({ type: "integer", minimum: 0, maximum: 4294967295 });
+    case "float32":
+      return new ZodSchema({ type: "number", minimum: -3.4028234663852886e38, maximum: 3.4028234663852886e38 });
+    case "float64":
+      return new ZodSchema({ type: "number", minimum: -Number.MAX_VALUE, maximum: Number.MAX_VALUE });
+    case "never":
+      return new ZodSchema({ not: {} });
     case "boolean":
       return new ZodSchema({ type: "boolean" });
     case "null":
@@ -409,16 +419,23 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
     case "union":
       if (!Array.isArray(first)) fail("z.union() needs a list of schemas");
       return new ZodSchema({ anyOf: (first as unknown[]).map((s) => schemaArg(s, "each z.union() option", fail).schema) });
+    case "xor":
+      if (!Array.isArray(first)) fail("z.xor() needs a list of schemas");
+      return new ZodSchema({ oneOf: (first as unknown[]).map((s) => schemaArg(s, "each z.xor() option", fail).schema) });
+    case "preprocess":
+      // z.preprocess((value) => ..., schema): the model is asked for the schema
+      return schemaArg(args[0], "z.preprocess()'s schema", fail);
     case "discriminatedUnion":
       if (!Array.isArray(args[1])) fail("z.discriminatedUnion() needs a list of schemas");
       // zod writes these as oneOf: exactly one option matches
       return new ZodSchema({ oneOf: (args[1] as unknown[]).map((s) => schemaArg(s, "each z.discriminatedUnion() option", fail).schema) });
+    case "partialRecord":
     case "record": {
       const value = schemaArg(args[args.length - 1], "z.record()'s value", fail).schema;
       if (args.length < 2) return new ZodSchema({ type: "object", additionalProperties: value });
       // zod 4: the key schema becomes propertyNames, and a record keyed by an enum needs every key
       const key = schemaArg(first, "z.record()'s key", fail).schema;
-      const required = Array.isArray(key.enum) ? { required: key.enum.map(String) } : {};
+      const required = Array.isArray(key.enum) && method === "record" ? { required: key.enum.map(String) } : {};
       return new ZodSchema({ type: "object", propertyNames: key, additionalProperties: value, ...required });
     }
     case "intersection": {
