@@ -25,6 +25,7 @@ describe("the formats", () => {
     ["https://example.com:abc/path", "https://example.com/%zz", "https://example.com/100%", "https://example.com/a\\b", "https://example.com/<id>", "https://example.com/{id}", "http://2001:db8::7334", "https://[@example.com/", "http:/[::1]", "https://example.com/a#b#c", "//example.com/x"],
   );
   format("uri-reference", ["/a/b?c#d", "#top", "", "../x.png", "//example.com/p", "https://example.com"], ["\\\\WINDOWS\\share", "/%A", '/a"b', "/[::1]", "//example.com:abc/p"]);
+  format("ipv6", ["::1", "2001:db8::7334", "::ffff:1.2.3.4"], ["fe80::a%eth1", "12345::", "1::2::3"]);
   format("time", ["12:00:00Z", "12:00", "08:30:06.28+05:30", "23:59:60Z", "15:59:60-08:00"], ["12:00:00+24:00", "12:00:00+00:60", "22:59:60Z", "12:00:60"]);
   format("date-time", ["2027-01-01T10:00:00Z", "2027-01-01 10:00", "1998-12-31T23:59:60Z", "1998-12-31T15:59:60.123-08:00"], ["1990-12-31T15:59:59-24:00", "1990-12-31T10:00:00+10:60", "1998-12-31T23:58:60Z", "2027-02-29T10:00:00Z"]);
   format("duration", ["P1W", "P4DT12H30M5S", "PT0.5S", "P1Y", "PT36H"], ["P1Y2W", "P1W2D", "P1WT1H", "P", "P1DT", "PT1D"]);

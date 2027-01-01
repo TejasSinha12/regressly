@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `json-schema`: format `ipv6` refuses an address with a network card in it, `fe80::1%eth0`. The docs say where the formats are looser than the standard.
 - `json-schema`: `dependentSchemas`, and the `dependencies` of draft 7, are checked.
 - `json-schema`: `true` and `false` can stand for a schema anywhere in it, as JSON Schema allows: `properties: { note: true }`.
 - `json-schema`: `multipleOf` is exact. 8.75000000000001 passed as a multiple of 0.25, and any number below a billionth as a multiple of 1.

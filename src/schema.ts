@@ -65,7 +65,8 @@ const FORMATS: Record<string, (text: string) => boolean> = {
   uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text) && isUriText(text.slice(text.indexOf(":") + 1)),
   uuid: (text) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(text),
   ipv4: isIPv4,
-  ipv6: isIPv6,
+  // node takes fe80::1%eth0 too, which names a network card of one computer
+  ipv6: (text) => !text.includes("%") && isIPv6(text),
   // what zod 4 and Pydantic write besides JSON Schema's own
   "uri-reference": (text) => !/\s/.test(text) && isUriText(text.replace(/^[a-z][a-z\d+.-]*:/i, "")),
   e164: (text) => /^\+[1-9]\d{6,14}$/.test(text),
