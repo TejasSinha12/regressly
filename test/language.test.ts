@@ -104,3 +104,9 @@ it("knows Czech, Romanian and Hungarian from their neighbors", () => {
   };
   for (const [code, text] of Object.entries(texts)) expect([code, lang(text)]).toEqual([code, code]);
 });
+
+it("knows Marathi from Hindi, which has the same letters", () => {
+  expect(lang("तुम्ही ३० दिवसांच्या आत परतावा मागू शकता आणि ते मोफत आहे.")).toBe("mr");
+  expect(lang("आप 30 दिनों के भीतर पैसे वापस ले सकते हैं और यह मुफ़्त है, कोई शुल्क नहीं।")).toBe("hi");
+  expect(runCheck(parseCheck({ language: "hi" }, "t"), "तुमच्या खात्यात पैसे जमा होतील.").reason).toBe("answer looks like Marathi (mr), not Hindi (hi)");
+});

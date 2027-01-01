@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian, Hungarian and Marathi, which was taken for Hindi.
 - `no-new: numbers` knows that `$1.5 million`, `1.5M` and `1,500,000` are one number, and `40k` and `40,000`, or `2 crore` and `2,00,00,000`.
 - Fixed: the JSON checks refused an answer that is a code fence on one line, as in ```` ```json {"a": 1}``` ````.
 - Fixed: `no-markdown` missed `_italic words_` and `~~struck-out~~` ones.

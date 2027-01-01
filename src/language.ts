@@ -9,7 +9,7 @@ export const LANGUAGES: Record<string, string> = {
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
   ko: "Korean", pl: "Polish", tr: "Turkish", id: "Indonesian", vi: "Vietnamese", sv: "Swedish", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
   uk: "Ukrainian", ur: "Urdu", fa: "Persian", da: "Danish", no: "Norwegian", fi: "Finnish",
-  cs: "Czech", ro: "Romanian", hu: "Hungarian",
+  cs: "Czech", ro: "Romanian", hu: "Hungarian", mr: "Marathi",
 };
 
 const SCRIPTS: [string, RegExp][] = [
@@ -84,6 +84,8 @@ export function guessLanguage(text: string): Guess {
   const [script] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
   // languages that share a script have letters of their own: Ukrainian і ї є ґ, Urdu ٹ ڈ ڑ ں ے ہ, Persian پ چ ژ گ
   if (script === "ru" && /[іїєґ]/i.test(text)) return { language: "uk", script };
+  // Marathi has ळ, which Hindi hasn't, and words of its own for "is", "and", "not" and "you"
+  if (script === "hi" && /ळ|(?<![\p{L}\p{M}])(?:आहे|आहेत|आणि|नाही|तुम्ही|तुमच्या|तुमचे|मध्ये)(?![\p{L}\p{M}])/u.test(text)) return { language: "mr", script };
   if (script === "ar" && /[ٹڈڑںےہھ]/.test(text)) return { language: "ur", script };
   if (script === "ar" && /[پچژگ]/.test(text)) return { language: "fa", script };
   if (script !== "latin") return { language: script, script };
@@ -100,5 +102,5 @@ export function guessLanguage(text: string): Guess {
 /** The script a language is written in, as guessLanguage reports it. */
 export function scriptOf(language: string): string {
   if (Object.hasOwn(COMMON_WORDS, language)) return "latin";
-  return language === "uk" ? "ru" : language === "ur" || language === "fa" ? "ar" : language;
+  return language === "uk" ? "ru" : language === "mr" ? "hi" : language === "ur" || language === "fa" ? "ar" : language;
 }
