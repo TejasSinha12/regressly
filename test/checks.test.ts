@@ -6,7 +6,7 @@ const run = (entry: unknown, output: string) => runCheck(parseCheck(entry, "t"),
 group("checks", () => {
   it("contains and icontains", () => {
     expect(run({ contains: "30 days" }, "Refunds within 30 days.").pass).toBe(true);
-    expect(run({ contains: "30 Days" }, "Refunds within 30 days.").reason).toBe('answer does not contain "30 Days"');
+    expect(run({ contains: "30 Days" }, "Refunds within 30 days.").reason).toBe('answer does not contain "30 Days", but it has "30 days" (icontains ignores that)');
     expect(run({ icontains: "30 DAYS" }, "Refunds within 30 days.").pass).toBe(true);
   });
 
@@ -485,4 +485,12 @@ it("json-field counts the items of a list", () => {
   expect(tags({ "min-items": 2 }, "ab").reason).toBe('$.tags is "ab", not a list');
   expect(() => parseCheck({ "json-field": { path: "a", "min-items": 1, max: 3 } }, "t")).toThrow(/only min and max go together, and min-items and max-items/);
   expect(() => parseCheck({ "json-field": { path: "a", "max-items": "few" } }, "t")).toThrow('"json-field" max-items needs a whole number, got "few"');
+});
+
+it("contains says when the text is there, written another way", () => {
+  const why = (check: object, text: string) => run(check, text).reason;
+  expect(why({ contains: "30 days" }, "Within 30\u202Fdays.")).toBe('answer does not contain "30 days", but it has it with a no-break space (icontains ignores that)');
+  expect(why({ contains: "don't" }, "I don’t know")).toBe('answer does not contain "don\'t", but it has "don’t" (icontains ignores that)');
+  expect(why({ "contains-all": ["Summary", "Next"] }, "SUMMARY: ok. Next: go.")).toBe('answer is missing "Summary", but it has "SUMMARY" (icontains-all ignores that)');
+  expect(why({ contains: "refund" }, "No.")).toBe('answer does not contain "refund"');
 });

@@ -666,6 +666,19 @@ function loose(text: string): string {
   return text.normalize("NFC").toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/[\u00A0\u202F]/g, " ").replace(/\u2011/g, "-");
 }
 
+/**
+ * Why an exact check misses a text that a person sees in the answer: other capitals, a curly quote, a no-break space. Empty
+ * when the text isn't there in any form.
+ */
+function almost(output: string, value: string): string {
+  const at = loose(output).indexOf(loose(value));
+  if (at < 0) return "";
+  // the plain text is as long as the loose one, unless an accent is written as a sign of its own
+  const found = loose(output).length === output.length ? output.slice(at, at + loose(value).length) : "";
+  const space = /[\u00A0\u202F]/.test(found) && !/[\u00A0\u202F]/.test(value);
+  return `, but it has ${space ? "it with a no-break space" : found ? `"${shorten(found, 40)}"` : "it written another way"} (icontains ignores that)`;
+}
+
 /** A label as a model tends to write it: "Positive.", `positive`, "positive" all become positive. */
 export function label(text: string): string {
   let label = text.trim();
@@ -779,7 +792,7 @@ export function runCheck(check: Check, output: string): CheckResult {
   switch (check.type) {
     case "contains": {
       const ok = check.ignoreCase ? loose(output).includes(loose(check.value)) : output.includes(check.value);
-      return ok ? { check: name, pass: true } : fail(`answer does not contain "${check.value}"`);
+      return ok ? { check: name, pass: true } : fail(`answer does not contain "${check.value}"${check.ignoreCase ? "" : almost(output, check.value)}`);
     }
     case "not-contains": {
       const text = check.ignoreCase ? loose(output) : output;
@@ -789,7 +802,8 @@ export function runCheck(check: Check, output: string): CheckResult {
     case "contains-all": {
       const text = check.ignoreCase ? loose(output) : output;
       const missing = check.values.filter((v) => !text.includes(check.ignoreCase ? loose(v) : v));
-      return missing.length ? fail(`answer is missing ${missing.map((v) => `"${v}"`).join(", ")}`) : { check: name, pass: true };
+      const hint = missing.length === 1 && !check.ignoreCase ? almost(output, missing[0]!).replace("icontains", "icontains-all") : "";
+      return missing.length ? fail(`answer is missing ${missing.map((v) => `"${v}"`).join(", ")}${hint}`) : { check: name, pass: true };
     }
     case "contains-any": {
       const text = check.ignoreCase ? loose(output) : output;
