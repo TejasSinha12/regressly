@@ -44,6 +44,12 @@ describe("a YAML mistake", () => {
     expect(parseSuite("prompt: !!str 12\nexpect: [{ contains: 1 }]\ncases: [{ name: a }]\n", "a.yaml").prompt).toBe("12");
   });
 
+  it("is a text cut at its #", () => {
+    const suite = (check: string) => () => parseSuite(`prompt: x\ncases:\n  - name: a\n    expect:\n      - ${check}\n`, "a.yaml");
+    expect(suite("contains: order #1042 is late")).toThrow('a.yaml: "order #1042" is cut at the #, which starts a comment in YAML; put quotes around the text');
+    for (const fine of ['contains: "order #1042"', "contains: order # 1 is enough", "contains: order #todo more", "max-words: 5 #1"]) expect(suite(fine)).not.toThrow();
+  });
+
   it("is told the same way for tests and for the settings", () => {
     expect(() => parseSuite("cases: [\n", "a.yaml")).toThrow("a.yaml is not valid YAML: a [ is never closed, at line 1");
     expect(() => parseConfig("model: a: b\n", ".regressly.yaml")).toThrow("> 1 | model: a: b");

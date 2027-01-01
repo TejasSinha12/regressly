@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
-import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument } from "yaml";
+import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument, visit } from "yaml";
 import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { CheckError, checkMatcher, flatChecks, isMatcher, isToolCheck, parseCheck, type Check } from "./checks.js";
@@ -895,6 +895,15 @@ function keepWritten(node: unknown): void {
   if (isScalar(node) && typeof node.value === "number" && node.source !== undefined && String(node.value) !== node.source) node.value = node.source;
 }
 
+/**
+ * "contains: order #1" holds only "order": in YAML the rest is a comment. Nobody writes a comment that starts with a number
+ * right after the #, so a text that ends this way was cut by accident.
+ */
+function notCut(node: unknown): void {
+  const number = isScalar(node) && typeof node.value === "string" && node.type === "PLAIN" ? /^\d+\b/.exec(node.comment ?? "")?.[0] : undefined;
+  if (number) throw new SuiteError(`"${(node as { value: string }).value} #${number}" is cut at the #, which starts a comment in YAML; put quotes around the text`);
+}
+
 /** A test file as plain data, or the error of the YAML parser. */
 function parseYaml(text: string): unknown {
   // merge: "<<: *shared" puts a shared map into this one, the usual way to reuse vars in YAML
@@ -902,6 +911,7 @@ function parseYaml(text: string): unknown {
   // "prompt: !important: be kind" is a tag in YAML, and the word would be gone from the text without a sound
   const lost = doc.errors[0] ?? doc.warnings.find((w) => w.code === "TAG_RESOLVE_FAILED");
   if (lost) throw lost;
+  visit(doc, { Scalar: (_, node) => notCut(node) });
   const root = doc.contents;
   if (isYamlMap(root)) {
     const cases = root.get("cases", true);
@@ -948,6 +958,7 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   try {
     raw = parseYaml(text);
   } catch (error) {
+    if (error instanceof SuiteError) throw new SuiteError(`${file}: ${error.message}`);
     throw new SuiteError(`${file} is not valid YAML: ${yamlProblem(error, text)}`);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SuiteError(`${file}: expected a map with "prompt" and "cases"`);
