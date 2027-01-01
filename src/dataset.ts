@@ -85,11 +85,11 @@ function fromJsonLines(text: string): unknown[] {
 }
 
 /**
- * The cases in a .csv, .tsv, .jsonl or .json file. An entry with vars, expect, history, a list to attach, tool-results or then is a case as in a test file; any
+ * The cases in a .csv, .tsv, .jsonl or .json file, or the list a .yaml file holds (`yaml`, which the caller has read). An entry with vars, expect, history, a list to attach, tool-results or then is a case as in a test file; any
  * other is a row of data, whose fields are the case's vars. A row is named by its `name`, or else by its first
  * field, so a case keeps its name (and its baseline) when rows are added above it.
  */
-export function readDataset(text: string, file: string): DataCase[] {
+export function readDataset(text: string, file: string, yaml?: unknown): DataCase[] {
   const kind = extname(file).toLowerCase();
   let entries: unknown;
   if (kind === ".csv") entries = fromCsv(text);
@@ -101,7 +101,8 @@ export function readDataset(text: string, file: string): DataCase[] {
     } catch (error) {
       throw new DatasetError(`not valid JSON: ${(error as Error).message}`);
     }
-  } else throw new DatasetError("cases can be read from a .csv, .tsv, .jsonl or .json file");
+  } else if (yaml !== undefined) entries = yaml;
+  else throw new DatasetError("cases can be read from a .csv, .tsv, .jsonl, .json or .yaml file");
   if (!Array.isArray(entries)) throw new DatasetError("must hold a list of cases");
   if (!entries.length) throw new DatasetError("has no cases");
   const taken = new Map<string, number>();

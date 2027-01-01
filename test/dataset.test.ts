@@ -1,6 +1,9 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseCsv, readDataset } from "../src/dataset.js";
-import { parseSuite } from "../src/suite.js";
+import { findSuiteFiles, parseSuite } from "../src/suite.js";
 
 describe("cases from a data file", () => {
   it("reads CSV with quotes, commas, line breaks, a BOM and Windows line ends", () => {
@@ -35,7 +38,7 @@ describe("cases from a data file", () => {
     expect(() => readDataset("q,a", "q.csv")).toThrow("has no cases");
     expect(() => readDataset('{"q":1}\n{oops', "q.jsonl")).toThrow("line 2 is not valid JSON");
     expect(() => readDataset('{"q":1}', "q.json")).toThrow("must hold a list");
-    expect(() => readDataset("q", "q.txt")).toThrow(".csv, .tsv, .jsonl or .json");
+    expect(() => readDataset("q", "q.txt")).toThrow(".csv, .tsv, .jsonl, .json or .yaml");
   });
 
   it("fills a test file's cases, alone or next to written ones, with paths relative to the data file", () => {
@@ -84,4 +87,31 @@ describe("what a sheet leaves behind", () => {
     expect(() => readDataset("q,a\nx,y,z\n", "a.csv")).toThrow(/line 2 has 3 cells/);
     expect(() => readDataset(",,\n", "a.csv")).toThrow(/has no cases/);
   });
+});
+
+describe("cases shared in a YAML file", () => {
+  const suite = (text: string) => parseSuite('prompt: "{{q}}"\nexpect: [{ contains: x }]\ncases: { file: shared.yaml }\n', "regressly/bot.yaml", { read: () => text });
+
+  it("are written like the cases of a test file", () => {
+    const { cases } = suite("- name: version\n  vars: { q: 1.10 }\n  expect:\n    - contains: 007\n");
+    expect(cases[0]).toMatchObject({ name: "version", vars: { q: "1.10" }, expect: [{ type: "contains", value: "007" }] });
+  });
+
+  it("say which file has the mistake", () => {
+    expect(() => suite("- name: a\n  b\n")).toThrow('regressly/bot.yaml: "cases": shared.yaml is not valid YAML');
+    expect(() => suite("cases: []\n")).toThrow('"cases": shared.yaml: must hold a list of cases');
+    expect(() => suite("- vars: { q: a }\n  expect: [{ contains: no #1 }]\n")).toThrow("shared.yaml");
+  });
+});
+
+it("a list of shared cases in the tests folder is not a test file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "regressly-shared-"));
+  try {
+    await writeFile(join(dir, "a.yaml"), "# a test\nprompt: x\ncases: { file: shared.yaml }\n");
+    await writeFile(join(dir, "shared.yaml"), "# cases for two prompts\n\n- name: a\n");
+    expect(await findSuiteFiles([dir])).toEqual([join(dir, "a.yaml")]);
+    expect(await findSuiteFiles([join(dir, "shared.yaml")])).toHaveLength(1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -73,11 +73,13 @@ var:
 prompt: "{{question}}"
 expect:
   - icontains: "{{expected}}"          # the row's own expected column
-cases: { file: questions.csv }         # or .tsv, .jsonl, .json
+cases: { file: questions.csv }         # or .tsv, .jsonl, .json, .yaml
 ```
 
 A case is named after the row's `name` column, or else its first column, so it keeps its place in the baseline when
-you add rows above it. Cells separated by semicolons, as Excel writes them in many countries, work too. In JSON files an entry can also be a full case with `vars` and `expect`. To mix, list them:
+you add rows above it. Cells separated by semicolons, as Excel writes them in many countries, work too. In JSON and YAML files an entry can also be a full case with `vars` and
+`expect`, so several test files, one per prompt or model, can share the same cases: `cases: { file: shared/cases.yaml }`. A YAML file that only holds such a list
+is not run as a test file of its own. To mix, list them:
 `cases: [{ file: questions.csv }, { name: ..., vars: ... }]`. A runnable version is in
 [examples/cases-from-csv](../examples/cases-from-csv).
 

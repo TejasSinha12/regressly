@@ -203,7 +203,7 @@
       }
     },
     "cases": {
-      "description": "The cases: a list, or { file: questions.csv } to read them from a CSV, TSV, JSONL or JSON file.",
+      "description": "The cases: a list, or { file: questions.csv } to read them from a CSV, TSV, JSONL, JSON or YAML file.",
       "anyOf": [
         {
           "$ref": "#/definitions/file"

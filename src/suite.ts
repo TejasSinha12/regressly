@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
-import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument, visit } from "yaml";
+import { isMap as isYamlMap, isScalar, isSeq, parse, parseDocument, visit, YAMLError } from "yaml";
 import { type Attachment, mediaType } from "./attach.js";
 import { type AnswerSchema, answerSchema, unwrapFormat } from "./answer.js";
 import { CheckError, checkMatcher, flatChecks, isMatcher, isToolCheck, parseCheck, type Check } from "./checks.js";
@@ -877,8 +877,12 @@ function rawCases(value: unknown, file: string, read: ReadText): RawCase[] {
       throw new SuiteError(`${file}: "cases" points to ${value.file}, which could not be read (looked for ${path})`);
     }
     try {
-      return readDataset(text, path).map((entry) => ({ entry, from: path }));
+      // a list of cases that several test files share, written like those in a test file
+      const list = /\.ya?ml$/i.test(path) ? parseYaml(text) : undefined;
+      return readDataset(text, path, list).map((entry) => ({ entry, from: path }));
     } catch (error) {
+      if (isYamlError(error)) throw new SuiteError(`${file}: "cases": ${value.file} is not valid YAML: ${yamlProblem(error, text)}`);
+      if (error instanceof SuiteError) throw new SuiteError(`${file}: "cases": ${value.file}: ${error.message}`);
       if (error instanceof DatasetError) throw new SuiteError(`${file}: "cases": ${value.file}: ${error.message}`);
       throw error;
     }
@@ -904,6 +908,8 @@ function notCut(node: unknown): void {
   if (number) throw new SuiteError(`"${(node as { value: string }).value} #${number}" is cut at the #, which starts a comment in YAML; put quotes around the text`);
 }
 
+const isYamlError = (error: unknown): boolean => error instanceof YAMLError;
+
 /** A test file as plain data, or the error of the YAML parser. */
 function parseYaml(text: string): unknown {
   // merge: "<<: *shared" puts a shared map into this one, the usual way to reuse vars in YAML
@@ -913,8 +919,9 @@ function parseYaml(text: string): unknown {
   if (lost) throw lost;
   visit(doc, { Scalar: (_, node) => notCut(node) });
   const root = doc.contents;
-  if (isYamlMap(root)) {
-    const cases = root.get("cases", true);
+  if (isYamlMap(root) || isSeq(root)) {
+    // a file with only a list holds cases that test files share
+    const cases = isSeq(root) ? root : root.get("cases", true);
     for (const part of [root, ...(isSeq(cases) ? cases.items : [])]) {
       if (!isYamlMap(part)) continue;
       // numbers inside a list or map stay numbers: those are sent as JSON
@@ -1103,6 +1110,9 @@ export function parseSuite(text: string, file: string, options: ParseOptions = {
   };
 }
 
+/** Is this a list of cases that test files share, and not a test file? Its first line that isn't empty or a comment starts a list. */
+const holdsCases = async (path: string) => /^(?:\uFEFF)?(?:[ \t]*(?:#.*|---)?\r?\n)*-(?:\s|$)/.test(await readFile(path, "utf8").catch(() => ""));
+
 /** Find suites: each path may be a .yaml file or a folder searched recursively. Sorted, so runs are stable. */
 export async function findSuiteFiles(paths: string[]): Promise<string[]> {
   const out: string[] = [];
@@ -1118,7 +1128,7 @@ export async function findSuiteFiles(paths: string[]): Promise<string[]> {
       if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       const child = join(path, entry.name);
       if (entry.isDirectory()) await walk(child);
-      else if (EXTENSIONS.has(extname(entry.name))) out.push(child);
+      else if (EXTENSIONS.has(extname(entry.name)) && !(await holdsCases(child))) out.push(child);
     }
   }
   for (const p of paths) await walk(p);
