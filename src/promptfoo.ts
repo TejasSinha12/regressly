@@ -99,6 +99,8 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
         return { checks: [{ [`not-${kind.replace("-any", "")}`]: many() }] };
       case "regex":
         return { checks: [{ "not-regex": textOf(value) }] };
+      case "starts-with":
+        return { checks: [{ "not-starts-with": textOf(value) }] };
       default:
         return left("regressly has no such check");
     }
@@ -129,6 +131,9 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
       return { checks: [...(typeof value.min === "number" ? [{ "min-words": value.min }] : []), ...(typeof value.max === "number" ? [{ "max-words": value.max }] : [])] };
     case "llm-rubric":
       return { checks: [{ judge: textOf(value) }] };
+    case "g-eval":
+      // its value is what to grade the answer on; a list is graded point by point
+      return listOf(value).every((v) => typeof v === "string") ? { checks: listOf(value).map((v) => ({ judge: v })) } : left("its value isn't text");
     case "factuality":
       return { checks: [{ judge: `The answer says nothing that contradicts this, which is true: ${textOf(value)}` }] };
     case "similar":

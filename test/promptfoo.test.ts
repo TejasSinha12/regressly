@@ -28,6 +28,8 @@ describe("a promptfoo assertion", () => {
     expect(checks({ type: "latency", threshold: 2000 })).toEqual([{ "max-ms": 2000 }]);
     expect(checks({ type: "word-count", value: { min: 5, max: 9 } })).toEqual([{ "min-words": 5 }, { "max-words": 9 }]);
     expect(checks({ type: "llm-rubric", value: "Is polite" })).toEqual([{ judge: "Is polite" }]);
+    expect(checks({ type: "not-starts-with", value: "Sure" })).toEqual([{ "not-starts-with": "Sure" }]);
+    expect(checks({ type: "g-eval", value: ["Is polite", "Names the order"] })).toEqual([{ judge: "Is polite" }, { judge: "Names the order" }]);
   });
   it("is named when regressly has nothing like it", () => {
     for (const a of [{ type: "python", value: "len(output.split()) > 3" }, { type: "similar", value: "x" }, { type: "not-is-json" }, { type: "contains", value: "file://x.txt" }, { type: "contains", value: "x", transform: "output.a" }, { type: "bleu", value: "x" }]) {
