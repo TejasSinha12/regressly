@@ -9,6 +9,7 @@ export const LANGUAGES: Record<string, string> = {
   hi: "Hindi", ru: "Russian", ar: "Arabic", he: "Hebrew", el: "Greek", th: "Thai", zh: "Chinese", ja: "Japanese",
   ko: "Korean", pl: "Polish", tr: "Turkish", id: "Indonesian", vi: "Vietnamese", sv: "Swedish", bn: "Bengali", ta: "Tamil", te: "Telugu", gu: "Gujarati", pa: "Punjabi", kn: "Kannada", ml: "Malayalam",
   uk: "Ukrainian", ur: "Urdu", fa: "Persian", da: "Danish", no: "Norwegian", fi: "Finnish",
+  cs: "Czech", ro: "Romanian", hu: "Hungarian",
 };
 
 const SCRIPTS: [string, RegExp][] = [
@@ -45,6 +46,9 @@ const COMMON_WORDS: Record<string, string> = {
   vi: "và là của có không được cho trong một các với này bạn những để người khi đã sẽ tôi",
   sv: "och att det som en på är av för med den till inte om ett men har jag du kan vi inom",
   da: "og er det en at på ikke til af med for du jeg kan som den har vil vi dig din hvis hvad også efter fra skal dine blev inden være mere",
+  cs: "a je se na v že to z s do pro si jsou ale jako nebo by od za po jste můžete může vám které není při jsme ve",
+  ro: "și şi în de la cu nu este un o pe să se din care pentru mai sunt ați puteți poate dacă sau fi dumneavoastră va ce că",
+  hu: "a az és nem hogy is egy van meg de ha csak vagy kell ez már mint lehet el még után belül ön kérheti nincs",
   no: "og er det en å på ikke til av med for du jeg kan som den har vil vi deg din hvis hva også etter fra skal dine ble innen være mer",
   fi: "ja on ei se että voit voi sinun kun mutta tai joka ovat olet myös jos niin ole tämä sen hän minun meidän kanssa sisällä saada",
 };

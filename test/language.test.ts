@@ -92,3 +92,15 @@ describe("the languages of the north", () => {
     expect(guessLanguage("Det er en god og billig vare.")).toEqual({ script: "latin" });
   });
 });
+
+it("knows Czech, Romanian and Hungarian from their neighbors", () => {
+  const texts = {
+    cs: "Zboží můžete vrátit do 30 dnů a peníze vám pošleme zpět, je to zdarma.",
+    ro: "Puteți returna produsul în 30 de zile și vă primiți banii înapoi, dacă nu sunteți mulțumit.",
+    hu: "A terméket 30 napon belül visszaküldheti, és ha nem elégedett, visszakapja az árát.",
+    pl: "Możesz zwrócić produkt w ciągu 30 dni i nie ma to żadnych kosztów.",
+    it: "Puoi chiedere il rimborso entro 30 giorni dall'acquisto, ed è molto semplice.",
+    es: "Puede pedir un reembolso en los 30 días siguientes a la compra.",
+  };
+  for (const [code, text] of Object.entries(texts)) expect([code, lang(text)]).toEqual([code, code]);
+});
