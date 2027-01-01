@@ -119,3 +119,20 @@ describe("a prompt file in Jinja", () => {
     expect(suite("{% if a %}Hi{% endif %}", "{ x: 1 }", "{ file: ../p.txt }").prompt).toBe("{% if a %}Hi{% endif %}");
   });
 });
+
+describe("what a filter is given", () => {
+  const filled = (text: string, vars: Record<string, string>) => fillJinja(asJinja(text), vars).text;
+
+  it("can have its name, and tojson an indent", () => {
+    const order = { order: '{"id": 7, "items": ["lamp", {"n": 1}], "notes": []}' };
+    const spread = '{\n  "id": 7,\n  "items": [\n    "lamp",\n    {\n      "n": 1\n    }\n  ],\n  "notes": []\n}';
+    expect(filled("{{ order | tojson(indent=2) }}", order)).toBe(spread);
+    expect(filled("{{ order | tojson(2) }}", order)).toBe(spread);
+    expect(filled("{{ order | tojson }}", order)).toBe('{"id": 7, "items": ["lamp", {"n": 1}], "notes": []}');
+    expect(filled("{{ a | default(default_value='none') }}", {})).toBe("none");
+  });
+
+  it("is refused under a name the filter doesn't have", () => {
+    expect(() => asJinja("{% if a | tojson(size=2) %}A{% endif %}")).toThrow("{% if a | tojson(size=2) %}");
+  });
+});

@@ -101,7 +101,7 @@ function piecesOf(template: string, blocks: Blocks): Piece[] {
   return pieces;
 }
 
-const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]{}:~])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
+const WORD = /\s*(?:("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(==|!=|<=|>=|[()<>|,[\]{}:~=])|(-?\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
 function expressionOf(text: string): Expression | undefined {
@@ -201,12 +201,25 @@ function expressionOf(text: string): Expression | undefined {
     }
     return of;
   };
+  /** What a filter is given, after its bracket: (2), or by name: (indent=2). */
+  const givenTo = (filter: string): Expression[] | undefined => {
+    const given: Expression[] = [];
+    while (!take(")")) {
+      const named = words[at]?.kind === "name" && words[at + 1]?.kind === "sign" && words[at + 1].text === "=";
+      const place = named ? (GIVEN[filter] ?? []).indexOf(words[at].text) : given.length;
+      if (named) at += 2;
+      const item = place === given.length ? glued() : undefined;
+      if (!item || (!take(",") && words[at]?.text !== ")")) return undefined;
+      given.push(item);
+    }
+    return given;
+  };
   const value = (): Expression | undefined => {
     let of = single();
     while (of && take("|")) {
       const name = words[at]?.kind === "name" ? words[at++].text : "";
       if (!Object.hasOwn(FILTERS, name)) return undefined;
-      const given = take("(") ? listed(")") : [];
+      const given = take("(") ? givenTo(name) : [];
       if (!given || given.length > FILTERS[name].length - 1) return undefined;
       of = { kind: "filter", name, of, with: given };
     }
@@ -417,11 +430,17 @@ const isNo = (value: unknown): boolean => NO.test(typeof value === "object" && v
 const plain = (value: unknown): string => (typeof value === "boolean" ? String(value) : value === null ? "" : printed(value));
 
 /** A value as Python's json.dumps() writes it, the way Jinja's tojson asks: keys sorted, and nothing HTML could read. */
-function json(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(json).join(", ")}]`;
+function json(value: unknown, indent = 0, depth = 1): string {
+  // with an indent each item has its own line, but [] and {} stay as they are
+  const held = (items: string[], [open, close]: string) => {
+    if (!indent || !items.length) return open + items.join(", ") + close;
+    const line = (n: number) => `\n${" ".repeat(indent * n)}`;
+    return open + items.map((item) => line(depth) + item).join(",") + line(depth - 1) + close;
+  };
+  if (Array.isArray(value)) return held(value.map((v) => json(v, indent, depth + 1)), "[]");
   if (value && typeof value === "object") {
     const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
-    return `{${entries.map(([k, v]) => `${json(k)}: ${json(v)}`).join(", ")}}`;
+    return held(entries.map(([k, v]) => `${json(k)}: ${json(v, indent, depth + 1)}`), "{}");
   }
   return JSON.stringify(value ?? null).replace(/[<>&'\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
@@ -431,12 +450,12 @@ const escape = (value: unknown) => printed(value).replace(/[&<>'"]/g, (c) => ESC
 const size = (value: unknown) => (value && typeof value === "object" ? Object.keys(value).length : [...plain(value)].length);
 
 /** Jinja's filters that real prompts use. Each function's parameters are the value and what the filter may be given. */
-const FILTERS: Record<string, (value: unknown, given?: unknown) => unknown> = {
+const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> = {
   length: (value) => size(value),
   count: (value) => size(value),
   join: (value, by) => (Array.isArray(value) ? value : [...plain(value)]).map(printed).join(by === undefined ? "" : printed(by)),
   default: (value, other) => value ?? other ?? "",
-  tojson: (value) => json(value),
+  tojson: (value, indent) => json(value, Number(plain(indent ?? 0)) || 0),
   upper: (value) => printed(value).toUpperCase(),
   lower: (value) => printed(value).toLowerCase(),
   trim: (value) => printed(value).trim(),
@@ -445,6 +464,9 @@ const FILTERS: Record<string, (value: unknown, given?: unknown) => unknown> = {
   e: (value) => escape(value),
   escape: (value) => escape(value),
 };
+
+/** The names a filter's arguments have in Jinja, for tojson(indent=2). */
+const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value"], tojson: ["indent"], indent: ["width"] };
 
 /** What a var's text holds when it is a list or a map, which a suite keeps as JSON. */
 function parsed(text: unknown): unknown {
