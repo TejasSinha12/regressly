@@ -20,6 +20,16 @@ const KEYWORDS = new Set([
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType",
 ]);
 
+/** What may follow the "https:" of an address. Letters such as é are let through, as every browser and client does. */
+function isUriText(text: string): boolean {
+  if (/[\\"<>{}^`|]/.test(text) || /%(?![\da-f]{2})/i.test(text)) return false;
+  const [, host, rest] = /^(?:\/\/([^/?#]*))?(.*)$/s.exec(text)!;
+  if (/[[\]]/.test(rest.replace(/[?#].*$/s, "")) || rest.split("#").length > 2) return false;
+  if (host === undefined) return true;
+  const m = /^(?:[^@[\]]*@)?(?:\[([^\]]+)\]|[^@:[\]]*)(?::\d*)?$/.exec(host);
+  return !!m && (m[1] === undefined || isIPv6(m[1]) || /^v[\da-f]+\./i.test(m[1]));
+}
+
 /** An address as mail servers take it: dots only between parts, a domain of proper labels. A name without a dot, joe@example, is not one in an answer. */
 function isEmail(text: string): boolean {
   const m = /^(?:[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+)*|"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\[\x20-\x7e])*")@(.+)$/u.exec(text);
@@ -46,12 +56,12 @@ const FORMATS: Record<string, (text: string) => boolean> = {
   duration: (text) => /^P(?=.)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/.test(text),
   email: isEmail,
   hostname: (text) => text.length <= 253 && /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/i.test(text),
-  uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text),
+  uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text) && isUriText(text.slice(text.indexOf(":") + 1)),
   uuid: (text) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(text),
   ipv4: isIPv4,
   ipv6: isIPv6,
   // what zod 4 and Pydantic write besides JSON Schema's own
-  "uri-reference": (text) => !/\s/.test(text),
+  "uri-reference": (text) => !/\s/.test(text) && isUriText(text.replace(/^[a-z][a-z\d+.-]*:/i, "")),
   e164: (text) => /^\+[1-9]\d{6,14}$/.test(text),
   base64: (text) => text.length % 4 === 0 && /^[A-Za-z\d+/]*={0,2}$/.test(text),
   base64url: (text) => /^[\w-]*={0,2}$/.test(text),

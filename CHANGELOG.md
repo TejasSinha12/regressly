@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `json-schema`: format `uri` refuses an address that can't work: a port that isn't a number, a lone `%`, a place left open such as `https://example.com/{id}`.
 - `json-schema`: format `email` refuses addresses no mail server takes, such as `joe@example..com`, `<joe@example.com>` and `joe@example.com.`, and takes a quoted name. Found with the official JSON Schema test suite.
 - zod: `z.tuple([...])` and its `.rest()` are read, and sent as each SDK does. `json-schema` takes the older form of a tuple too, a list under `items` with `additionalItems`.
 - zod tools for the OpenAI Agents SDK, LangChain JS and Anthropic's SDK: base64 and a text with two patterns make the Agents SDK leave out every limit, and the default of a `.prefault()` is not sent. Checked against the output of each SDK for 55 schemas.
