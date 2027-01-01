@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { answerSchema } from "../src/answer.js";
 import { schemaErrors, validateSchema } from "../src/schema.js";
+import { parseSuite } from "../src/suite.js";
 
 // what the real zod writes for each of these, saved by scripts/zod-rules.mjs
-const saved = JSON.parse(readFileSync(new URL("./fixtures/zod/rules.json", import.meta.url), "utf8")) as { zod: string; schemas: Record<string, object> };
+const saved = JSON.parse(readFileSync(new URL("./fixtures/zod/rules.json", import.meta.url), "utf8")) as { zod: string; schemas: Record<string, object>; sent: Record<string, Record<string, object>> };
 const before = `import { z } from "zod";
 enum Color { Red = "red", Blue = "blue" }
 export enum Level {
@@ -20,6 +21,24 @@ const read = (code: string) => answerSchema(`${before}export const S = ${code};\
 describe(`zod ${saved.zod}`, () => {
   for (const [code, schema] of Object.entries(saved.schemas)) it(code, () => expect(read(code)).toEqual(schema));
 });
+
+// the same schemas as the input of a tool, as each SDK sends them
+const tools: Record<string, (schema: string) => string> = {
+  "ai-sdk": (schema) => `import { tool } from "ai";\nexport const t = tool({ description: "d", inputSchema: ${schema} });\n`,
+  langchain: (schema) => `import { tool } from "@langchain/core/tools";\nexport const t = tool(run, { name: "t", description: "d", schema: ${schema} });\n`,
+  agents: (schema) => `import { tool } from "@openai/agents";\nexport const t = tool({ name: "t", description: "d", parameters: ${schema}, execute: run });\n`,
+  anthropic: (schema) => `import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";\nexport const t = betaZodTool({ name: "t", description: "d", inputSchema: ${schema}, run });\n`,
+};
+for (const [sdk, make] of Object.entries(tools)) {
+  describe(`a tool of ${sdk}`, () => {
+    for (const [code, schema] of Object.entries(saved.sent[sdk])) {
+      it(code, () => {
+        const suite = parseSuite("model: echo\nprompt: hi\ntools: { file: ../app/a.ts, name: t }\ncases:\n  - name: a\n    expect:\n      - contains: x\n", "tests/t.yaml", { read: () => before + make(code) });
+        expect(suite.tools[0].schema).toEqual(schema);
+      });
+    }
+  });
+}
 
 describe("the json-schema check", () => {
   for (const [code, schema] of Object.entries(saved.schemas)) it(`takes ${code}`, () => expect(() => validateSchema(schema)).not.toThrow());

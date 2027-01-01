@@ -30,6 +30,8 @@ export class ZodSchema {
 
 /** On an object schema: its fields that may be left out only because they have a default. */
 const DEFAULTED = Symbol("defaulted fields");
+/** On a schema with .prefault(): its default is for what comes in, and is not in zod's "output" schema, which SDKs send. */
+const PREFAULT = Symbol("prefault");
 
 /** A regex literal (`/^\d+$/i`) read from code. */
 export class RegexLiteral {
@@ -116,7 +118,7 @@ export function zodContinue(start: ZodSchema, chain: ZodCall[], fail: (what: str
  */
 function compact(schema: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string | symbol, unknown> = {};
-  if (DEFAULTED in schema) out[DEFAULTED] = (schema as Record<symbol, unknown>)[DEFAULTED];
+  for (const mark of [DEFAULTED, PREFAULT]) if (mark in schema) out[mark] = (schema as Record<symbol, unknown>)[mark];
   for (const [key, value] of Object.entries(schema)) {
     if (key === "properties" && value && typeof value === "object") out[key] = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, compact(v as Record<string, unknown>)]));
     else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out[key] = value.map((v) => compact(v as Record<string, unknown>));
@@ -156,9 +158,17 @@ export function closeObjects(schema: Record<string, unknown>): Record<string, un
   return out;
 }
 
+/** How zod's "output" schema for the newer JSON Schema differs in one field: no default of a .prefault(), and several patterns without a type each. */
+function outputField(schema: Json): Json {
+  const out = { ...schema };
+  if (PREFAULT in schema) delete out.default;
+  if (out.type === "string" && Array.isArray(out.allOf)) out.allOf = (out.allOf as Json[]).map(({ type: _, ...part }) => part);
+  return out;
+}
+
 /** zod's "output" schema: a field with a default always has a value once it is parsed, so it is required. */
 export function outputSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...schema };
+  const out = outputField(schema);
   const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
   const inner = (v: unknown) => (isMap(v) ? outputSchema(v) : v);
   if (isMap(out.properties)) {
@@ -176,7 +186,7 @@ export function outputSchema(schema: Record<string, unknown>): Record<string, un
  * default is required (it always has a value once parsed), and every object is closed, loose ones too.
  */
 export function langchainSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...schema };
+  const out = outputField(schema);
   const types = ([] as unknown[]).concat(out.type);
   if (types.includes("object") && out.properties && typeof out.properties === "object") {
     const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
@@ -195,7 +205,7 @@ export function langchainSchema(schema: Record<string, unknown>): Record<string,
 }
 
 /** Limits and formats the OpenAI Agents SDK's own zod converter leaves out (it keeps only types, enums and consts). */
-const AGENTS_DROPPED = ["minLength", "maxLength", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "default", "propertyNames"];
+const AGENTS_DROPPED = ["minLength", "maxLength", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "default", "propertyNames", "allOf", "readOnly", "contentEncoding"];
 
 type Json = Record<string, unknown>;
 const isMap = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
@@ -205,7 +215,8 @@ const acceptsNull = (s: Json): boolean =>
 /**
  * What the OpenAI Agents SDK (JS) sends for a zod schema in tool({ name, parameters }). Its tools are always strict,
  * and it takes one of two routes, checked against real @openai/agents 0.23 output:
- * - openai's zod helper, when every optional field is also nullable and there are no records or loose objects: zod's
+ * - openai's zod helper, when every optional field is also nullable and there are no records, loose objects, base64 or
+ *   texts with two patterns: zod's
  *   own schema with every field required, every object closed, and oneOf written as anyOf;
  * - otherwise its own converter, for the whole tool: types, enums, consts and descriptions only (no limits, formats or
  *   defaults; integers become numbers), every field required, optional ones as anyOf [schema, null].
@@ -221,6 +232,8 @@ function needsAgentsFallback(schema: Json): boolean {
     const required = new Set([...((schema.required as string[]) ?? []), ...(((schema as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? [])]);
     if (Object.entries(props).some(([k, v]) => !required.has(k) && !acceptsNull(v))) return true; // .optional() without .nullable()
   }
+  // OpenAI's strict mode has no allOf (two patterns on one text) and no contentEncoding (base64)
+  if ("allOf" in schema || "contentEncoding" in schema) return true;
   const children = [...Object.values(props ?? {}), ...(isMap(schema.items) ? [schema.items] : []), ...["anyOf", "oneOf", "allOf"].flatMap((k) => (Array.isArray(schema[k]) ? (schema[k] as Json[]) : []))];
   return children.some(needsAgentsFallback);
 }
@@ -232,6 +245,7 @@ function agentsStrict(schema: Json): Json {
     if (key === "properties" && isMap(value)) out.properties = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, agentsStrict(v as Json)]));
     else if (key === "items" && isMap(value)) out.items = agentsStrict(value);
     else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out.anyOf = (value as Json[]).map(agentsStrict);
+    else if (key === "default" && PREFAULT in schema) continue;
     else out[key] = value;
   }
   if (isMap(out.properties)) {
@@ -516,7 +530,7 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       // what an answer that doesn't fit becomes; zod notes it as the default, and the field stays required
       return set("default", n);
     case "prefault":
-      return new ZodSchema({ ...schema, default: n }, true, false, true);
+      return new ZodSchema({ ...schema, default: n, [PREFAULT]: true } as Json, true, false, true);
     case "optional":
       return new ZodSchema(schema, true);
     case "nullish":

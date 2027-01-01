@@ -1325,5 +1325,5191 @@
     }
    }
   }
+ },
+ "sent": {
+  "ai-sdk": {
+   "z.object({ a: z.string().startsWith(\"x.\"), b: z.string().endsWith(\"y\"), c: z.string().includes(\"q?\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "starts_with",
+      "pattern": "^x\\..*"
+     },
+     "b": {
+      "type": "string",
+      "format": "ends_with",
+      "pattern": ".*y$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "q\\?"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().startsWith(\"x\").endsWith(\"y\").includes(\"z\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "includes",
+      "allOf": [
+       {
+        "type": "string",
+        "pattern": "^x.*"
+       },
+       {
+        "type": "string",
+        "pattern": ".*y$"
+       },
+       {
+        "type": "string",
+        "pattern": "z"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().email().regex(/x/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "type": "string",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       },
+       {
+        "type": "string",
+        "pattern": "x"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).regex(/b/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "type": "string",
+        "pattern": "a"
+       },
+       {
+        "type": "string",
+        "pattern": "b"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).email(), b: z.string().regex(/a/).url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "email",
+      "allOf": [
+       {
+        "type": "string",
+        "pattern": "a"
+       },
+       {
+        "type": "string",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       }
+      ]
+     },
+     "b": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "a"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().lowercase(), b: z.string().uppercase(), c: z.string().includes(\"x\", { position: 2 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "lowercase",
+      "pattern": "^[^A-Z]*$"
+     },
+     "b": {
+      "type": "string",
+      "format": "uppercase",
+      "pattern": "^[^a-z]*$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "^.{2,}x"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/i).min(2).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "a",
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().brand(), b: z.string().readonly(), c: z.string().catch(\"x\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "c": {
+      "default": "x",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.string()).catch([]), b: z.number().catch(() => 3), c: z.string().catch((ctx) => \"q\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": [],
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "b": {
+      "default": 3,
+      "type": "number"
+     },
+     "c": {
+      "default": "q",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().prefault(\"x\"), b: z.string().normalize(), c: z.string().overwrite((x) => x.trim()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "x",
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().default(\"a\").catch(\"b\"), b: z.string().catch(\"b\").default(\"a\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "default": "a",
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().catch(\"b\").optional(), b: z.string().optional().readonly() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.omit({ q: true })": {
+    "type": "object",
+    "properties": {
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.pick({ q: true, w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.required({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().omit({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.object({ z: z.string(), q: z.number() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "number"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().merge(z.object({ z: z.string() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.strictObject({ z: z.string().optional() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.safeExtend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": {}
+   },
+   "base.strict().strip()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.catchall(z.number())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": {
+     "type": "number"
+    }
+   },
+   "base.partial().required({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.required().partial({ w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").strict()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").extend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").partial()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.meta({ title: \"t\" }).loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": {}
+   },
+   "base.describe(\"d\").catchall(z.string())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": {
+     "type": "string"
+    }
+   },
+   "z.object({ a: z.string().describe(\"d\").min(2), b: z.number().describe(\"d\").int() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "description": "d"
+     },
+     "b": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: base.describe(\"d\").extend({ z: z.int() }).describe(\"e\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "object",
+      "properties": {
+       "q": {
+        "type": "string"
+       },
+       "w": {
+        "default": 1,
+        "type": "number"
+       },
+       "e": {
+        "type": "boolean"
+       },
+       "z": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "q",
+       "z"
+      ],
+      "description": "e",
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).partial()": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).extend({ b: z.string() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.nativeEnum(Color), b: z.enum(Color) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(Size), b: z.enum(COLORS), c: z.enum(Object.values(Size)), d: z.enum(Object.keys(Size)) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r",
+       "g"
+      ]
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "d": {
+      "type": "string",
+      "enum": [
+       "S",
+       "L"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal(Color.Red), b: z.literal(Level.High), c: z.string().default(Size.L) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "const": "red"
+     },
+     "b": {
+      "type": "number",
+      "const": 1
+     },
+     "c": {
+      "default": "large",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(COLORS).exclude([\"r\"]), b: z.enum(COLORS).extract([\"r\"]).describe(\"d\"), c: z.enum(COLORS).describe(\"d\").exclude([\"r\"]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r"
+      ],
+      "description": "d"
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal([\"a\", \"b\"]), b: z.literal([1, \"b\", null]), c: z.literal(5), d: z.literal([1, 2]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "b": {
+      "enum": [
+       1,
+       "b",
+       null
+      ]
+     },
+     "c": {
+      "type": "number",
+      "const": 5
+     },
+     "d": {
+      "type": "number",
+      "enum": [
+       1,
+       2
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum({ x: \"y\" }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "y"
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime(), b: z.iso.date(), c: z.iso.time(), d: z.iso.duration() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$"
+     },
+     "d": {
+      "type": "string",
+      "format": "duration",
+      "pattern": "^P(?:(\\d+W)|(?!.*W)(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+([.,]\\d+)?S)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ offset: true }), b: z.string().datetime({ local: true }), c: z.iso.datetime({ offset: true, local: true }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z)|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ precision: 0 }), b: z.iso.datetime({ precision: -1 }), c: z.iso.datetime({ precision: 3, offset: true }), d: z.iso.time({ precision: 3 }), e: z.iso.time({ precision: -1 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?:Z))$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "d": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}$"
+     },
+     "e": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.uuidv4(), b: z.nanoid(), c: z.cuid(), d: z.cuid2(), e: z.ulid(), f: z.base64(), g: z.jwt(), h: z.emoji(), i: z.guid() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "b": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "cuid2",
+      "pattern": "^[0-9a-z]+$"
+     },
+     "e": {
+      "type": "string",
+      "format": "ulid",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$"
+     },
+     "f": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "g": {
+      "type": "string",
+      "format": "jwt"
+     },
+     "h": {
+      "type": "string",
+      "format": "emoji",
+      "pattern": "^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$"
+     },
+     "i": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().uuid(), b: z.string().cuid(), c: z.string().nanoid(), d: z.string().base64(), e: z.string().jwt() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+     },
+     "b": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "e": {
+      "type": "string",
+      "format": "jwt"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.hostname(), b: z.e164(), c: z.cidrv4(), d: z.httpUrl(), e: z.hex(), f: z.cidrv6(), g: z.mac(), h: z.uuidv7(), i: z.base64url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "hostname",
+      "pattern": "^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$"
+     },
+     "b": {
+      "type": "string",
+      "format": "e164",
+      "pattern": "^\\+[1-9]\\d{6,14}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cidrv4",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\/([0-9]|[1-2][0-9]|3[0-2])$"
+     },
+     "d": {
+      "type": "string",
+      "format": "uri"
+     },
+     "e": {
+      "type": "string",
+      "format": "hex",
+      "pattern": "^[0-9a-fA-F]*$"
+     },
+     "f": {
+      "type": "string",
+      "format": "cidrv6",
+      "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$"
+     },
+     "g": {
+      "type": "string",
+      "format": "mac",
+      "pattern": "^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"
+     },
+     "h": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "i": {
+      "type": "string",
+      "format": "base64url",
+      "contentEncoding": "base64url",
+      "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.date().optional(), b: z.email({ error: \"bad\" }).min(5), c: z.string().datetime(\"bad\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "b": {
+      "type": "string",
+      "minLength": 5,
+      "format": "email",
+      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     }
+    },
+    "required": [
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.int32(), b: z.uint32(), c: z.float32(), d: z.float64(), e: z.int32().min(1).max(5) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+     },
+     "b": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+     },
+     "c": {
+      "type": "number",
+      "minimum": -3.4028234663852886e+38,
+      "maximum": 3.4028234663852886e+38
+     },
+     "d": {
+      "type": "number",
+      "minimum": -1.7976931348623157e+308,
+      "maximum": 1.7976931348623157e+308
+     },
+     "e": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.never(), b: z.xor([z.string(), z.number()]), c: z.partialRecord(z.enum([\"x\", \"y\"]), z.string()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "not": {}
+     },
+     "b": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "c": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "enum": [
+        "x",
+        "y"
+       ]
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.preprocess((x) => (x ? [x, 1] : x), z.string().min(2)), b: z.preprocess((x) => x, z.int()).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2
+     },
+     "b": {
+      "description": "d",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.preprocess((x) => x, z.string()).optional() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "langchain": {
+   "z.object({ a: z.string().startsWith(\"x.\"), b: z.string().endsWith(\"y\"), c: z.string().includes(\"q?\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "starts_with",
+      "pattern": "^x\\..*"
+     },
+     "b": {
+      "type": "string",
+      "format": "ends_with",
+      "pattern": ".*y$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "q\\?"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().startsWith(\"x\").endsWith(\"y\").includes(\"z\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "includes",
+      "allOf": [
+       {
+        "pattern": "^x.*"
+       },
+       {
+        "pattern": ".*y$"
+       },
+       {
+        "pattern": "z"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().email().regex(/x/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       },
+       {
+        "pattern": "x"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).regex(/b/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "pattern": "a"
+       },
+       {
+        "pattern": "b"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).email(), b: z.string().regex(/a/).url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "email",
+      "allOf": [
+       {
+        "pattern": "a"
+       },
+       {
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       }
+      ]
+     },
+     "b": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "a"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().lowercase(), b: z.string().uppercase(), c: z.string().includes(\"x\", { position: 2 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "lowercase",
+      "pattern": "^[^A-Z]*$"
+     },
+     "b": {
+      "type": "string",
+      "format": "uppercase",
+      "pattern": "^[^a-z]*$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "^.{2,}x"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/i).min(2).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "a",
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().brand(), b: z.string().readonly(), c: z.string().catch(\"x\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "c": {
+      "default": "x",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.string()).catch([]), b: z.number().catch(() => 3), c: z.string().catch((ctx) => \"q\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": [],
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "b": {
+      "default": 3,
+      "type": "number"
+     },
+     "c": {
+      "default": "q",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().prefault(\"x\"), b: z.string().normalize(), c: z.string().overwrite((x) => x.trim()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().default(\"a\").catch(\"b\"), b: z.string().catch(\"b\").default(\"a\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "default": "a",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().catch(\"b\").optional(), b: z.string().optional().readonly() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.omit({ q: true })": {
+    "type": "object",
+    "properties": {
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.pick({ q: true, w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.required({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().omit({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.object({ z: z.string(), q: z.number() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "number"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().merge(z.object({ z: z.string() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.strictObject({ z: z.string().optional() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.safeExtend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().strip()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.catchall(z.number())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.partial().required({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.required().partial({ w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").strict()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").extend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").partial()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.meta({ title: \"t\" }).loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").catchall(z.string())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().describe(\"d\").min(2), b: z.number().describe(\"d\").int() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "description": "d"
+     },
+     "b": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: base.describe(\"d\").extend({ z: z.int() }).describe(\"e\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "object",
+      "properties": {
+       "q": {
+        "type": "string"
+       },
+       "w": {
+        "default": 1,
+        "type": "number"
+       },
+       "e": {
+        "type": "boolean"
+       },
+       "z": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "q",
+       "w",
+       "z"
+      ],
+      "additionalProperties": false,
+      "description": "e"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).partial()": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).extend({ b: z.string() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.nativeEnum(Color), b: z.enum(Color) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(Size), b: z.enum(COLORS), c: z.enum(Object.values(Size)), d: z.enum(Object.keys(Size)) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r",
+       "g"
+      ]
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "d": {
+      "type": "string",
+      "enum": [
+       "S",
+       "L"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal(Color.Red), b: z.literal(Level.High), c: z.string().default(Size.L) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "const": "red"
+     },
+     "b": {
+      "type": "number",
+      "const": 1
+     },
+     "c": {
+      "default": "large",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(COLORS).exclude([\"r\"]), b: z.enum(COLORS).extract([\"r\"]).describe(\"d\"), c: z.enum(COLORS).describe(\"d\").exclude([\"r\"]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r"
+      ],
+      "description": "d"
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal([\"a\", \"b\"]), b: z.literal([1, \"b\", null]), c: z.literal(5), d: z.literal([1, 2]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "b": {
+      "enum": [
+       1,
+       "b",
+       null
+      ]
+     },
+     "c": {
+      "type": "number",
+      "const": 5
+     },
+     "d": {
+      "type": "number",
+      "enum": [
+       1,
+       2
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum({ x: \"y\" }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "y"
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime(), b: z.iso.date(), c: z.iso.time(), d: z.iso.duration() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$"
+     },
+     "d": {
+      "type": "string",
+      "format": "duration",
+      "pattern": "^P(?:(\\d+W)|(?!.*W)(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+([.,]\\d+)?S)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ offset: true }), b: z.string().datetime({ local: true }), c: z.iso.datetime({ offset: true, local: true }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z)|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ precision: 0 }), b: z.iso.datetime({ precision: -1 }), c: z.iso.datetime({ precision: 3, offset: true }), d: z.iso.time({ precision: 3 }), e: z.iso.time({ precision: -1 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?:Z))$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "d": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}$"
+     },
+     "e": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.uuidv4(), b: z.nanoid(), c: z.cuid(), d: z.cuid2(), e: z.ulid(), f: z.base64(), g: z.jwt(), h: z.emoji(), i: z.guid() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "b": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "cuid2",
+      "pattern": "^[0-9a-z]+$"
+     },
+     "e": {
+      "type": "string",
+      "format": "ulid",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$"
+     },
+     "f": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "g": {
+      "type": "string",
+      "format": "jwt"
+     },
+     "h": {
+      "type": "string",
+      "format": "emoji",
+      "pattern": "^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$"
+     },
+     "i": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().uuid(), b: z.string().cuid(), c: z.string().nanoid(), d: z.string().base64(), e: z.string().jwt() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+     },
+     "b": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "e": {
+      "type": "string",
+      "format": "jwt"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.hostname(), b: z.e164(), c: z.cidrv4(), d: z.httpUrl(), e: z.hex(), f: z.cidrv6(), g: z.mac(), h: z.uuidv7(), i: z.base64url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "hostname",
+      "pattern": "^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$"
+     },
+     "b": {
+      "type": "string",
+      "format": "e164",
+      "pattern": "^\\+[1-9]\\d{6,14}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cidrv4",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\/([0-9]|[1-2][0-9]|3[0-2])$"
+     },
+     "d": {
+      "type": "string",
+      "format": "uri"
+     },
+     "e": {
+      "type": "string",
+      "format": "hex",
+      "pattern": "^[0-9a-fA-F]*$"
+     },
+     "f": {
+      "type": "string",
+      "format": "cidrv6",
+      "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$"
+     },
+     "g": {
+      "type": "string",
+      "format": "mac",
+      "pattern": "^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"
+     },
+     "h": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "i": {
+      "type": "string",
+      "format": "base64url",
+      "contentEncoding": "base64url",
+      "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.date().optional(), b: z.email({ error: \"bad\" }).min(5), c: z.string().datetime(\"bad\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "b": {
+      "type": "string",
+      "minLength": 5,
+      "format": "email",
+      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     }
+    },
+    "required": [
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.int32(), b: z.uint32(), c: z.float32(), d: z.float64(), e: z.int32().min(1).max(5) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+     },
+     "b": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+     },
+     "c": {
+      "type": "number",
+      "minimum": -3.4028234663852886e+38,
+      "maximum": 3.4028234663852886e+38
+     },
+     "d": {
+      "type": "number",
+      "minimum": -1.7976931348623157e+308,
+      "maximum": 1.7976931348623157e+308
+     },
+     "e": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.never(), b: z.xor([z.string(), z.number()]), c: z.partialRecord(z.enum([\"x\", \"y\"]), z.string()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "not": {}
+     },
+     "b": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "c": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "enum": [
+        "x",
+        "y"
+       ]
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "agents": {
+   "z.object({ a: z.string().startsWith(\"x.\"), b: z.string().endsWith(\"y\"), c: z.string().includes(\"q?\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "starts_with",
+      "pattern": "^x\\..*"
+     },
+     "b": {
+      "type": "string",
+      "format": "ends_with",
+      "pattern": ".*y$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "q\\?"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().startsWith(\"x\").endsWith(\"y\").includes(\"z\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().email().regex(/x/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).regex(/b/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).email(), b: z.string().regex(/a/).url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().lowercase(), b: z.string().uppercase(), c: z.string().includes(\"x\", { position: 2 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "lowercase",
+      "pattern": "^[^A-Z]*$"
+     },
+     "b": {
+      "type": "string",
+      "format": "uppercase",
+      "pattern": "^[^a-z]*$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "^.{2,}x"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/i).min(2).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "a",
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().brand(), b: z.string().readonly(), c: z.string().catch(\"x\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "c": {
+      "default": "x",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.string()).catch([]), b: z.number().catch(() => 3), c: z.string().catch((ctx) => \"q\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": [],
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "b": {
+      "default": 3,
+      "type": "number"
+     },
+     "c": {
+      "default": "q",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().prefault(\"x\"), b: z.string().normalize(), c: z.string().overwrite((x) => x.trim()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().default(\"a\").catch(\"b\"), b: z.string().catch(\"b\").default(\"a\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "default": "a",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().catch(\"b\").optional(), b: z.string().optional().readonly() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "b": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "base.pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.omit({ q: true })": {
+    "type": "object",
+    "properties": {
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.pick({ q: true, w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.required({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().omit({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.object({ z: z.string(), q: z.number() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "number"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().merge(z.object({ z: z.string() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.strictObject({ z: z.string().optional() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "z": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.safeExtend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().strip()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.catchall(z.number())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").strict()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").extend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").partial()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "w": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.meta({ title: \"t\" }).loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").catchall(z.string())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "type": "number"
+     },
+     "e": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().describe(\"d\").min(2), b: z.number().describe(\"d\").int() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "description": "d"
+     },
+     "b": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: base.describe(\"d\").extend({ z: z.int() }).describe(\"e\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "object",
+      "properties": {
+       "q": {
+        "type": "string"
+       },
+       "w": {
+        "type": "number"
+       },
+       "e": {
+        "anyOf": [
+         {
+          "type": "boolean"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "z": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "q",
+       "w",
+       "e",
+       "z"
+      ],
+      "additionalProperties": false,
+      "description": "e"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).partial()": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).extend({ b: z.string() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.nativeEnum(Color), b: z.enum(Color) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(Size), b: z.enum(COLORS), c: z.enum(Object.values(Size)), d: z.enum(Object.keys(Size)) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r",
+       "g"
+      ]
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "d": {
+      "type": "string",
+      "enum": [
+       "S",
+       "L"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal(Color.Red), b: z.literal(Level.High), c: z.string().default(Size.L) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "const": "red"
+     },
+     "b": {
+      "type": "number",
+      "const": 1
+     },
+     "c": {
+      "default": "large",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(COLORS).exclude([\"r\"]), b: z.enum(COLORS).extract([\"r\"]).describe(\"d\"), c: z.enum(COLORS).describe(\"d\").exclude([\"r\"]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r"
+      ],
+      "description": "d"
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal([\"a\", \"b\"]), b: z.literal([1, \"b\", null]), c: z.literal(5), d: z.literal([1, 2]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "b": {
+      "enum": [
+       1,
+       "b",
+       null
+      ]
+     },
+     "c": {
+      "type": "number",
+      "const": 5
+     },
+     "d": {
+      "type": "number",
+      "enum": [
+       1,
+       2
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum({ x: \"y\" }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "y"
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime(), b: z.iso.date(), c: z.iso.time(), d: z.iso.duration() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$"
+     },
+     "d": {
+      "type": "string",
+      "format": "duration",
+      "pattern": "^P(?:(\\d+W)|(?!.*W)(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+([.,]\\d+)?S)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ offset: true }), b: z.string().datetime({ local: true }), c: z.iso.datetime({ offset: true, local: true }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z)|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ precision: 0 }), b: z.iso.datetime({ precision: -1 }), c: z.iso.datetime({ precision: 3, offset: true }), d: z.iso.time({ precision: 3 }), e: z.iso.time({ precision: -1 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?:Z))$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "d": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}$"
+     },
+     "e": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.uuidv4(), b: z.nanoid(), c: z.cuid(), d: z.cuid2(), e: z.ulid(), f: z.base64(), g: z.jwt(), h: z.emoji(), i: z.guid() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     },
+     "d": {
+      "type": "string"
+     },
+     "e": {
+      "type": "string"
+     },
+     "f": {
+      "type": "string"
+     },
+     "g": {
+      "type": "string"
+     },
+     "h": {
+      "type": "string"
+     },
+     "i": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().uuid(), b: z.string().cuid(), c: z.string().nanoid(), d: z.string().base64(), e: z.string().jwt() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     },
+     "d": {
+      "type": "string"
+     },
+     "e": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.hostname(), b: z.e164(), c: z.cidrv4(), d: z.httpUrl(), e: z.hex(), f: z.cidrv6(), g: z.mac(), h: z.uuidv7(), i: z.base64url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     },
+     "d": {
+      "type": "string"
+     },
+     "e": {
+      "type": "string"
+     },
+     "f": {
+      "type": "string"
+     },
+     "g": {
+      "type": "string"
+     },
+     "h": {
+      "type": "string"
+     },
+     "i": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.date().optional(), b: z.email({ error: \"bad\" }).min(5), c: z.string().datetime(\"bad\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.int32(), b: z.uint32(), c: z.float32(), d: z.float64(), e: z.int32().min(1).max(5) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+     },
+     "b": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+     },
+     "c": {
+      "type": "number",
+      "minimum": -3.4028234663852886e+38,
+      "maximum": 3.4028234663852886e+38
+     },
+     "d": {
+      "type": "number",
+      "minimum": -1.7976931348623157e+308,
+      "maximum": 1.7976931348623157e+308
+     },
+     "e": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.preprocess((x) => (x ? [x, 1] : x), z.string().min(2)), b: z.preprocess((x) => x, z.int()).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2
+     },
+     "b": {
+      "description": "d",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "anthropic": {
+   "z.object({ a: z.string().startsWith(\"x.\"), b: z.string().endsWith(\"y\"), c: z.string().includes(\"q?\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "starts_with",
+      "pattern": "^x\\..*"
+     },
+     "b": {
+      "type": "string",
+      "format": "ends_with",
+      "pattern": ".*y$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "q\\?"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().startsWith(\"x\").endsWith(\"y\").includes(\"z\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "includes",
+      "allOf": [
+       {
+        "pattern": "^x.*"
+       },
+       {
+        "pattern": ".*y$"
+       },
+       {
+        "pattern": "z"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().email().regex(/x/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       },
+       {
+        "pattern": "x"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).regex(/b/) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "allOf": [
+       {
+        "pattern": "a"
+       },
+       {
+        "pattern": "b"
+       }
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/).email(), b: z.string().regex(/a/).url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "email",
+      "allOf": [
+       {
+        "pattern": "a"
+       },
+       {
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+       }
+      ]
+     },
+     "b": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "a"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().lowercase(), b: z.string().uppercase(), c: z.string().includes(\"x\", { position: 2 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "lowercase",
+      "pattern": "^[^A-Z]*$"
+     },
+     "b": {
+      "type": "string",
+      "format": "uppercase",
+      "pattern": "^[^a-z]*$"
+     },
+     "c": {
+      "type": "string",
+      "format": "includes",
+      "pattern": "^.{2,}x"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().regex(/a/i).min(2).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "a",
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().brand(), b: z.string().readonly(), c: z.string().catch(\"x\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "c": {
+      "default": "x",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.string()).catch([]), b: z.number().catch(() => 3), c: z.string().catch((ctx) => \"q\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": [],
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "b": {
+      "default": 3,
+      "type": "number"
+     },
+     "c": {
+      "default": "q",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().prefault(\"x\"), b: z.string().normalize(), c: z.string().overwrite((x) => x.trim()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "c": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().default(\"a\").catch(\"b\"), b: z.string().catch(\"b\").default(\"a\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "default": "a",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().catch(\"b\").optional(), b: z.string().optional().readonly() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "default": "b",
+      "type": "string"
+     },
+     "b": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.omit({ q: true })": {
+    "type": "object",
+    "properties": {
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.pick({ q: true, w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.required({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").pick({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().omit({ e: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.object({ z: z.string(), q: z.number() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "number"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.strict().merge(z.object({ z: z.string() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.merge(z.strictObject({ z: z.string().optional() }))": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.safeExtend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": {}
+   },
+   "base.strict().strip()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.catchall(z.number())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": {
+     "type": "number"
+    }
+   },
+   "base.partial().required({ q: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   },
+   "base.required().partial({ w: true })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").required()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").strict()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").extend({ z: z.string() })": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     },
+     "z": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "q",
+     "w",
+     "z"
+    ],
+    "additionalProperties": false
+   },
+   "base.describe(\"d\").partial()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "base.meta({ title: \"t\" }).loose()": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": {}
+   },
+   "base.describe(\"d\").catchall(z.string())": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "w": {
+      "default": 1,
+      "type": "number"
+     },
+     "e": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "q",
+     "w"
+    ],
+    "additionalProperties": {
+     "type": "string"
+    }
+   },
+   "z.object({ a: z.string().describe(\"d\").min(2), b: z.number().describe(\"d\").int() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 2,
+      "description": "d"
+     },
+     "b": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).partial()": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.strictObject({ a: z.string() }).extend({ b: z.string() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.nativeEnum(Color), b: z.enum(Color) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(Size), b: z.enum(COLORS), c: z.enum(Object.values(Size)), d: z.enum(Object.keys(Size)) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r",
+       "g"
+      ]
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "small",
+       "large"
+      ]
+     },
+     "d": {
+      "type": "string",
+      "enum": [
+       "S",
+       "L"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal(Color.Red), b: z.literal(Level.High), c: z.string().default(Size.L) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "const": "red"
+     },
+     "b": {
+      "type": "number",
+      "const": 1
+     },
+     "c": {
+      "default": "large",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum(COLORS).exclude([\"r\"]), b: z.enum(COLORS).extract([\"r\"]).describe(\"d\"), c: z.enum(COLORS).describe(\"d\").exclude([\"r\"]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     },
+     "b": {
+      "type": "string",
+      "enum": [
+       "r"
+      ],
+      "description": "d"
+     },
+     "c": {
+      "type": "string",
+      "enum": [
+       "g"
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.literal([\"a\", \"b\"]), b: z.literal([1, \"b\", null]), c: z.literal(5), d: z.literal([1, 2]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "a",
+       "b"
+      ]
+     },
+     "b": {
+      "enum": [
+       1,
+       "b",
+       null
+      ]
+     },
+     "c": {
+      "type": "number",
+      "const": 5
+     },
+     "d": {
+      "type": "number",
+      "enum": [
+       1,
+       2
+      ]
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.enum({ x: \"y\" }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "enum": [
+       "y"
+      ]
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime(), b: z.iso.date(), c: z.iso.time(), d: z.iso.duration() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$"
+     },
+     "d": {
+      "type": "string",
+      "format": "duration",
+      "pattern": "^P(?:(\\d+W)|(?!.*W)(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+([.,]\\d+)?S)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ offset: true }), b: z.string().datetime({ local: true }), c: z.iso.datetime({ offset: true, local: true }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z)|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     },
+     "c": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d))|(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?)$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.datetime({ precision: 0 }), b: z.iso.datetime({ precision: -1 }), c: z.iso.datetime({ precision: 3, offset: true }), d: z.iso.time({ precision: 3 }), e: z.iso.time({ precision: -1 }) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+     },
+     "b": {
+      "type": "string",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?:Z))$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+     },
+     "d": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}$"
+     },
+     "e": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.uuidv4(), b: z.nanoid(), c: z.cuid(), d: z.cuid2(), e: z.ulid(), f: z.base64(), g: z.jwt(), h: z.emoji(), i: z.guid() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "b": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "cuid2",
+      "pattern": "^[0-9a-z]+$"
+     },
+     "e": {
+      "type": "string",
+      "format": "ulid",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$"
+     },
+     "f": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "g": {
+      "type": "string",
+      "format": "jwt"
+     },
+     "h": {
+      "type": "string",
+      "format": "emoji",
+      "pattern": "^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$"
+     },
+     "i": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.string().uuid(), b: z.string().cuid(), c: z.string().nanoid(), d: z.string().base64(), e: z.string().jwt() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+     },
+     "b": {
+      "type": "string",
+      "format": "cuid",
+      "pattern": "^[cC][0-9a-z]{6,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "nanoid",
+      "pattern": "^[a-zA-Z0-9_-]{21}$"
+     },
+     "d": {
+      "type": "string",
+      "format": "base64",
+      "contentEncoding": "base64",
+      "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+     },
+     "e": {
+      "type": "string",
+      "format": "jwt"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.hostname(), b: z.e164(), c: z.cidrv4(), d: z.httpUrl(), e: z.hex(), f: z.cidrv6(), g: z.mac(), h: z.uuidv7(), i: z.base64url() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "hostname",
+      "pattern": "^(?=.{1,253}\\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\\.?$"
+     },
+     "b": {
+      "type": "string",
+      "format": "e164",
+      "pattern": "^\\+[1-9]\\d{6,14}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "cidrv4",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\/([0-9]|[1-2][0-9]|3[0-2])$"
+     },
+     "d": {
+      "type": "string",
+      "format": "uri"
+     },
+     "e": {
+      "type": "string",
+      "format": "hex",
+      "pattern": "^[0-9a-fA-F]*$"
+     },
+     "f": {
+      "type": "string",
+      "format": "cidrv6",
+      "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$"
+     },
+     "g": {
+      "type": "string",
+      "format": "mac",
+      "pattern": "^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$"
+     },
+     "h": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+     },
+     "i": {
+      "type": "string",
+      "format": "base64url",
+      "contentEncoding": "base64url",
+      "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.iso.date().optional(), b: z.email({ error: \"bad\" }).min(5), c: z.string().datetime(\"bad\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+     },
+     "b": {
+      "type": "string",
+      "minLength": 5,
+      "format": "email",
+      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+     },
+     "c": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+     }
+    },
+    "required": [
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.int32(), b: z.uint32(), c: z.float32(), d: z.float64(), e: z.int32().min(1).max(5) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+     },
+     "b": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+     },
+     "c": {
+      "type": "number",
+      "minimum": -3.4028234663852886e+38,
+      "maximum": 3.4028234663852886e+38
+     },
+     "d": {
+      "type": "number",
+      "minimum": -1.7976931348623157e+308,
+      "maximum": 1.7976931348623157e+308
+     },
+     "e": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.never(), b: z.xor([z.string(), z.number()]), c: z.partialRecord(z.enum([\"x\", \"y\"]), z.string()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "not": {}
+     },
+     "b": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ]
+     },
+     "c": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "enum": [
+        "x",
+        "y"
+       ]
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.preprocess((x) => x, z.string()).optional() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  }
  }
 }
