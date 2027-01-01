@@ -16,3 +16,9 @@ export function blanksIn(text: string): string[] {
   const found = BLANKS.flatMap((blank) => [...text.matchAll(blank)].map((m) => ({ text: m[0], at: m.index })));
   return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.text))];
 }
+
+/** What shows as a small picture: 👍, ❤️, a flag, 1️⃣. Not ©, ™ or an arrow, which are plain text on their own. */
+const EMOJI = /\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u2600-\u27BF])\p{Extended_Pictographic})(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+
+/** The emoji of an answer, each once. */
+export const emojiIn = (text: string): string[] => [...new Set(text.match(EMOJI) ?? [])];

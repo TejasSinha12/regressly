@@ -1,7 +1,7 @@
 import { guessLanguage, LANGUAGES, scriptOf } from "./language.js";
 import { KINDS, type Kind, linksIn, madeUp, sameLink, siteOf } from "./given.js";
 import { markdownIn } from "./markdown.js";
-import { blanksIn } from "./slips.js";
+import { blanksIn, emojiIn } from "./slips.js";
 import { closest } from "./typo.js";
 import { schemaErrors, SchemaError, validateSchema, type Schema } from "./schema.js";
 
@@ -70,6 +70,7 @@ export type Check =
   | { type: "no-markdown" }
   /** At least one of these checks passes, e.g. the answer names the refund window, or asks for the order number. */
   | { type: "no-placeholders" }
+  | { type: "no-emoji" }
   | { type: "any-of"; checks: Check[] }
   /** A script of the project looks at the answer; see exec.ts. */
   | { type: "run"; command: string }
@@ -93,7 +94,7 @@ const isText = (v: unknown): v is string | number | boolean => (typeof v === "st
 const isLabel = (v: unknown) => isText(v) && String(v).trim() !== "";
 
 // a new check also goes in schemas/test-file.json, which editors read
-export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "valid-tool-calls", "no-new", "links-to", "no-markdown", "no-placeholders", "any-of", "run", "judge"] as const;
+export const TYPES = ["contains", "icontains", "not-contains", "not-icontains", "contains-all", "contains-any", "icontains-all", "icontains-any", "equals", "one-of", "starts-with", "regex", "not-regex", "max-sentences", "min-sentences", "max-words", "min-words", "max-chars", "min-chars", "json", "json-schema", "json-field", "similar-to", "language", "max-ms", "max-cost", "tool-call", "no-tool-call", "tool-order", "max-tool-calls", "valid-tool-calls", "no-new", "links-to", "no-markdown", "no-emoji", "no-placeholders", "any-of", "run", "judge"] as const;
 
 /** The checks with those inside an any-of in its place, to look for one kind of check wherever it is. */
 export function flatChecks(checks: Check[]): Check[] {
@@ -283,6 +284,7 @@ export function parseCheck(entry: unknown, where: string): Check {
     }
     case "no-markdown":
     case "no-placeholders":
+    case "no-emoji":
       if (value !== true) throw new CheckError(`${where}: "${type}" takes true`);
       return { type };
     case "any-of":
@@ -363,6 +365,7 @@ export function describe(check: Check): string {
       return `links-to ${check.sites.join(", ")}`;
     case "no-markdown":
     case "no-placeholders":
+    case "no-emoji":
       return check.type;
     case "any-of":
       return `any-of (${check.checks.map(describe).join(" | ")})`;
@@ -877,6 +880,10 @@ export function runCheck(check: Check, output: string): CheckResult {
       const found = blanksIn(output);
       const more = found.length > 3 ? ` (and ${found.length - 3} more)` : "";
       return found.length ? fail(`answer still has ${found.slice(0, 3).map((f) => shorten(f, 40)).join(", ")}${more} to fill in`) : { check: name, pass: true };
+    }
+    case "no-emoji": {
+      const found = emojiIn(output);
+      return found.length ? fail(`answer has ${found.slice(0, 5).join(" ")}${found.length > 5 ? ` and ${found.length - 5} more` : ""}`) : { check: name, pass: true };
     }
     case "any-of": {
       const results = check.checks.map((c) => runCheck(c, output));

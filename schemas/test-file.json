@@ -1074,6 +1074,10 @@
           "description": "The answer has nothing left to fill in, such as [Your Name] or {{order_id}}.",
           "const": true
         },
+        "no-emoji": {
+          "description": "The answer has no emoji.",
+          "const": true
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",

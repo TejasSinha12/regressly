@@ -41,6 +41,7 @@ What a test can ask of an answer. All of them are exact and free, except `judge`
 | `links-to: acme.com` / `links-to: [acme.com, github.com/acme]` | links only to these sites, their subdomains, or pages under that path (no link at all is fine) |
 | `no-markdown: true` | is plain text, for SMS, email, voice or a text field: no `**bold**`, headings, bullets, code, links or tables (`1.` lists are fine) |
 | `no-placeholders: true` | has nothing left to fill in: no `[Your Name]`, `{{order_id}}`, `<insert date>` or `Signed: ____`, for emails and letters that are sent as they are |
+| `no-emoji: true` | has no emoji (`©`, `™` and `→` are text) |
 | `any-of: [checks]` | passes at least one of these checks, see [below](#either-of-several-answers) |
 | `run: command` | satisfies your own script, see [below](#your-own-checks) |
 | `judge: rule in words` | follows the rule, as graded by `judge-model` |

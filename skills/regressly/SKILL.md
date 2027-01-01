@@ -141,7 +141,7 @@ cases:
 
 Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a list), `contains-all`, `contains-any`, `icontains-all` and `icontains-any` (lists), `equals`, `one-of`, `starts-with`, `regex` and
 `not-regex` (`/pattern/flags`), `max-sentences`, `min-sentences` (when the prompt says "in two sentences"), `max-words`, `min-words`, `max-chars`, `min-chars`, `json` (`true`, or a list of keys the object must have),
-`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `tool-order`, `max-tool-calls`, `valid-tool-calls`, `no-new`, `links-to`, `no-markdown`, `no-placeholders`, `any-of`, `run`, and `judge`.
+`json-schema`, `json-field`, `language`, `similar-to`, `max-ms`, `max-cost`, `tool-call`, `no-tool-call`, `tool-order`, `max-tool-calls`, `valid-tool-calls`, `no-new`, `links-to`, `no-markdown`, `no-placeholders`, `no-emoji`, `any-of`, `run`, and `judge`.
 
 - `contains-all: [SUMMARY:, MAIN POINTS:]` when the prompt asks for fixed sections or labels; the failure names
   every missing one. `contains-any:` for the several ways a model may say the same thing (`[can't help, cannot help]`);
@@ -155,6 +155,7 @@ Checks: `contains`, `icontains`, `not-contains` and `not-icontains` (text or a l
   it renders Markdown, leave this out.
 - `no-placeholders: true` when what the model writes is sent as it is (emails, letters, messages): it finds a leftover `[Your Name]`,
   `{{order_id}}` or `<insert date>`. Leave it out when the answer is meant to be a template.
+- `no-emoji: true` when the prompt says "no emoji", or the answer goes where they look wrong (legal text, a formal email, a voice).
 - `any-of: [{ icontains: 30 days }, { regex: /order (number|id)/i }]` when two different answers are both right (it answers, or it asks
   for what is missing). Any check can be in the list; a `judge` there is only paid when the free ones fail. For several wordings of the
   same answer, `icontains-any` is shorter.

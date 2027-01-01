@@ -20,3 +20,14 @@ describe("no-placeholders", () => {
     expect(() => parseCheck({ "no-placeholders": "yes" }, "t")).toThrow('"no-placeholders" takes true');
   });
 });
+
+describe("no-emoji", () => {
+  it("names those it finds, each once", () => {
+    expect(run("no-emoji", "Done! 🎉🎉 Thanks 👍🏽 ❤️ 🇮🇳 1️⃣ 👨‍👩‍👧 ✅")).toEqual({ check: "no-emoji", pass: false, reason: "answer has 🎉 👍🏽 ❤️ 🇮🇳 1️⃣ and 2 more" });
+    expect(run("no-emoji", "I ❤ it").pass).toBe(false);
+  });
+
+  it("leaves signs of plain text alone", () => {
+    expect(run("no-emoji", "© 2027 Acme™, 1 → 2, ✓ done, #1, 5*, café, नमस्ते, :-)").pass).toBe(true);
+  });
+});
