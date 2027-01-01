@@ -39,6 +39,11 @@ describe("a YAML mistake", () => {
     expect(problem("vars: { a: 1\n")).toContain("a { is never closed, at line 1");
   });
 
+  it("is a word with a ! that YAML would drop from the text", () => {
+    expect(() => parseSuite("prompt: !important Be kind.\ncases: [{ name: a }]\n", "a.yaml")).toThrow('a.yaml is not valid YAML: Unresolved tag: !important, at line 1 (a "!" at the start of a text has a meaning in YAML; put quotes around the text)');
+    expect(parseSuite("prompt: !!str 12\nexpect: [{ contains: 1 }]\ncases: [{ name: a }]\n", "a.yaml").prompt).toBe("12");
+  });
+
   it("is told the same way for tests and for the settings", () => {
     expect(() => parseSuite("cases: [\n", "a.yaml")).toThrow("a.yaml is not valid YAML: a [ is never closed, at line 1");
     expect(() => parseConfig("model: a: b\n", ".regressly.yaml")).toThrow("> 1 | model: a: b");

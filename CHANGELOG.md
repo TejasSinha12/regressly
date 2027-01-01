@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `prompt: !important ...` is an error: YAML reads the `!word` as a tag and drops it, so the model was sent a text without it.
 - Mistakes in a test file are explained in plain words: `---` in the middle, a key written twice, a text that starts with `*`, `@` or `%`, `|` with text behind it, `"\d"` in double quotes.
 - Read a prompt kept in a Python `string.Template`: `$topic` and `${topic}` are vars, `{topic}` is text, and `.substitute()` is understood.
 - Models of `cerebras:`, `fireworks:`, `nvidia:`, `perplexity:` and `huggingface:`, each with its own key.

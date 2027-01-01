@@ -899,7 +899,9 @@ function keepWritten(node: unknown): void {
 function parseYaml(text: string): unknown {
   // merge: "<<: *shared" puts a shared map into this one, the usual way to reuse vars in YAML
   const doc = parseDocument(text, { merge: true });
-  if (doc.errors.length) throw doc.errors[0];
+  // "prompt: !important: be kind" is a tag in YAML, and the word would be gone from the text without a sound
+  const lost = doc.errors[0] ?? doc.warnings.find((w) => w.code === "TAG_RESOLVE_FAILED");
+  if (lost) throw lost;
   const root = doc.contents;
   if (isYamlMap(root)) {
     const cases = root.get("cases", true);

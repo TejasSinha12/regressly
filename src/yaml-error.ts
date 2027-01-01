@@ -6,6 +6,8 @@ const HINTS: [words: RegExp, hint: string][] = [
   [/Unexpected flow-(?:seq|map)-start/, 'a "[" or "{" inside { ... } or [ ... ] starts a new list or map; put quotes around that text, e.g. path: "items[0].sku"'],
   // prompt: Note: be kind
   [/Nested mappings are not allowed in compact mappings/, 'a ": " inside a text starts a new key; put quotes around the text'],
+  // prompt: !important: be kind
+  [/Unresolved tag/, 'a "!" at the start of a text has a meaning in YAML; put quotes around the text'],
   // two files in one
   [/multiple documents/, "a test file is one document: move what comes after the --- to a file of its own"],
   // contains: twice in one check, or a case copied without its dash
