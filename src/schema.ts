@@ -47,13 +47,19 @@ function isDate(text: string): boolean {
   return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
 }
 // the time zone may be left out: Pydantic takes such a datetime, and so do most date parsers
-const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d(:([0-5]\d|60)(\.\d+)?)?(z|[+-]\d\d:?\d\d)?$/i.test(text);
+function isTime(text: string): boolean {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d|60)(?:\.\d+)?)?(?:z|([+-])([01]\d|2[0-3]):?([0-5]\d))?$/i.exec(text);
+  if (!m) return false;
+  // a leap second comes at the end of a day in UTC
+  const minutes = Number(m[1]) * 60 + Number(m[2]) - (m[4] ? Number(`${m[4]}1`) * (Number(m[5]) * 60 + Number(m[6])) : 0);
+  return m[3] !== "60" || (minutes + 1440) % 1440 === 1439;
+}
 
 const FORMATS: Record<string, (text: string) => boolean> = {
   date: isDate,
   time: isTime,
   "date-time": (text) => /^.{10}[T ]/i.test(text) && isDate(text.slice(0, 10)) && isTime(text.slice(11)),
-  duration: (text) => /^P(?=.)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/.test(text),
+  duration: (text) => /^P(?:\d+W|(?=.)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?)$/.test(text),
   email: isEmail,
   hostname: (text) => text.length <= 253 && /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/i.test(text),
   uri: (text) => /^[a-z][a-z\d+.-]*:\S+$/i.test(text) && isUriText(text.slice(text.indexOf(":") + 1)),
