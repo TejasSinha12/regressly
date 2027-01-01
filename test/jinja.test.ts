@@ -189,7 +189,33 @@ describe("with and block", () => {
     expect(() => asJinja("{% with a %}x{% endwith %}")).toThrow("a template with {% with a %}, which only the app fills in");
     expect(() => asJinja("{% with a=1 %}x")).toThrow("a template with a {% with %} that has no {% endwith %}");
     expect(() => asJinja("{% for r in rules %}{% block rule %}{{ r }}{% endblock %}{% endfor %}")).toThrow("{% block rule %}");
-    expect(() => asJinja("{% extends 'base.j2' %}{% block a %}x{% endblock %}")).toThrow("{% extends 'base.j2' %}");
     expect(() => asJinja("{% if a %}x")).toThrow("a template with an {% if %} that has no {% endif %}");
+  });
+});
+
+describe("extends", () => {
+  const files: Record<string, string> = {
+    "base.j2": "You are {% block role %}an assistant{% endblock %}.\n{% block rules %}Be kind.{% endblock %}\n{{ tone }}",
+    "mid.j2": "{% extends 'base.j2' %}{% block rules %}Be brief.{% endblock %}",
+    "loop.j2": "{% extends 'loop.j2' %}",
+  };
+  const include = (path: string) => (path in files ? { text: files[path], at: path } : undefined);
+  const filled = (template: string, vars: Record<string, string> = {}) => fillJinja(asJinja(template, include, "main.j2"), vars).text;
+
+  it("puts the blocks of a template into the one it is built on", () => {
+    expect(filled('{# baker #}\n{% extends "base.j2" %}\n{% set tone = "Warm." %}\nnever printed\n{% block role %}a {{ kind }} baker{% endblock %}', { kind: "calm" })).toBe("You are a calm baker.\nBe kind.\nWarm.");
+    expect(jinjaVars('{% extends "base.j2" %}{% block role %}a {{ kind }} baker{% endblock %}', include, "main.j2")).toEqual(["kind", "tone"]);
+  });
+
+  it("works over several templates, where the nearest block wins", () => {
+    expect(filled('{% extends "mid.j2" %}{% block role %}a cook{% endblock %}', { tone: "x" })).toBe("You are a cook.\nBe brief.\nx");
+    expect(filled('{% extends "mid.j2" %}{% block rules %}Be loud.{% endblock %}', { tone: "x" })).toBe("You are an assistant.\nBe loud.\nx");
+  });
+
+  it("is refused when it can't be read", () => {
+    expect(() => filled('{% extends "nope.j2" %}')).toThrow("a template that extends nope.j2, which could not be found");
+    expect(() => filled('{% extends "loop.j2" %}')).toThrow("a template that extends itself, through loop.j2");
+    expect(() => filled('{% extends "base.j2" %}{% block role %}{{ super() }} too{% endblock %}')).toThrow("{{ super() }}");
+    expect(() => filled('Hi. {% extends "base.j2" %}')).toThrow("{% extends");
   });
 });

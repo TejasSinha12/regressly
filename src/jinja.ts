@@ -294,7 +294,7 @@ const IF_ENDS = /^(?:elif|else|endif)$/;
 const FOR_ENDS = /^(?:else|endfor)$/;
 
 /** `files` are the templates that are being read, from the first to this one: one that includes itself would never end. */
-function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}): Node[] {
+function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}, given: Map<string, Node[]> = new Map()): Node[] {
   const pieces = piecesOf(template, blocks);
   let at = 0;
   let loops = 0;
@@ -320,6 +320,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
         continue;
       }
       at++;
+      if (kind === "value" && /^super\s*\(/.test(text)) throw new JinjaError("a template with {{ super() }}, which only the app fills in");
       const of = kind === "value" && /[|~[]|\.get\(|\sif\s/.test(text) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
@@ -356,17 +357,23 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     const tag = pieces[at++].text;
     // in a loop such a block doesn't see the loop's names, unless it says so
     if (!/^block\s+\w+(?:\s+scoped)?$/.test(tag) || (loops && !/\sscoped$/.test(tag))) return refuse(tag);
+    const name = tag.split(/\s+/)[1];
     const inside = body(/^endblock$/);
     at++;
-    return { kind: "with", names: [], body: inside };
+    // the template that extends this one has its own text for it, and the last of several goes first
+    if (!given.has(name)) given.set(name, inside);
+    return { kind: "with", names: [], body: given.get(name)! };
   };
-  const included = (): Node[] => {
-    const tag = pieces[at++].text;
-    const path = /^include\s+(?:"([^"]+)"|'([^']+)')$/.exec(tag);
+  const other = (tag: string, does: "includes" | "extends") => {
+    const path = /^\w+\s+(?:"([^"]+)"|'([^']+)')$/.exec(tag);
     if (!path || !include) return refuse(tag);
     const file = include(path[1] ?? path[2], files.at(-1));
-    if (!file) throw new JinjaError(`a template that includes ${path[1] ?? path[2]}, which could not be found next to it or in a folder above it`);
-    if (files.includes(file.at)) throw new JinjaError(`a template that includes itself, through ${path[1] ?? path[2]}`);
+    if (!file) throw new JinjaError(`a template that ${does} ${path[1] ?? path[2]}, which could not be found next to it or in a folder above it`);
+    if (files.includes(file.at)) throw new JinjaError(`a template that ${does} itself, through ${path[1] ?? path[2]}`);
+    return file;
+  };
+  const included = (): Node[] => {
+    const file = other(pieces[at++].text, "includes");
     return parse(file.text, include, [...files, file.at], blocks);
   };
   const choice = (): Node => {
@@ -393,7 +400,14 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     at++;
     return { kind: "for", names: m[1].split(/\s*,\s*/), list: m[2], pairs: !!m[3], ...(part.some((n) => n !== undefined) ? { part } : {}), ...(when ? { when } : {}), body: inside, none };
   };
-  return body();
+  // {% extends "base.j2" %} as the first thing: the prompt is the other template, with the blocks of this one in it
+  const first = pieces.findIndex((p) => p.kind !== "text" || p.text.trim());
+  if (first < 0 || pieces[first].kind !== "tag" || !/^extends\b/.test(pieces[first].text)) return body();
+  at = first + 1;
+  const file = other(pieces[first].text, "extends");
+  // around its blocks only what it sets counts; its other text is never printed
+  const sets = body().filter((node) => node.kind === "set");
+  return [...sets, ...parse(file.text, include, [...files, file.at], blocks, given)];
 }
 
 /** The names a template asks for, in order: those it prints, those its ifs look at, and the lists of its loops. A JinjaError when it can't be filled in here. */

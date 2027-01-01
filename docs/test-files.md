@@ -48,8 +48,8 @@ gets empty lines the app doesn't send: `jinja: { trim-blocks: true, lstrip-block
 this for you when it finds the settings in the code. `{% include "system/rules.md" %}`
 is read from the file's own folder or one above it. `{{ tone if tone else "calm" }}`, `{% set who = name ~ "!" %}`
 (also with a list or a map) and `words[tone]` are filled in too, and
-`{% raw %}` keeps its part as written. A file with macros or `{% extends %}` is refused: test its
-finished text.
+`{% raw %}` keeps its part as written. `{% with %}`, `{% block %}` and `{% extends "base.md.j2" %}` work too. A file with macros
+or `{{ super() }}` is refused: test its finished text.
 
 For a prompt in a **YAML or JSON config file**, name the keys that lead to it. CrewAI keeps its prompts this way:
 
