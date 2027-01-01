@@ -173,8 +173,35 @@ function resolveRef(ref: unknown, root: Schema): Schema | undefined {
   return isMap(node) ? node : undefined;
 }
 
+const LISTS = ["anyOf", "oneOf", "allOf", "prefixItems"];
+const MAPS = ["properties", "patternProperties", "$defs", "definitions"];
+const ONE = ["not", "if", "then", "else", "contains", "propertyNames", "items", "additionalItems", "additionalProperties"];
+
+/** JSON Schema lets true (anything) and false (nothing) stand for a schema. Written as {} and { not: {} } there is one form to check. */
+function written(schema: unknown): unknown {
+  if (schema === true) return {};
+  if (schema === false) return { not: {} };
+  if (!isMap(schema)) return schema;
+  const out: Schema = { ...schema };
+  for (const key of LISTS) if (Array.isArray(out[key])) out[key] = out[key].map(written);
+  for (const key of MAPS) if (isMap(out[key])) out[key] = Object.fromEntries(Object.entries(out[key]).map(([k, v]) => [k, written(v)]));
+  for (const key of ONE) {
+    if (Array.isArray(out[key])) out[key] = out[key].map(written);
+    // false for the keys or items not named has words of its own
+    else if (typeof out[key] !== "boolean" || !/^(?:items|additional)/.test(key)) out[key] = written(out[key]);
+    if (out[key] === undefined) delete out[key];
+  }
+  return out;
+}
+
 /** Check that a schema only uses keywords this checker understands, so nothing is silently skipped. */
-export function validateSchema(schema: unknown, path = "schema", root: unknown = schema): asserts schema is Schema {
+export function validateSchema(schema: unknown, path = "schema"): asserts schema is Schema {
+  if (!isMap(schema)) throw new SchemaError(`${path} must be a map, e.g. { type: object, required: [name] }`);
+  const whole = written(schema);
+  validatePart(whole, path, whole);
+}
+
+function validatePart(schema: unknown, path: string, root: unknown): void {
   if (!isMap(schema)) throw new SchemaError(`${path} must be a map, e.g. { type: object, required: [name] }`);
   for (const key of Object.keys(schema)) {
     if (!KEYWORDS.has(key)) throw new SchemaError(`${path} uses "${key}", which regressly's json-schema check does not support`);
@@ -183,7 +210,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   for (const t of types) if (!TYPES.includes(t as string)) throw new SchemaError(`${path}: unknown type "${t}". Types: ${TYPES.join(", ")}`);
   if (schema.properties !== undefined) {
     if (!isMap(schema.properties)) throw new SchemaError(`${path}.properties must be a map`);
-    for (const [k, v] of Object.entries(schema.properties)) validateSchema(v, `${path}.properties.${k}`, root);
+    for (const [k, v] of Object.entries(schema.properties)) validatePart(v, `${path}.properties.${k}`, root);
   }
   if (schema.required !== undefined && !(Array.isArray(schema.required) && schema.required.every((k) => typeof k === "string"))) {
     throw new SchemaError(`${path}.required must be a list of key names`);
@@ -196,7 +223,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
       } catch (error) {
         throw new SchemaError(`${path}.patternProperties: ${JSON.stringify(pattern)} is not a valid regex: ${(error as Error).message}`);
       }
-      validateSchema(v, `${path}.patternProperties.${pattern}`, root);
+      validatePart(v, `${path}.patternProperties.${pattern}`, root);
     }
   }
   const dependent = schema.dependentRequired;
@@ -204,25 +231,25 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
     throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
   }
   // a tuple as older JSON Schema (and zod's draft 7) has it: a list under items, and additionalItems for the rest
-  if (Array.isArray(schema.items)) schema.items.forEach((s, i) => validateSchema(s, `${path}.items[${i}]`, root));
+  if (Array.isArray(schema.items)) schema.items.forEach((s, i) => validatePart(s, `${path}.items[${i}]`, root));
   else if (schema.additionalItems !== undefined) throw new SchemaError(`${path}.additionalItems only counts when items is a list, one schema for each place`);
-  if (isMap(schema.additionalItems)) validateSchema(schema.additionalItems, `${path}.additionalItems`, root);
+  if (isMap(schema.additionalItems)) validatePart(schema.additionalItems, `${path}.additionalItems`, root);
   else if (schema.additionalItems !== undefined && typeof schema.additionalItems !== "boolean") throw new SchemaError(`${path}.additionalItems must be a schema, or true or false`);
-  if (schema.items !== undefined && typeof schema.items !== "boolean" && !Array.isArray(schema.items)) validateSchema(schema.items, `${path}.items`, root);
-  for (const key of ["not", "if", "then", "else"]) if (schema[key] !== undefined) validateSchema(schema[key], `${path}.${key}`, root);
+  if (schema.items !== undefined && typeof schema.items !== "boolean" && !Array.isArray(schema.items)) validatePart(schema.items, `${path}.items`, root);
+  for (const key of ["not", "if", "then", "else"]) if (schema[key] !== undefined) validatePart(schema[key], `${path}.${key}`, root);
   if (schema.if === undefined && (schema.then !== undefined || schema.else !== undefined)) throw new SchemaError(`${path} has "${schema.then !== undefined ? "then" : "else"}" without an "if", so it would never count`);
-  if (schema.contains !== undefined) validateSchema(schema.contains, `${path}.contains`, root);
-  if (schema.propertyNames !== undefined) validateSchema(schema.propertyNames, `${path}.propertyNames`, root);
+  if (schema.contains !== undefined) validatePart(schema.contains, `${path}.contains`, root);
+  if (schema.propertyNames !== undefined) validatePart(schema.propertyNames, `${path}.propertyNames`, root);
   for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
     const list = schema[key];
     if (list === undefined) continue;
     if (!Array.isArray(list) || !list.length) throw new SchemaError(`${path}.${key} must be a list of schemas`);
-    list.forEach((s, i) => validateSchema(s, `${path}.${key}[${i}]`, root));
+    list.forEach((s, i) => validatePart(s, `${path}.${key}[${i}]`, root));
   }
   for (const key of ["$defs", "definitions"]) {
     if (schema[key] === undefined) continue;
     if (!isMap(schema[key])) throw new SchemaError(`${path}.${key} must be a map`);
-    for (const [k, v] of Object.entries(schema[key])) validateSchema(v, `${path}.${key}.${k}`, root);
+    for (const [k, v] of Object.entries(schema[key])) validatePart(v, `${path}.${key}.${k}`, root);
   }
   if (schema.$ref !== undefined && !resolveRef(schema.$ref, root as Schema)) {
     throw new SchemaError(`${path}: "$ref" points to ${JSON.stringify(schema.$ref)}, which is not in this schema. Write it like "#/$defs/Address"`);
@@ -231,7 +258,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
     throw new SchemaError(`${path}: unknown format ${JSON.stringify(schema.format)}. Formats: ${Object.keys(FORMATS).join(", ")}`);
   }
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
-    validateSchema(schema.additionalProperties, `${path}.additionalProperties`, root);
+    validatePart(schema.additionalProperties, `${path}.additionalProperties`, root);
   }
   for (const key of ["minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) {
     const limit = schema[key];
@@ -286,13 +313,15 @@ function unionErrors(variants: Schema[], value: unknown, path: string, root: Sch
 
 /** Every way `value` breaks `schema`, as readable sentences. An empty list means it fits. */
 export function schemaErrors(schema: Schema, value: unknown, path = "$"): string[] {
-  return errorsIn(schema, value, path, schema, new Set());
+  const whole = written(schema) as Schema;
+  return errorsIn(whole, value, path, whole, new Set());
 }
 
 /** `refs` holds the $refs already followed for this same value, so a schema that only points at itself ends. */
 function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, refs: Set<string>): string[] {
   const errors: string[] = [];
   const actual = typeOf(value);
+  if (isMap(schema.not) && !Object.keys(schema.not).length) return [`${path} is ${show(value)}, where the schema allows nothing`];
   if (schema.type !== undefined) {
     const types = (Array.isArray(schema.type) ? schema.type : [schema.type]) as string[];
     const ok = types.some((t) => t === actual || (t === "number" && actual === "integer"));

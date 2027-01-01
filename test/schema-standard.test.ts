@@ -44,3 +44,17 @@ describe("multipleOf", () => {
     }
   });
 });
+
+describe("true and false as schemas", () => {
+  it("allow anything, and nothing", () => {
+    const schema = { type: "object", properties: { any: true, gone: false } };
+    expect(fits(schema, { any: [1, "x"] })).toBe(true);
+    expect(schemaErrors(schema, { gone: 1 })).toEqual(["$.gone is 1, where the schema allows nothing"]);
+    expect(fits({ prefixItems: [true, { type: "string" }, false] }, [1, "a"])).toBe(true);
+    expect(fits({ prefixItems: [true, { type: "string" }, false] }, [1, "a", 2])).toBe(false);
+    expect(fits({ anyOf: [false, { type: "string" }] }, "a")).toBe(true);
+    expect(fits({ not: true }, 1)).toBe(false);
+    expect(fits({ $ref: "#/$defs/any", $defs: { any: true } }, 1)).toBe(true);
+    expect(fits({ if: { type: "string" }, then: false }, "a")).toBe(false);
+  });
+});
