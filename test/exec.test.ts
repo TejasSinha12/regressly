@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -124,5 +124,49 @@ describe("the run check", () => {
     expect(c.pass).toBe(false);
     // Windows has its own exit code for this
     if (process.platform !== "win32") expect(c.error).toMatch(/a check could not be run: regressly-no-such-program ended with exit code 127/);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("an app that hangs", () => {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const gone = async (pid: number) => {
+    for (let i = 0; i < 100 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
+    return !alive(pid);
+  };
+
+  it("is stopped with what it started, not only its shell", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-hang-"));
+    const file = join(dir, "pid");
+    // two commands, so the shell stays there and the app is its child
+    const command = `${await app(`writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000);`)} | cat`;
+    await expect(execProvider(command, 1500).complete(request)).rejects.toThrow(/gave no answer in 1\.5 seconds/);
+    expect(await gone(Number(await readFile(file, "utf8")))).toBe(true);
+    // nothing is left listening for Ctrl+C
+    expect(process.listenerCount("SIGHUP")).toBe(0);
+  });
+
+  it("is stopped when regressly is", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-hang-"));
+    const file = join(dir, "pid");
+    const command = `${await app(`writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000);`)} | cat`;
+    await writeFile(join(dir, "a.yaml"), `model: ${JSON.stringify(`exec:${command}`)}\nprompt: hi\nexpect: [{ contains: x }]\ncases: [{ name: a }]\n`);
+    const child = spawn(process.execPath, [resolve("dist/cli.js"), "test", "a.yaml"], { cwd: dir, stdio: "ignore" });
+    const ended = new Promise((done) => child.on("close", (_, signal) => done(signal)));
+    let pid = 0;
+    for (let i = 0; i < 200 && !pid; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      pid = Number(await readFile(file, "utf8").catch(() => ""));
+    }
+    expect(pid).toBeGreaterThan(0);
+    child.kill("SIGINT");
+    expect(await ended).toBe("SIGINT");
+    expect(await gone(pid)).toBe(true);
   });
 });

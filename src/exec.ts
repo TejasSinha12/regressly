@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,15 +46,53 @@ interface Ended {
   errors: string;
 }
 
+/** Commands that still run. Each is a process group of its own, so Ctrl+C in the terminal doesn't reach them by itself. */
+const running = new Set<ChildProcess>();
+const GROUPS = process.platform !== "win32";
+
+/** Stops a command and everything it started: the shell alone would leave the app behind it running. */
+function stop(child: ChildProcess): void {
+  try {
+    if (GROUPS && child.pid) process.kill(-child.pid, "SIGKILL");
+    else child.kill("SIGKILL");
+  } catch {
+    // it ended by itself
+  }
+}
+
+const stopAll = () => running.forEach(stop);
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+function onSignal(signal: NodeJS.Signals): void {
+  stopAll();
+  stopListening();
+  // as if nobody had listened: regressly ends, and the shell sees why
+  process.kill(process.pid, signal);
+}
+function stopListening(): void {
+  for (const signal of SIGNALS) process.off(signal, onSignal);
+  process.off("exit", stopAll);
+}
+function started(child: ChildProcess): void {
+  if (!running.size) {
+    for (const signal of SIGNALS) process.on(signal, onSignal);
+    process.on("exit", stopAll);
+  }
+  running.add(child);
+}
+function ended(child: ChildProcess): void {
+  if (running.delete(child) && !running.size) stopListening();
+}
+
 /** Runs a command with `input` as its standard input. It rejects only when the command could not run to its end. */
 function runCommand(command: string, input: string, env: Record<string, string>, maxTime: number): Promise<Ended> {
   return new Promise((resolve, reject) => {
     // through the shell, as in package.json scripts, so quotes, && and $VARS work
-    const child = spawn(command, { shell: true, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, { shell: true, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"], detached: GROUPS });
+    started(child);
     const out: Buffer[] = [];
     let errors = "";
     const timer = setTimeout(() => {
-      child.kill("SIGKILL");
+      stop(child);
       // a process the command started may still hold these open
       child.stdout.destroy();
       child.stderr.destroy();
@@ -67,10 +105,12 @@ function runCommand(command: string, input: string, env: Record<string, string>,
     child.stdin.end(input);
     child.on("error", (error) => {
       clearTimeout(timer);
+      ended(child);
       reject(new ProviderError(`${command} could not be started (${error.message})`));
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      ended(child);
       resolve({ code, signal, out: Buffer.concat(out).toString("utf8").replace(/\r?\n$/, ""), errors });
     });
   });
