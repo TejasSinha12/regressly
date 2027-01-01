@@ -92,7 +92,7 @@ describe("a prompt file in Jinja", () => {
 
   it("is refused when it holds another tag, by name", () => {
     expect(() => suite("{% include 'b.j2' %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template that includes itself, through b.j2");
-    expect(() => suite("{% macro a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% macro a() %}, which only the app fills in. jinja: true reads");
+    expect(() => suite("{% call a() %}", "{ xs: [] }")).toThrow("../prompts/a.j2 is a template with {% call a() %}, which only the app fills in. jinja: true reads");
     for (const [text, says] of [
       ["{% if a | groupby('x') %}A{% endif %}", "{% if a | groupby('x') %}"],
       ["{% if a | filesizeformat == 3 %}A{% endif %}", "{% if a | filesizeformat == 3 %}"],
@@ -217,5 +217,28 @@ describe("extends", () => {
     expect(() => filled('{% extends "loop.j2" %}')).toThrow("a template that extends itself, through loop.j2");
     expect(() => filled('{% extends "base.j2" %}{% block role %}{{ super() }} too{% endblock %}')).toThrow("{{ super() }}");
     expect(() => filled('Hi. {% extends "base.j2" %}')).toThrow("{% extends");
+  });
+
+  it("takes macros from another file, as the real Jinja does", () => {
+    const files: Record<string, string> = {
+      "parts.j2": "{% set mark = '!' %}{% macro greet(who, end=mark) %}Hi {{ who }}{{ end }}{% endmacro %}{% macro row(a, b) %}{{ greet(a) }}{{ b }}{% endmacro %}",
+      "a.j2": "{% from 'parts.j2' import greet, row as line %}{{ greet(name) }}{{ line('x', 2) }}{{ greet('y', end='?') }}",
+      "b.j2": "{% import \"parts.j2\" as parts %}{{ parts.greet(name) | upper }}{% for n in ['p', 'q'] %}{{ parts.row(n, loop.index) }}{% endfor %}",
+    };
+    const include = (path: string) => (files[path] === undefined ? undefined : { text: files[path], at: path });
+    const filled = (text: string) => fillJinja(asJinja(text, include), { name: "Ada" });
+    expect(filled(files["a.j2"])).toEqual({ text: "Hi Ada!Hi x!2Hi y?", missing: [] });
+    expect(filled(files["b.j2"])).toEqual({ text: "HI ADA!Hi p!1Hi q!2", missing: [] });
+    expect(jinjaVars(files["a.j2"], include)).toEqual(["name"]);
+    expect(() => filled("{% from 'parts.j2' import nope %}")).toThrow("{% from 'parts.j2' import nope %}");
+    expect(() => filled("{% from 'gone.j2' import greet %}")).toThrow("a template that imports gone.j2, which could not be found");
+  });
+
+  it("says what is wrong with a call of a macro", () => {
+    const filled = (text: string) => fillJinja(asJinja(`{% macro a(x) %}{{ x }}{% endmacro %}${text}`), {});
+    expect(() => filled("{{ a(1, 2) }}")).toThrow("gives the macro a 2 values, and it takes 1");
+    expect(() => filled("{{ a(y=2) }}")).toThrow('gives the macro a "y", which it doesn\'t take');
+    // a function of the app's own is still a var of that very name
+    expect(filled("{{ now() }}").missing).toEqual(["now()"]);
   });
 });

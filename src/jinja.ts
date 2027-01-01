@@ -18,6 +18,8 @@ type Expression =
   | { kind: "constant"; value: number | boolean | null }
   /** count + 1, "%s of %d" % (a, b); a minus before a value is 0 - value */
   | { kind: "sum"; sign: "+" | "-" | "*" | "/" | "//" | "%" | "**"; left: Expression; right: Expression }
+  /** greet("Ada", mark="?"): a macro of the template */
+  | { kind: "macro"; name: string; with: Expression[]; named: [string, Expression][] }
   /** name.strip(), areas.items() */
   | { kind: "call"; of: Expression; method: string; with: Expression[] }
   /** 1 < count < 5 */
@@ -47,6 +49,10 @@ type Node =
   | { kind: "text"; text: string }
   /** {{ name }}, or {{ items | join(", ") }} with what it asks in `of`. Anything else is the var of that very name. */
   | { kind: "value"; name: string; of?: Expression }
+  /** {% macro greet(name, mark="!") %}...{% endmacro %} */
+  | { kind: "macro"; name: string; params: [string, Expression?][]; body: Node[] }
+  /** {% from "parts.j2" import greet as hi %}, or all of a file's macros as {% import "parts.j2" as parts %} */
+  | { kind: "import"; macros: Node[]; names: [string, string][] }
   /** {% set a, b = 1, 2 %}, {% set ns.count = 1 %} */
   | { kind: "sets"; names: string[]; to: Expression }
   /** {% set ns = namespace(count=0) %} */
@@ -58,7 +64,7 @@ type Node =
   | { kind: "with"; names: [string, Expression][]; body: Node[] }
   | { kind: "if"; branches: { when?: Expression; body: Node[] }[] }
   /**
-   * {% for a, b in list %}, and with `pairs` {% for key, value in map.items() %}. `part` is list[-2:], `when` the items
+   * {% for a, b in list %}, where the list may be anything that makes one and `label` is how it is written. `when` are the items
    * that {% for a in list if a.open %} keeps, and `none` its {% else %}.
    */
   | { kind: "for"; names: string[]; of: Expression; label: string; when?: Expression; body: Node[]; none: Node[] };
@@ -152,7 +158,7 @@ const unquoted = (text: string): string =>
 const WORD = /\s*(?:("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')|(==|!=|<=|>=|\/\/|\*\*|[()<>|,[\]{}:~=.+\-*/%])|(\d+(?:\.\d+)?)(?![\w.])|([A-Za-z_]\w*(?:\.\w+)*))/y;
 
 /** What an if asks, or undefined when it asks more than names, texts, numbers, comparisons, in, the FILTERS, not, and, or. */
-function expressionOf(text: string, loop = false): Expression | undefined {
+function expressionOf(text: string, macros: Set<string>, loop = false): Expression | undefined {
   const words: { kind: "text" | "sign" | "number" | "name"; text: string }[] = [];
   WORD.lastIndex = 0;
   while (WORD.lastIndex < text.trimEnd().length) {
@@ -273,6 +279,21 @@ function expressionOf(text: string, loop = false): Expression | undefined {
       // the last name was a method: users[0].name.upper()
       if (words[at]?.text === "(" && words[at].kind === "sign") {
         const method: string | undefined = of.kind === "item" && of.key.kind === "text" ? of.key.text : of.kind === "name" ? /\.(\w+)$/.exec(of.name)?.[1] : undefined;
+        if (of.kind === "name" && macros.has(of.name)) {
+          at++;
+          const named: [string, Expression][] = [];
+          const own: Expression[] = [];
+          while (!take(")")) {
+            const key = words[at]?.kind === "name" && words[at + 1]?.kind === "sign" && words[at + 1].text === "=" ? words[at].text : undefined;
+            if (key) at += 2;
+            const to = chosen();
+            if (!to || (!key && named.length) || (!take(",") && words[at]?.text !== ")")) return undefined;
+            if (key) named.push([key, to]);
+            else own.push(to);
+          }
+          of = { kind: "macro", name: of.name, with: own, named };
+          continue;
+        }
         if (of.kind === "name" && of.name === "range") {
           at++;
           const ends = listed(")");
@@ -394,7 +415,8 @@ const IF_ENDS = /^(?:elif|else|endif)$/;
 const FOR_ENDS = /^(?:else|endfor)$/;
 
 /** `files` are the templates that are being read, from the first to this one: one that includes itself would never end. */
-function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}, given: Map<string, Node[]> = new Map()): Node[] {
+function parse(template: string, include?: Include, files: string[] = [], blocks: Blocks = {}, given: Map<string, Node[]> = new Map(), macros: Set<string> = new Set()): Node[] {
+  const readIn = (text: string, loop = false) => expressionOf(text, macros, loop);
   const pieces = piecesOf(template, blocks);
   let at = 0;
   let loops = 0;
@@ -413,6 +435,8 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
         if (word === "if") nodes.push(choice());
         else if (word === "for") nodes.push(loop());
         else if (word === "set") nodes.push(named());
+        else if (word === "macro") nodes.push(macro());
+        else if (word === "from" || word === "import") nodes.push(imported());
         else if (word === "filter") nodes.push(kept("endfilter", text.slice(6)));
         else if (word === "include") nodes.push(...included());
         else if (word === "with") nodes.push(scoped());
@@ -422,7 +446,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       }
       at++;
       if (kind === "value" && /^super\s*\(/.test(text)) throw new JinjaError("a template with {{ super() }}, which only the app fills in");
-      const of = kind === "value" && (!/^[A-Za-z_]\w*(?:\.\w+)*$/.test(text) || /^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text)) ? expressionOf(text) : undefined;
+      const of = kind === "value" && (!/^[A-Za-z_]\w*(?:\.\w+)*$/.test(text) || /^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text)) ? readIn(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     const open = ends && (ends === IF_ENDS ? "if" : /end(\w+)/.exec(ends.source)![1]);
@@ -432,7 +456,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   /** What the filters after a tag's name make of the text that follows: {% filter upper | trim %} */
   const filtered = (filters: string): Expression | undefined => {
     const swap = (e: Expression): Expression => (e.kind === "filter" ? { ...e, of: swap(e.of) } : e.kind === "name" ? { kind: "name", name: BODY } : e);
-    const of = expressionOf(`it | ${filters}`);
+    const of = readIn(`it | ${filters}`);
     return of?.kind === "filter" ? swap(of) : undefined;
   };
   const kept = (ends: "endset" | "endfilter", filters?: string, name?: string): Node => {
@@ -455,7 +479,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       return names && /^\w+$/.test(m[1]) ? { kind: "space", name: m[1], names } : refuse(tag);
     }
     const names = m?.[1].split(/\s*,\s*/) ?? [];
-    const to = m && expressionOf(names.length > 1 ? `(${m[2]})` : m[2]);
+    const to = m && readIn(names.length > 1 ? `(${m[2]})` : m[2]);
     if (!m || !to) return refuse(tag);
     return names.length > 1 || names[0].includes(".") ? { kind: "sets", names, to } : { kind: "set", name: names[0], to };
   };
@@ -467,12 +491,46 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     for (const part of text.split(",")) {
       left += left ? `,${part}` : part;
       const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(left);
-      const to = m && expressionOf(m[2]);
+      const to = m && readIn(m[2]);
       if (!m || !to) continue;
       names.push([m[1], to]);
       left = "";
     }
     return left.trim() ? undefined : names;
+  };
+  const macro = (): Node => {
+    const tag = pieces[at++].text;
+    const m = /^macro\s+([A-Za-z_]\w*)\s*\(([\s\S]*)\)$/.exec(tag);
+    const params: [string, Expression?][] = [];
+    let left = "";
+    for (const part of m?.[2].trim() ? m[2].split(",") : []) {
+      left += left ? `,${part}` : part;
+      const one = /^\s*([A-Za-z_]\w*)\s*(?:=(?!=)([\s\S]+))?$/.exec(left);
+      const other = one?.[2] === undefined ? undefined : readIn(one[2]);
+      if (!one || (one[2] !== undefined && !other)) continue;
+      params.push(other ? [one[1], other] : [one[1]]);
+      left = "";
+    }
+    if (!m || left.trim()) return refuse(tag);
+    macros.add(m[1]);
+    const inside = body(/^endmacro$/);
+    at++;
+    return { kind: "macro", name: m[1], params, body: inside };
+  };
+  const imported = (): Node => {
+    const tag = pieces[at++].text;
+    const m = /^(?:from\s+(?:"([^"]+)"|'([^']+)')\s+import\s+([\w\s,]+?)|import\s+(?:"([^"]+)"|'([^']+)')\s+as\s+(\w+))(?:\s+with(?:out)?\s+context)?$/.exec(tag);
+    if (!m) return refuse(tag);
+    const file = other(`import "${m[1] ?? m[2] ?? m[4] ?? m[5]}"`, "imports");
+    const found = parse(file.text, include, [...files, file.at], blocks).filter((node) => node.kind === "macro" || node.kind === "import" || /^(?:sets?|space)$/.test(node.kind));
+    const has = found.flatMap((node) => (node.kind === "macro" ? [node.name] : []));
+    const names = m[6] ? has.map((name): [string, string] => [name, `${m[6]}.${name}`]) : m[3].split(",").map((one) => one.trim().split(/\s+as\s+/)).map(([name, as]): [string, string] => [name, as ?? name]);
+    for (const [name, as] of names) {
+      // a text it sets, and not a macro
+      if (!has.includes(name)) return refuse(tag);
+      macros.add(as);
+    }
+    return { kind: "import", macros: found, names };
   };
   const scoped = (): Node => {
     const tag = pieces[at++].text;
@@ -494,7 +552,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
     if (!given.has(name)) given.set(name, inside);
     return { kind: "with", names: [], body: given.get(name)! };
   };
-  const other = (tag: string, does: "includes" | "extends") => {
+  const other = (tag: string, does: "includes" | "extends" | "imports") => {
     const path = /^\w+\s+(?:"([^"]+)"|'([^']+)')$/.exec(tag);
     if (!path || !include) return refuse(tag);
     const file = include(path[1] ?? path[2], files.at(-1));
@@ -504,7 +562,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   };
   const included = (): Node[] => {
     const file = other(pieces[at++].text, "includes");
-    return parse(file.text, include, [...files, file.at], blocks);
+    return parse(file.text, include, [...files, file.at], blocks, undefined, macros);
   };
   const choice = (): Node => {
     const branches: { when?: Expression; body: Node[] }[] = [];
@@ -512,7 +570,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       const tag = pieces[at++].text;
       if (tag === "endif") return { kind: "if", branches };
       const asked = /^(?:if|elif)\b([\s\S]+)$/.exec(tag)?.[1];
-      const when = asked === undefined ? undefined : expressionOf(asked);
+      const when = asked === undefined ? undefined : readIn(asked);
       if ((!when && tag !== "else") || (branches.length && !branches.at(-1)!.when)) return refuse(tag);
       branches.push({ ...(when ? { when } : {}), body: body(IF_ENDS) });
     }
@@ -520,7 +578,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   const loop = (): Node => {
     const tag = pieces[at++].text;
     const m = /^for\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([\s\S]+)$/.exec(tag);
-    const list = m ? expressionOf(m[2], true) : undefined;
+    const list = m ? readIn(m[2], true) : undefined;
     if (!m || !list) return refuse(tag);
     const { of, when } = list.kind === "choice" ? { of: list.yes, when: list.when } : { of: list, when: undefined };
     loops++;
@@ -536,8 +594,8 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
   at = first + 1;
   const file = other(pieces[first].text, "extends");
   // around its blocks only what it sets counts; its other text is never printed
-  const sets = body().filter((node) => /^(?:sets?|space)$/.test(node.kind) || (node.kind === "kept" && node.name));
-  return [...sets, ...parse(file.text, include, [...files, file.at], blocks, given)];
+  const sets = body().filter((node) => /^(?:sets?|space|macro|import)$/.test(node.kind) || (node.kind === "kept" && node.name));
+  return [...sets, ...parse(file.text, include, [...files, file.at], blocks, given, macros)];
 }
 
 /** The names a template asks for, in order: those it prints, those its ifs look at, and the lists of its loops. A JinjaError when it can't be filled in here. */
@@ -550,6 +608,7 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
     else if (e.kind === "not") asked(e.of, own);
     else if (e.kind === "is") for (const each of [e.of, ...(e.with ? [e.with] : [])]) asked(each, own);
     else if (e.kind === "glue") for (const each of e.parts) asked(each, own);
+    else if (e.kind === "macro") for (const each of [...e.with, ...e.named.map(([, to]) => to)]) asked(each, own);
     else if (e.kind === "all") for (const each of e.of) asked(each, own);
     else if (e.kind === "list") for (const each of e.items) asked(each, own);
     else if (e.kind === "map") for (const [, each] of e.entries) asked(each, own);
@@ -571,6 +630,11 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
         // the template's own from here on, also after the if it stands in
         own.push(node.name);
       }
+      if (node.kind === "macro") {
+        for (const [, to] of node.params) if (to) asked(to, own);
+        walk(node.body, [...own, ...node.params.map(([name]) => name)]);
+      }
+      if (node.kind === "import") walk(node.macros, []);
       if (node.kind === "sets") {
         asked(node.to, own);
         own.push(...node.names.map((name) => name.split(".")[0]));
@@ -633,6 +697,9 @@ export function includeFrom(read: (path: string) => string): Include {
 }
 
 export const isJinja = (text: string): boolean => text.startsWith(MARK);
+
+/** On what a macro's name holds: the macro, and the names of its file. */
+const MACRO = Symbol("macro");
 
 /** The name that stands for the text between two tags. */
 const BODY = "the text between";
@@ -1069,7 +1136,8 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
   const get = (name: string, scope: Scope): unknown => {
     const value = find(name, scope);
     // there is no loop.previtem at the start, and Jinja prints nothing then
-    if (value === undefined && !(name.startsWith("loop.") && Object.hasOwn(scope, "loop"))) missing.add(name);
+    // nor what a macro is not given
+    if (value === undefined && !Object.hasOwn(scope, name) && !(name.startsWith("loop.") && Object.hasOwn(scope, "loop"))) missing.add(name);
     return value ?? (value === null ? null : "");
   };
   const read = (e: Expression, scope: Scope): unknown => {
@@ -1116,6 +1184,21 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       }
       case "null":
         return null;
+      case "macro": {
+        const made = scope[e.name] as { [MACRO]?: { node: Node & { kind: "macro" }; scope: Scope } } | undefined;
+        if (!made?.[MACRO]) throw new JinjaError(`the prompt calls ${e.name}() before the macro of that name`);
+        const { node, scope: outer } = made[MACRO];
+        const names = node.params.map(([name]) => name);
+        const extra = e.named.find(([name]) => !names.includes(name) || names.indexOf(name) < e.with.length);
+        if (e.with.length > names.length || extra) throw new JinjaError(`the prompt gives the macro ${e.name} ${extra ? `"${extra[0]}", which it doesn't take (or twice)` : `${e.with.length} values, and it takes ${names.length}`}`);
+        // a macro sees the names of its own file and not those of the place it is called from
+        const own: Scope = { ...outer };
+        for (const [n, [name, other]] of node.params.entries()) {
+          const given = e.with[n] ?? e.named.find(([key]) => key === name)?.[1];
+          own[name] = given ? read(given, scope) : other ? read(other, own) : undefined;
+        }
+        return write(node.body, own);
+      }
       case "call":
         return METHODS[e.method](parsed(read(e.of, scope)), ...e.with.map((w) => parsed(read(w, scope))));
       case "sum":
@@ -1201,6 +1284,16 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
         if (node.kind === "for") return repeat(node, scope);
         // the values are read before any of the names is there, as Jinja does
         if (node.kind === "with") return write(node.body, { ...scope, ...Object.fromEntries(node.names.map(([name, to]) => [name, read(to, scope)])) });
+        if (node.kind === "macro") {
+          scope[node.name] = { [MACRO]: { node, scope } };
+          return "";
+        }
+        if (node.kind === "import") {
+          const own: Scope = {};
+          write(node.macros, own);
+          for (const [name, as] of node.names) scope[as] = own[name];
+          return "";
+        }
         if (node.kind === "sets") {
           const value = parsed(read(node.to, scope));
           const values = node.names.length === 1 ? [value] : itemsOf(value);

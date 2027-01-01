@@ -69,6 +69,9 @@ TEMPLATES = [
     "{% set intro %}Hi {{ name }}{% if polite %}, please{% endif %}{% endset %}{{ intro }}! {{ intro | upper }}{% set loud | upper | trim %} {{ name }} {% endset %}[{{ loud }}]",
     "{% set a, b = 1, name %}{{ a }}{{ b }}{% set x, y = pairs[0] if pairs else ('p', 'q') %}{{ x }}{{ y }}{% set ns = namespace(count=0, seen=[]) %}{% for n in notes %}{% set ns.count = ns.count + 1 %}{% if loop.first %}{% set ns.seen = ns.seen + [n] %}{% endif %}{% endfor %}{{ ns.count }}{{ ns.seen }}",
     "{% filter upper %}hi {{ name }}{% if polite %} x{% endif %}{% endfilter %}|{% filter indent(2) | replace('a', 'b') %}a\nb a{% endfilter %}|{% for n in notes %}{% set last %}{{ n }}.{% endset %}{{ last }}{% endfor %}{{ last is defined }}",
+    "{% macro greet(who, mark='!') %}Hi {{ who }}{{ mark }}{% endmacro %}{{ greet(name) }}{{ greet('Al', '?') }}{{ greet(mark='.', who='Cy') }}{{ greet('x') | upper }}{% for n in notes %}{{ greet(n, loop.index) }}{% endfor %}{{ greet() }}",
+    "{% set tone2 = 'kind' %}{% macro part(title, items=[], open=true) -%}\n## {{ title | title }}\n{% for i in items %}- {{ i }} ({{ tone2 }}, {{ name }})\n{% endfor %}{% if not open %}closed{% endif %}{% if who is defined %}?{% endif %}\n{%- endmacro %}{% set who = 1 %}{{ part('notes', notes) }}{{ part('none', open=false) }}{% if polite %}{{ part('p', [name ~ '!', 'b']) }}{% endif %}",
+    "{% macro tree(n) %}{{ n }}{% if n > 0 %}{{ tree(n - 1) }}{% endif %}{% endmacro %}{{ tree(3) }}{% macro a(x) %}[{{ x }}]{% endmacro %}{{ a(a('q')) }}{{ a(x=notes | length) }}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},

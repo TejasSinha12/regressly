@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- jinja: `{% macro %}` is filled in, in the same file or from another with `{% from "parts.j2" import greet %}` and `{% import "parts.j2" as parts %}`. A prompt file with macros could not be tested before.
 - jinja: `{% set intro %}...{% endset %}`, `{% set a, b = pair %}`, a `namespace()` that a loop counts in, and `{% filter upper %}...{% endfilter %}` are filled in.
 - jinja: `{% for %}` goes through anything that makes a list, `range(3)`, `notes | sort`, `users | selectattr('active')`, `name.split()`, and a map by its keys. `loop.revindex`, `loop.previtem`, `loop.nextitem`, `loop.cycle()`, `loop.changed()` and `loop.depth` are known.
 - jinja: Python's own methods are read: `{{ name.strip() }}`, `{{ ', '.join(tags) }}`, `{% if url.startswith('https') %}`, `split`, `replace`, `items` and the like.
