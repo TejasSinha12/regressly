@@ -24,7 +24,7 @@ type Expression =
   | { kind: "in"; of: Expression; list: Expression | Expression[]; not: boolean }
   /** notes | join(", ") */
   | { kind: "filter"; name: string; of: Expression; with: Expression[] }
-  | { kind: "is"; of: Expression; test: "defined" | "none"; not: boolean }
+  | { kind: "is"; of: Expression; test: string; with?: Expression; not: boolean }
   /** tone if tone else "calm"; without an else it is nothing */
   /** "it took " ~ seconds ~ " s" */
   | { kind: "glue"; parts: Expression[] }
@@ -182,9 +182,14 @@ function expressionOf(text: string): Expression | undefined {
     if (!left) return undefined;
     if (take("is")) {
       const not = !!take("not");
-      const test = take("defined", "none", "None");
-      if (!test || (test === "defined" && left.kind !== "name")) return undefined;
-      return { kind: "is", of: left, test: test === "defined" ? "defined" : "none", not };
+      const name = words[at]?.kind === "name" ? words[at++].text : "";
+      const known = /^(?:un)?defined$/.test(name);
+      if (known ? left.kind !== "name" : !Object.hasOwn(TESTS, name)) return undefined;
+      if (known) return { kind: "is", of: left, test: "defined", not: not !== (name === "undefined") };
+      if (TESTS[name].length < 2) return { kind: "is", of: left, test: name, not };
+      // is divisibleby(3), is divisibleby 3
+      const other = single();
+      return other && { kind: "is", of: left, test: name, with: other, not };
     }
     const without = words[at]?.text === "not" && words[at + 1]?.text === "in" && !!take("not");
     if (take("in")) {
@@ -346,7 +351,7 @@ function parse(template: string, include?: Include, files: string[] = [], blocks
       }
       at++;
       if (kind === "value" && /^super\s*\(/.test(text)) throw new JinjaError("a template with {{ super() }}, which only the app fills in");
-      const of = kind === "value" && /[|~[{"']|\.get\(|\sif\s|^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text) ? expressionOf(text) : undefined;
+      const of = kind === "value" && (!/^\w+(?:\.\w+)*$/.test(text) || /^(?:[Tt]rue|[Ff]alse|[Nn]one)$/.test(text)) ? expressionOf(text) : undefined;
       nodes.push(kind === "text" ? { kind, text } : { kind, name: text, ...(of ? { of } : {}) });
     }
     const open = ends && (ends === IF_ENDS ? "if" : /end(\w+)/.exec(ends.source)![1]);
@@ -442,7 +447,8 @@ export function jinjaVars(template: string, include?: Include, at?: string): str
   const add = (name: string, own: string[]) => own.includes(/^\w*/.exec(name)![0]) || names.add(name);
   const asked = (e: Expression, own: string[]): void => {
     if (e.kind === "name") add(e.name, own);
-    else if (e.kind === "not" || e.kind === "is") asked(e.of, own);
+    else if (e.kind === "not") asked(e.of, own);
+    else if (e.kind === "is") for (const each of [e.of, ...(e.with ? [e.with] : [])]) asked(each, own);
     else if (e.kind === "glue") for (const each of e.parts) asked(each, own);
     else if (e.kind === "list") for (const each of e.items) asked(each, own);
     else if (e.kind === "map") for (const [, each] of e.entries) asked(each, own);
@@ -591,6 +597,52 @@ const FILTERS: Record<string, (value: unknown, ...given: unknown[]) => unknown> 
   escape: (value) => escape(value),
 };
 
+/** A number in the template's vars is text here, and "3" is taken for the number a test writes as 3. */
+const numberOf = (value: unknown): number | undefined => (typeof value === "number" ? value : typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value) ? Number(value) : undefined);
+const yesNo = (value: unknown, wanted: boolean) => value === wanted || value === String(wanted);
+const isSame = (a: unknown, b: unknown): boolean => (a && typeof a === "object") || (b && typeof b === "object") ? JSON.stringify(a) === JSON.stringify(b) : plain(a) === plain(b);
+
+/** Which of two comes first, as Python orders them: numbers by size, texts by letter, lists item by item. */
+function order(a: unknown, b: unknown): number {
+  const [x, y] = [numberOf(a), numberOf(b)];
+  if (x !== undefined && y !== undefined) return x - y;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let n = 0; n < Math.min(a.length, b.length); n++) if (order(a[n], b[n])) return order(a[n], b[n]);
+    return a.length - b.length;
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
+  if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
+  throw new JinjaError(`the prompt sorts or compares ${JSON.stringify(a)} with ${JSON.stringify(b)}, which Python refuses`);
+}
+
+/** What may follow "is". Each function's second parameter is what the test is given: is divisibleby(3). */
+const TESTS: Record<string, (value: unknown, other?: unknown) => boolean> = {
+  none: (value) => plain(value) === "",
+  None: (value) => plain(value) === "",
+  true: (value) => yesNo(value, true),
+  false: (value) => yesNo(value, false),
+  boolean: (value) => yesNo(value, true) || yesNo(value, false),
+  number: (value) => numberOf(value) !== undefined || yesNo(value, true) || yesNo(value, false),
+  integer: (value) => /^-?\d+$/.test(printed(value)),
+  float: (value) => /^-?\d+\.\d+$/.test(printed(value)),
+  string: (value) => typeof value === "string" && !TESTS.number(value),
+  mapping: (value) => !!value && typeof value === "object" && !Array.isArray(value),
+  iterable: (value) => typeof value === "object" ? !!value : !TESTS.number(value),
+  sequence: (value) => TESTS.iterable(value),
+  odd: (value) => Math.abs(Number(plain(value)) % 2) === 1,
+  even: (value) => Number(plain(value)) % 2 === 0,
+  lower: (value) => printed(value) === printed(value).toLowerCase() && printed(value) !== printed(value).toUpperCase(),
+  upper: (value) => printed(value) === printed(value).toUpperCase() && printed(value) !== printed(value).toLowerCase(),
+  divisibleby: (value, by) => Number(plain(value)) % Number(plain(by)) === 0,
+  in: (value, list) => (Array.isArray(list) ? list.some((item) => isSame(item, value)) : list && typeof list === "object" ? Object.hasOwn(list, plain(value)) : plain(list).includes(plain(value))),
+  ...Object.fromEntries(["eq", "equalto", "sameas"].map((name) => [name, (value: unknown, other: unknown) => isSame(value, other)])),
+  ne: (value, other) => !isSame(value, other),
+  ...Object.fromEntries(["gt", "greaterthan"].map((name) => [name, (value: unknown, other: unknown) => order(value, other) > 0])),
+  ...Object.fromEntries(["lt", "lessthan"].map((name) => [name, (value: unknown, other: unknown) => order(value, other) < 0])),
+  ge: (value, other) => order(value, other) >= 0,
+  le: (value, other) => order(value, other) <= 0,
+};
+
 /** The names a filter's arguments have in Jinja, for tojson(indent=2). */
 const GIVEN: Record<string, string[]> = { join: ["d"], default: ["default_value", "boolean"], d: ["default_value", "boolean"], tojson: ["indent"], indent: ["width"], replace: ["old", "new"] };
 
@@ -705,7 +757,7 @@ export function fillJinja(marked: string, vars: Record<string, string>): { text:
       case "choice":
         return isNo(read(e.when, scope)) ? (e.no ? read(e.no, scope) : "") : read(e.yes, scope);
       case "is":
-        return (e.test === "defined" ? find((e.of as { name: string }).name, scope) !== undefined : plain(read(e.of, scope)) === "") !== e.not;
+        return (e.test === "defined" ? find((e.of as { name: string }).name, scope) !== undefined : TESTS[e.test](parsed(read(e.of, scope)), e.with && parsed(read(e.with, scope)))) !== e.not;
     }
   };
   const repeat = (node: Node & { kind: "for" }, scope: Scope): string => {

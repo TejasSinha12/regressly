@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- jinja: what stands after `is` can be any of Jinja's own tests for numbers, texts, lists and maps: `{% if score is number %}`, `{% if loop.index is divisibleby 3 %}`.
 - jinja: a part of a list or text is read anywhere, `{{ notes[:3] | join(', ') }}`, `{{ history[-500:] }}`, and so is what comes after a bracket, `{{ users[0].name }}`.
 - jinja: a list or map inside a list is printed as Python does, `['a', True]`, which is what the app sends; it came out as JSON. `{{ name[0] }}` is the first letter, where it was nothing. Texts, numbers, `true` and `none` written in the template are read.
 - jinja: `{{ notes | join("\n") }}` joins with a line break. The letter n was put between the items, without a word. So for `\t`, `\u2022` and every other escape in quotes.

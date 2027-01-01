@@ -364,6 +364,30 @@
     "[]bwar[][]",
     "['x']0bCy []['x']"
    ]
+  },
+  {
+   "template": "{{ count is number }}{{ name is string }}{{ notes is iterable }}{{ areas is mapping }}{{ notes is mapping }}{{ count is odd }}{{ count is even }}{{ count is divisibleby(3) }}{{ count is not divisibleby 2 }}",
+   "filled": [
+    "TrueTrueTrueTrueFalseTrueFalseTrueTrue",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse"
+   ]
+  },
+  {
+   "template": "{% if polite is true %}A{% endif %}{% if polite is false %}B{% endif %}{% if count is eq 3 %}C{% endif %}{% if count is gt(2) %}D{% endif %}{% if name is in ['Ada', 'Bo'] %}E{% endif %}{% if other is undefined %}F{% endif %}{% if name is not undefined %}G{% endif %}",
+   "filled": [
+    "ACDEFG",
+    "BEFG",
+    "ADFG"
+   ]
+  },
+  {
+   "template": "{{ 'abc' is lower }}{{ 'ABC' is upper }}{{ '1' is lower }}{{ count is le 3 }}{% for p in people %}{{ p.lead is true }}{{ p.age is integer }}{{ p.name is string }}{% endfor %}",
+   "filled": [
+    "TrueTrueFalseTrueTrueTrueTrueFalseFalseTrue",
+    "TrueTrueFalseTrue",
+    "TrueTrueFalseFalseFalseTrueTrue"
+   ]
   }
  ],
  "blocks": [
@@ -1535,6 +1559,96 @@
     "['one']two {{ x }}Ada4.5Abfor[]['two {{ x }}', 'one']",
     "[]bwar[][]",
     "['x']0bCy []['x']"
+   ]
+  },
+  {
+   "template": "{{ count is number }}{{ name is string }}{{ notes is iterable }}{{ areas is mapping }}{{ notes is mapping }}{{ count is odd }}{{ count is even }}{{ count is divisibleby(3) }}{{ count is not divisibleby 2 }}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "TrueTrueTrueTrueFalseTrueFalseTrueTrue",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse"
+   ]
+  },
+  {
+   "template": "{{ count is number }}{{ name is string }}{{ notes is iterable }}{{ areas is mapping }}{{ notes is mapping }}{{ count is odd }}{{ count is even }}{{ count is divisibleby(3) }}{{ count is not divisibleby 2 }}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "TrueTrueTrueTrueFalseTrueFalseTrueTrue",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse"
+   ]
+  },
+  {
+   "template": "{{ count is number }}{{ name is string }}{{ notes is iterable }}{{ areas is mapping }}{{ notes is mapping }}{{ count is odd }}{{ count is even }}{{ count is divisibleby(3) }}{{ count is not divisibleby 2 }}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "TrueTrueTrueTrueFalseTrueFalseTrueTrue",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse",
+    "TrueTrueTrueTrueFalseFalseTrueTrueFalse"
+   ]
+  },
+  {
+   "template": "{% if polite is true %}A{% endif %}{% if polite is false %}B{% endif %}{% if count is eq 3 %}C{% endif %}{% if count is gt(2) %}D{% endif %}{% if name is in ['Ada', 'Bo'] %}E{% endif %}{% if other is undefined %}F{% endif %}{% if name is not undefined %}G{% endif %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "ACDEFG",
+    "BEFG",
+    "ADFG"
+   ]
+  },
+  {
+   "template": "{% if polite is true %}A{% endif %}{% if polite is false %}B{% endif %}{% if count is eq 3 %}C{% endif %}{% if count is gt(2) %}D{% endif %}{% if name is in ['Ada', 'Bo'] %}E{% endif %}{% if other is undefined %}F{% endif %}{% if name is not undefined %}G{% endif %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "ACDEFG",
+    "BEFG",
+    "ADFG"
+   ]
+  },
+  {
+   "template": "{% if polite is true %}A{% endif %}{% if polite is false %}B{% endif %}{% if count is eq 3 %}C{% endif %}{% if count is gt(2) %}D{% endif %}{% if name is in ['Ada', 'Bo'] %}E{% endif %}{% if other is undefined %}F{% endif %}{% if name is not undefined %}G{% endif %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "ACDEFG",
+    "BEFG",
+    "ADFG"
+   ]
+  },
+  {
+   "template": "{{ 'abc' is lower }}{{ 'ABC' is upper }}{{ '1' is lower }}{{ count is le 3 }}{% for p in people %}{{ p.lead is true }}{{ p.age is integer }}{{ p.name is string }}{% endfor %}",
+   "trim": true,
+   "lstrip": true,
+   "filled": [
+    "TrueTrueFalseTrueTrueTrueTrueFalseFalseTrue",
+    "TrueTrueFalseTrue",
+    "TrueTrueFalseFalseFalseTrueTrue"
+   ]
+  },
+  {
+   "template": "{{ 'abc' is lower }}{{ 'ABC' is upper }}{{ '1' is lower }}{{ count is le 3 }}{% for p in people %}{{ p.lead is true }}{{ p.age is integer }}{{ p.name is string }}{% endfor %}",
+   "trim": true,
+   "lstrip": false,
+   "filled": [
+    "TrueTrueFalseTrueTrueTrueTrueFalseFalseTrue",
+    "TrueTrueFalseTrue",
+    "TrueTrueFalseFalseFalseTrueTrue"
+   ]
+  },
+  {
+   "template": "{{ 'abc' is lower }}{{ 'ABC' is upper }}{{ '1' is lower }}{{ count is le 3 }}{% for p in people %}{{ p.lead is true }}{{ p.age is integer }}{{ p.name is string }}{% endfor %}",
+   "trim": false,
+   "lstrip": true,
+   "filled": [
+    "TrueTrueFalseTrueTrueTrueTrueFalseFalseTrue",
+    "TrueTrueFalseTrue",
+    "TrueTrueFalseFalseFalseTrueTrue"
    ]
   }
  ]

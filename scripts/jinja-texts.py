@@ -45,6 +45,9 @@ TEMPLATES = [
     "{{ [note, 'a\\nb\\\\', '\\u200b\\xa0\\x01'] }}",
     "{{ notes[:1] | join(',') }}|{{ notes[1:] | length }}|{{ notes[-2:] }}|{{ notes[::-1] }}|{{ notes[::2] }}|{{ name[:2] }}|{{ name[-2:] | upper }}|{{ note[1:3] }}|{{ name[5:] }}",
     "{% set n = 1 %}{{ notes[:n] }}{{ notes[n:][0] if notes[n:] }}{% if people %}{{ people[0].name }}{{ people[-1]['age'] }}{{ people[0].name[0] }}{% endif %}{{ ['a', 'b'][1] }}{{ (tone or name)[:3] }}{{ notes[5:1] }}{{ notes[-1:-9:-1] }}",
+    "{{ count is number }}{{ name is string }}{{ notes is iterable }}{{ areas is mapping }}{{ notes is mapping }}{{ count is odd }}{{ count is even }}{{ count is divisibleby(3) }}{{ count is not divisibleby 2 }}",
+    "{% if polite is true %}A{% endif %}{% if polite is false %}B{% endif %}{% if count is eq 3 %}C{% endif %}{% if count is gt(2) %}D{% endif %}{% if name is in ['Ada', 'Bo'] %}E{% endif %}{% if other is undefined %}F{% endif %}{% if name is not undefined %}G{% endif %}",
+    "{{ 'abc' is lower }}{{ 'ABC' is upper }}{{ '1' is lower }}{{ count is le 3 }}{% for p in people %}{{ p.lead is true }}{{ p.age is integer }}{{ p.name is string }}{% endfor %}",
 ]
 VARS = [
     {"name": "Ada", "note": "It's <b>é</b> & \"so\"\nline two\n\n  three\n", "polite": True, "tone": "formal", "count": 3, "notes": ["one", "two {{ x }}"], "people": [{"name": "Ada", "lead": True, "age": 36}, {"name": "Bo", "lead": False, "age": 4.5}], "pairs": [["a", 1], ["b", None]], "areas": {"north": "Ada", "south": 2}},
