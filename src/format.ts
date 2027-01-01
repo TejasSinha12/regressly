@@ -14,3 +14,11 @@ export function fromFormat(text: string, vars: string[] = []): string {
     replaced ? piece.replace(/(?<!\{)\{([A-Za-z_]\w*)\}(?!\})/g, "{{$1}}") : piece.replace(parts, (whole, name?: string) => (name ? `{{${name}}}` : whole[0]));
   return pieces.map((piece, i) => (i % 2 ? piece : read(piece))).join("");
 }
+
+const FRONT_MATTER = /^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+/** Does it start with settings for the app, between two lines of ---? Two of those in a prompt without "name: value" are just lines. */
+export const hasFrontMatter = (text: string) => /^[\w-]+:/m.test(FRONT_MATTER.exec(text)?.[0] ?? "");
+
+/** The text below the settings, which is what an app sends that reads the file with gray-matter, python-frontmatter or dotprompt. */
+export const withoutFrontMatter = (text: string) => (hasFrontMatter(text) ? text.replace(FRONT_MATTER, "").replace(/^(?:[ \t]*\r?\n)+/, "") : text);

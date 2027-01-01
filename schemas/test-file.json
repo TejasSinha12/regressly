@@ -357,6 +357,10 @@
           },
           "minProperties": 1,
           "additionalProperties": false
+        },
+        "front-matter": {
+          "description": "false when the settings between --- lines at the top of a prompt file are for the app, and not sent to the model.",
+          "type": "boolean"
         }
       }
     },

@@ -107,3 +107,30 @@ it("a constant that is only filled in is listed once, and a new text made of it 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+describe("a prompt file with settings at the top", () => {
+  const file = "---\nname: reviewer\nmodel: opus\n---\n\nYou review code. Be strict about {{language}}.\n\n---\n\nAnswer in the following format: one line.\n";
+  const prompt = (ref: string, text = file) => parseSuite(`prompt: ${ref}\nexpect: [{ contains: x }]\ncases: [{ name: a, vars: { language: Go } }]\n`, "regressly/a.yaml", { read: () => text }).prompt;
+
+  it("is sent without them when the app leaves them out", () => {
+    expect(prompt("{ file: ../prompts/r.md, front-matter: false }")).toBe("You review code. Be strict about {{language}}.\n\n---\n\nAnswer in the following format: one line.\n");
+    expect(prompt("{ file: ../prompts/r.md }")).toBe(file);
+    // two lines of --- with text between them are part of the prompt
+    expect(prompt("{ file: ../prompts/r.md, front-matter: false }", "---\nBe kind\n---\nYes.")).toBe("---\nBe kind\n---\nYes.");
+    expect(() => prompt("{ file: ../prompts/r.py, name: P, front-matter: false }")).toThrow('"front-matter" is false for a prompt file');
+  });
+
+  it("is listed by scan with the line that leaves them out", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "regressly-front-"));
+    try {
+      await mkdir(join(dir, "prompts"));
+      await writeFile(join(dir, "prompts", "review.md"), file);
+      const found = await scan([dir]);
+      expect(found[0]).toMatchObject({ front: true, vars: ["language"] });
+      expect(formatScan(found)).toContain("prompts/review.md, front-matter: false }");
+      expect(formatScan(found)).toContain('"You review code.');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -9,7 +9,7 @@ import { CodeError, extractPrompt, languageOf } from "./code.js";
 import { DatasetError, readDataset } from "./dataset.js";
 import { AI_TOOL, extractData, importsOf } from "./literal.js";
 import { type AppFiles, pythonDefinition, strictSchema } from "./pytools.js";
-import { fromFormat } from "./format.js";
+import { fromFormat, withoutFrontMatter } from "./format.js";
 import { ConfigTextError, configText, isConfigFile } from "./config-prompts.js";
 import { type Blocks, asJinja, fillJinja, includeFrom, isJinja, JinjaError } from "./jinja.js";
 import type { OutputSchema, Tool, ToolResult } from "./providers.js";
@@ -777,8 +777,11 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
   if (Array.isArray(value)) return partsOf(value, field, file, read, filled);
   if (typeof value === "object") {
     const keys = Object.keys(value);
-    const { file: ref, name, return: nth, format, jinja } = value as Record<string, unknown>;
-    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format" && k !== "jinja");
+    const { file: ref, name, return: nth, format, jinja, "front-matter": front } = value as Record<string, unknown>;
+    const extra = keys.filter((k) => k !== "file" && k !== "name" && k !== "return" && k !== "format" && k !== "jinja" && k !== "front-matter");
+    if (keys.includes("front-matter") && (typeof front !== "boolean" || keys.includes("name"))) {
+      throw new SuiteError(`${file}: "${field}": "front-matter" is false for a prompt file whose settings between --- lines at the top are not sent to the model`);
+    }
     if (keys.includes("format") && (typeof format !== "boolean" || (keys.includes("name") && typeof ref === "string" && languageOf(ref) === "python"))) {
       throw new SuiteError(`${file}: "${field}": "format" is true for a prompt whose {placeholders} the app fills with .format() or .replace(). A prompt in Python code is read that way already`);
     }
@@ -798,6 +801,7 @@ function textOf(value: unknown, field: string, file: string, read: ReadText, fil
       } catch {
         throw new SuiteError(`${file}: "${field}" points to ${ref}, which could not be read (looked for ${path})`);
       }
+      if (front === false) text = withoutFrontMatter(text);
       const inConfig = named && isConfigFile(ref);
       if (inConfig) {
         if (nth !== undefined) throw new SuiteError(`${file}: "${field}": "return" picks a return of a function, and ${ref} has none`);

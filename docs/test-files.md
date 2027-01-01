@@ -35,6 +35,9 @@ Edit `prompts/summarize.md` and the next run tests the new text; `--compare main
 var. The same goes for a constant in JS or TS that the app fills with `.replace("{topic}", topic)`:
 `{ file: ../lib/prompts.ts, name: SORT_PROMPT, format: true }`.
 
+A prompt file that starts with settings between `---` lines (an agent's `name:` and `model:`) is sent whole, unless you say that
+the app leaves them out: `{ file: ../agents/reviewer.md, front-matter: false }`. `regressly scan` prints that line for you.
+
 For a Jinja prompt file, write `{ file: ../prompts/reply.md.jinja, jinja: true }`. Each case's vars choose the parts:
 `{% if vip %}` is left out when `vip` is `false`, `0` or empty, and `{% elif tone == "warm" %}`, `{% else %}`, `not`, `and`, `or`,
 `in`, `<`, `| length` and `is defined` work too. `{% for note in notes %}` repeats its part for each item of a list in the case

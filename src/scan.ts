@@ -8,6 +8,7 @@ import { parse } from "yaml";
 import { configPrompts, isConfigFile, NOT_CONFIG } from "./config-prompts.js";
 import { type Blocks, includeFrom } from "./jinja.js";
 import { extractData, importsOf, jsClass, valueStart, innerTools, mcpTools } from "./literal.js";
+import { hasFrontMatter, withoutFrontMatter } from "./format.js";
 import { isPromptFile, readPromptFile } from "./promptfiles.js";
 import { pythonDefinition, pythonLine } from "./pytools.js";
 import { toolList } from "./suite.js";
@@ -55,6 +56,8 @@ export interface FoundPrompt {
   single?: string[];
   /** A prompt file in Jinja: a test says jinja: true, or the settings the app's Jinja has on. */
   jinja?: true | Blocks;
+  /** A prompt file that starts with settings between --- lines, which apps mostly don't send. */
+  front?: true;
   /** The test files that point at it, or at a prompt it is a part of. */
   tested?: string[];
 }
@@ -440,11 +443,12 @@ export async function scan(paths: string[], sure?: Set<string>): Promise<FoundPr
   markFormat(found, [...sources].filter(([file]) => languageOf(file) === "js").map(([, source]) => source));
   const blocks = jinjaSettings([...sources].filter(([file]) => languageOf(file) === "python").map(([, source]) => source));
   for (const file of [...new Set(texts)].sort()) {
-    const text = await readFile(file, "utf8");
+    const whole = await readFile(file, "utf8");
+    const text = withoutFrontMatter(whole);
     const { vars, single, jinja, unreadable } = readPromptFile(text, includeFrom((path) => readFileSync(path, "utf8")), relative(process.cwd(), file));
     if (!looksLikePrompt(text, "prompt", vars)) continue;
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
-    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(single ? { single } : {}), ...(jinja ? { jinja: blocks } : {}), ...(unreadable ? { unreadable } : {}) });
+    found.push({ file: rel, line: 1, name: "", whole: true, vars, preview: preview(text), ...(hasFrontMatter(whole) ? { front: true as const } : {}), ...(single ? { single } : {}), ...(jinja ? { jinja: blocks } : {}), ...(unreadable ? { unreadable } : {}) });
   }
   for (const file of [...new Set(configs)].sort()) {
     const rel = relative(process.cwd(), file).split(sep).join("/") || file;
@@ -461,7 +465,7 @@ export async function scan(paths: string[], sure?: Set<string>): Promise<FoundPr
 
 /** What a test file in a folder that is `up` from here says to test this prompt. */
 export function promptRef(p: FoundPrompt, up: string): string {
-  return `{ file: ${up}/${p.file}${p.name ? `, name: ${p.name}` : ""}${p.single ? ", format: true" : p.jinja ? `, jinja: ${jinjaSetting(p.jinja)}` : ""} }`;
+  return `{ file: ${up}/${p.file}${p.name ? `, name: ${p.name}` : ""}${p.single ? ", format: true" : p.jinja ? `, jinja: ${jinjaSetting(p.jinja)}` : ""}${p.front ? ", front-matter: false" : ""} }`;
 }
 
 /** The report: each prompt with the line to put in a test file in ./regressly. */
