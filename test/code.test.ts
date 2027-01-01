@@ -612,6 +612,7 @@ describe("a Python text filled with %", () => {
       vars: ["company", "user"],
     });
     expect(read('"Talk about %s." % topic').template).toBe("Talk about {{topic}}.");
+    expect(read('"Write %d lines." % 12 + " Bye."').template).toBe("Write 12 lines. Bye.");
     expect(read('"Talk like %s." % "a pirate"').template).toBe("Talk like a pirate.");
     expect(read('("You help %(name)s. " "Cost: %(cost).2f." % {"name": n, "cost": c}).strip() + " Bye."').template).toBe("You help {{name}}. Cost: {{cost}}. Bye.");
     expect(read('"Hi %(a)s." % values').vars).toEqual(["a"]);

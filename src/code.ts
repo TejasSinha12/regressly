@@ -664,6 +664,12 @@ function valueEnd(source: string, tokens: Token[], at: number, language: Languag
   }
 }
 
+/** The index after the digits of a whole number, which are a token each. */
+function numberEnd(tokens: Token[], at: number): number {
+  while (/^\d$/.test((tokens[at] as Other | undefined)?.text ?? "")) at++;
+  return at;
+}
+
 /** The bracket that closes the one at `open`, of any kind. */
 function closeOf(tokens: Token[], open: number): number | undefined {
   let depth = 0;
@@ -686,8 +692,8 @@ function percentFormat(source: string, tokens: Token[], literal: Literal, percen
   const text = literal.plain ?? literal.template.replace(/\{\{(\w+)\}\}/g, "{$1}");
   const first = tokens[percent + 1];
   const open = first?.kind === "punct" ? first.text : "";
-  const next = first?.kind === "string" ? percent + 2 : open === "(" ? matching(tokens, percent + 1) + 1 : open === "{" ? (closeOf(tokens, percent + 1) ?? -1) + 1 : first?.kind === "word" ? valueEnd(source, tokens, percent + 1, "python") : 0;
-  if (!next) return undefined;
+  const next = first?.kind === "string" ? percent + 2 : open === "(" ? matching(tokens, percent + 1) + 1 : open === "{" ? (closeOf(tokens, percent + 1) ?? -1) + 1 : first?.kind === "word" ? valueEnd(source, tokens, percent + 1, "python") : numberEnd(tokens, percent + 1);
+  if (next <= percent + 1) return undefined;
   const items: [from: number, to: number][] = [];
   if (open === "(") {
     for (let i = percent + 2; i < next - 1; ) {
@@ -696,7 +702,7 @@ function percentFormat(source: string, tokens: Token[], literal: Literal, percen
       items.push([i, end]);
       i = (tokens[end] as Other).text === "," ? end + 1 : end;
     }
-  } else if (!open) items.push([percent + 1, next]);
+  } else if (open !== "{") items.push([percent + 1, next]);
   const so: Literal = { kind: "string", start: literal.start, end: tokens[next - 1].end, template: "", vars: [], filled: {} };
   let from = 0;
   let used = 0;
