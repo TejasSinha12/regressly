@@ -614,7 +614,7 @@ function joinedLines(source: string, tokens: Token[], at: number, where: string,
  * parts = [...], then parts.append(...) or parts.push(...). Gives the same return with the list written out in it. Undefined
  * when a line is added under a condition or in a loop, or the list is used for anything else, since it isn't always the same then.
  */
-function grownList(source: string, body: Token[], at: number, language: Language): Token[] | undefined {
+function grownList(source: string, body: Token[], at: number, language: Language, statement = at - 1): Token[] | undefined {
   const text = (n: number) => (body[n] as Other | undefined)?.text;
   const inPython = language === "python";
   let open = at;
@@ -624,7 +624,7 @@ function grownList(source: string, body: Token[], at: number, language: Language
   const joined = inPython ? body[open]?.kind === "string" && text(open + 1) === "." && text(open + 2) === "join" && text(open + 3) === "(" && text(list + 1) === ")" : text(list + 1) === "." && /^(?:join|filter)$/.test(text(list + 2) ?? "");
   if (!joined || !name || body[list].kind !== "word") return undefined;
   const items: Token[] = [];
-  const places = [body[at - 1].start];
+  const places = [body[statement].start];
   const comma = (from: Token): Token => ({ kind: "punct", text: ",", start: from.end, end: from.end });
   const add = (from: number, to: number) => {
     const part = body.slice(from, to);
@@ -633,7 +633,7 @@ function grownList(source: string, body: Token[], at: number, language: Language
     items.push(...part);
   };
   let created = false;
-  for (let i = 0; i < at - 1; i++) {
+  for (let i = 0; i < statement; i++) {
     if (body[i].kind !== "word" || text(i) !== name || text(i - 1) === ".") continue;
     let value = i + 1;
     // parts: list[str] = [...] and const parts: string[] = [...]
@@ -657,6 +657,28 @@ function grownList(source: string, body: Token[], at: number, language: Language
   const { start, end } = body[list];
   const bracket = (b: string): Token => ({ kind: "punct", text: b, start, end });
   return [...body.slice(at, list), bracket("["), ...items, bracket("]"), ...body.slice(list + 1)];
+}
+
+/** The same for a list joined into a variable that the function returns: its value, which starts at `index`, with the list written out. */
+function grownBefore(source: string, name: string, local: string, index: number, value: Token[], language: Language): Token[] | undefined {
+  const isName = (t: Token | undefined) => t?.kind === "word" && t.text !== local;
+  // only values that start like parts.join( or "\n".join(parts)
+  if (!(language === "python" ? value[0]?.kind === "string" && (value[2] as Other | undefined)?.text === "join" && isName(value[4]) : isName(value[0]) && /^(?:join|filter)$/.test((value[2] as Other | undefined)?.text ?? ""))) return undefined;
+  const anchor = definitionOf(source, name, language);
+  if (!anchor?.isFunction) return undefined;
+  const above = tokenize(source, language, anchor.index, index);
+  const statement = above.map((t) => t.kind === "word" && t.text === local).lastIndexOf(true);
+  // a return further up would leave before the list is done
+  if (statement < 0 || above.some((t) => t.kind === "word" && t.text === "return")) return undefined;
+  // only the statement itself: what follows the function is no line of it
+  let depth = 0;
+  const end = value.findIndex((t, n) => {
+    if (n && depth === 0 && newLine(source, value[n - 1].end, t.start)) return true;
+    if (t.kind === "punct" && "([{".includes(t.text)) depth++;
+    else if (t.kind === "punct" && ")]}".includes(t.text)) depth--;
+    return false;
+  });
+  return grownList(source, [...above, ...value.slice(0, end < 0 ? undefined : end)], above.length, language, statement);
 }
 
 /** Is a text or constant filled in here, and nothing else done with it: RULES.format(topic=topic), not RULES.format() if x else y? */
@@ -1015,6 +1037,9 @@ export function extractPrompt(source: string, name: string, path: string, which 
           // p += RULES is read as "" + RULES: a name there is a value the test sets, or a constant to fill in
           const nothing: Token[] = [{ kind: "string", start: index, end: index, template: "", vars: [], filled: {} }, { kind: "punct", start: index, end: index, text: "+" }];
           const indented = (tokens[0] as Other | undefined)?.text === "dedent" || /^(?:dedent|cleandoc)$/.test((tokens[2] as Other | undefined)?.text ?? "");
+          // parts = [...], parts.append(...), prompt = "\\n".join(parts), return prompt
+          const grown = added ? undefined : grownBefore(source, name, local, index, tokens, language);
+          if (grown) return readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, { index, isFunction: false }, grown, new Set([name]), 1, imports);
           const from = added && tokens[0]?.kind === "word" && !indented && !isFilledIn(tokens, 0, valueEnd(source, tokens, 0, language)) ? [...nothing, ...tokens] : tokens;
           return readAt(source, `${name}.${local}`, path, language, `${path}, ${name}`, { index, isFunction: false }, from, new Set([name]), 1, imports);
         }).prompt;

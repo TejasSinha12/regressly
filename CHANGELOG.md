@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- The same list joined into a variable first, `prompt = "\n".join(parts)` and then `return prompt`, is read too.
 - A text of the class itself is filled in: `{self.ROLE}` or `{cls.ROLE}` in Python and `${this.role}` in JS, when the class sets it once and nothing in the file changes it.
 - `"You are a {}. Be {}.".format(role, tone)` in Python has `role` and `tone` as vars. Before, the prompt kept the `{}`.
 - The indent of a prompt is taken off as the app does it for `inspect.cleandoc()` in Python and for the template tags `dedent`, `outdent`, `stripIndent`, `stripIndents` and `oneLine` in JS. `textwrap.indent()` is refused instead of read without its indent.

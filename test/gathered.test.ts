@@ -18,6 +18,12 @@ describe("a prompt gathered line by line in a list", () => {
     expect(found.vars).toEqual(["name"]);
   });
 
+  it("is read when it is joined into a variable first", () => {
+    expect(py('parts = ["You are a baker."]\nparts.append(f"You talk to {name}.")\nprompt = "\\n".join(parts)\nlog(prompt)\nreturn prompt').template).toBe("You are a baker.\nYou talk to {{name}}.");
+    expect(ts('  const parts = ["You are a baker."];\n  parts.push(`You talk to ${name}.`);\n  const prompt = parts.join("\\n");\n  return prompt;').template).toBe("You are a baker.\nYou talk to {{name}}.");
+    expect(() => py('parts = ["You are a baker."]\nif vip:\n    parts.append("Be extra kind.")\nprompt = "\\n".join(parts)\nreturn prompt')).toThrow("built with code");
+  });
+
   it("has the constants in it filled in, and a local of the same name left to the test", () => {
     const rules = 'RULES = "Never guess a price."\n\n';
     expect(py('parts = ["You are a baker."]\nparts.append(RULES)\nreturn "\\n".join(parts)', rules).template).toBe("You are a baker.\nNever guess a price.");
