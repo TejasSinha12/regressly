@@ -6,7 +6,7 @@ export const KINDS = ["numbers", "links", "emails"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** Links with their address, and bare ones like acme.com/help; not the end of an email address, or a file name like index.js. */
-const LINK = /(?:https?:\/\/|www\.)[^\s<>"'`|\\\]]+|(?<![@\p{L}\p{N}._-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|edu|gov)(?![\p{L}\p{N}_-]|\.\p{L})(?:\/[^\s<>"'`|\\\]]*)?/giu;
+const LINK = /(?:https?:\/\/|www\.)[^\s<>"'`|\\\]]+|(?<![@\p{L}\p{N}._-])(?:[a-z0-9-]+\.)+(?:(?:com|co|org|net|gov|ac|edu)\.(?:uk|au|in|nz|za|jp|kr|br|mx|ar|tr|sg|hk|my|id|th|ph|tw|cn|pk|bd|ng|ke|eg|il|ua|vn)|com|org|net|io|dev|app|ai|edu|gov|co|eu|de|fr|nl|ca|uk|ch|se|es)(?![\p{L}\p{N}_-]|\.\p{L})(?:\/[^\s<>"'`|\\\]]*)?/giu;
 const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 
 /** The links in a text as they are written, without the punctuation of the sentence or the Markdown around them. */

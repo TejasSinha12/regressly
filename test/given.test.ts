@@ -59,6 +59,13 @@ describe("made-up links", () => {
     expect(siteOf("https://user@www.Acme.com:80/a")).toBe("acme.com");
   });
 
+  it("knows the sites of other countries", () => {
+    expect(linksIn("See acme.co.uk/help, shop.acme.com.au, acme.co.in. or acme.de")).toEqual(["acme.co.uk/help", "shop.acme.com.au", "acme.co.in", "acme.de"]);
+    expect(links("Go to acme.co.uk", "Our site: www.acme.co.uk")).toEqual([]);
+    expect(links("Go to acme.co.uk", "Our site: acme.co")).toEqual(["acme.co.uk"]);
+    expect(linksIn("Open main.cs, notes.txt, config.es6 and setup.cfg, or hi@acme.co.uk")).toEqual([]);
+  });
+
   it("compares the page, not how it is written", () => {
     const given = "Returns: https://www.acme.com/returns/";
     expect(links("Go to acme.com/returns or acme.com", given)).toEqual([]);
