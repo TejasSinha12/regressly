@@ -1078,6 +1078,10 @@
           "description": "The answer has no emoji.",
           "const": true
         },
+        "no-repeats": {
+          "description": "The answer says no sentence of four words or more twice, and is not stuck in a loop.",
+          "const": true
+        },
         "any-of": {
           "description": "At least one of these checks passes. Judge checks in it are only asked when the free ones fail.",
           "type": "array",

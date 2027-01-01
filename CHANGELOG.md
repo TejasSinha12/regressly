@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Check `no-repeats: true`: the answer says no sentence twice and is not stuck in a loop, as small models can be.
 - Check `no-emoji: true`: the answer has no emoji, flags and 1️⃣ included.
 - Check `no-placeholders: true`: no `[Your Name]`, `{{order_id}}` or `<insert date>` is left in an email that is sent as the model wrote it.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian, Hungarian and Marathi, which was taken for Hindi.
