@@ -45,3 +45,11 @@ describe("a prompt gathered line by line in a list", () => {
     expect(() => ts('  const parts = ["You are a baker."];\n  names.forEach((n) => {\n    parts.push(n);\n  });\n  return parts.join("\\n");')).toThrow("a list with code in it, joined");
   });
 });
+
+describe("a prompt that is cut", () => {
+  it("is not read as if it were whole", () => {
+    expect(() => extractPrompt('P = "You are a baker. Be kind."[:17]\n', "P", "a.py")).toThrow("a string, then [...]");
+    expect(() => extractPrompt('const P = "You are a baker"[0];\n', "P", "a.ts")).toThrow("a string, then [...]");
+    expect(extractPrompt('P = "You are a baker."\n[print(x) for x in y]\n', "P", "a.py").template).toBe("You are a baker.");
+  });
+});

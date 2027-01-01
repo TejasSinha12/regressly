@@ -1400,6 +1400,8 @@ function readAt(source: string, name: string, path: string, language: Language, 
   if (sameStatement && (language === "python" ? /^(?:if|or|and|[+*])$/ : /^[+*?|&]$/).test(after.text) && !(after.text === "if" && wholeChoice(source, tokens, k, open))) {
     throw new CodeError(`${where}: the prompt is built with code (a string, then "${after.text}"). regressly can read a prompt written as one string; copy this one into the test file.`);
   }
+  // "..."[:500] is cut, and a list on the next line of Python is a statement of its own
+  if (after?.text === "[" && sameStatement) throw new CodeError(`${where}: the prompt is built with code (a string, then [...]). regressly can read a prompt written as one string; copy this one into the test file.`);
   // true once more text was added after a call: "Hi {x}. ".format(x=1) + "Bye."
   let added = false;
   for (;;) {
