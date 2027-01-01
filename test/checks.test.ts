@@ -476,3 +476,13 @@ it("not-starts-with names how an answer opens", () => {
   expect(run(check, "Dear Ada,\nHere is your order. Sure!").pass).toBe(true);
   expect(() => parseCheck({ "not-starts-with": "" }, "t")).toThrow(/needs text or a list/);
 });
+
+it("json-field counts the items of a list", () => {
+  const tags = (spec: object, tags: unknown) => run({ "json-field": { path: "tags", ...spec } }, JSON.stringify({ tags }));
+  expect(tags({ "min-items": 1, "max-items": 3 }, ["a", "b"])).toEqual({ check: "json-field tags with 1 to 3 items", pass: true });
+  expect(tags({ "min-items": 1, "max-items": 3 }, []).reason).toBe("$.tags has 0 items, not 1 to 3 items");
+  expect(tags({ "max-items": 1 }, ["a", "b"]).reason).toBe("$.tags has 2 items, not at most 1 item");
+  expect(tags({ "min-items": 2 }, "ab").reason).toBe('$.tags is "ab", not a list');
+  expect(() => parseCheck({ "json-field": { path: "a", "min-items": 1, max: 3 } }, "t")).toThrow(/only min and max go together, and min-items and max-items/);
+  expect(() => parseCheck({ "json-field": { path: "a", "max-items": "few" } }, "t")).toThrow('"json-field" max-items needs a whole number, got "few"');
+});

@@ -912,6 +912,20 @@
                 "number",
                 "string"
               ]
+            },
+            "min-items": {
+              "description": "The field is a list with at least this many items.",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "max-items": {
+              "description": "The field is a list with at most this many items.",
+              "type": [
+                "integer",
+                "string"
+              ]
             }
           }
         },

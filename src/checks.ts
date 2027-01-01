@@ -42,7 +42,7 @@ export type Check =
    * With only a path, the field just has to be there. `match` holds icontains, regex, min and max. In `segments`, null
    * is `[*]`: every item of the list.
    */
-  | { type: "json-field"; path: string; segments: Segment[]; equals?: unknown; oneOf?: unknown[]; contains?: string; match?: Record<string, unknown> }
+  | { type: "json-field"; path: string; segments: Segment[]; equals?: unknown; oneOf?: unknown[]; contains?: string; items?: [least?: number, most?: number]; match?: Record<string, unknown> }
   /** Shares enough words with a reference answer: cosine similarity of word counts, 0 to 1. */
   | { type: "similar-to"; value: string; threshold: number }
   /** Written in one of these languages (codes like "en", "hi"); see language.ts. */
@@ -107,6 +107,12 @@ export function flatChecks(checks: Check[]): Check[] {
 function wholeNumber(value: unknown, where: string, type: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw new CheckError(`${where}: "${type}" needs a whole number, got ${JSON.stringify(value)}`);
+  return n;
+}
+
+function itemCount(value: unknown, what: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || value === "" || value === null) throw new CheckError(`${what} needs a whole number, got ${JSON.stringify(value)}`);
   return n;
 }
 
@@ -214,11 +220,13 @@ export function parseCheck(entry: unknown, where: string): Check {
       if (!spec || typeof spec !== "object" || Array.isArray(spec) || typeof spec.path !== "string") {
         throw new CheckError(`${where}: "json-field" needs a path, ${example}`);
       }
-      const kinds = ["equals", "one-of", "contains", "icontains", "regex", "min", "max"];
+      const kinds = ["equals", "one-of", "contains", "icontains", "regex", "min", "max", "min-items", "max-items"];
       const extra = Object.keys(spec).filter((k) => k !== "path" && !kinds.includes(k));
       if (extra.length) throw new CheckError(`${where}: "json-field" takes path with ${kinds.join(", ")}, not ${extra.join(", ")}`);
       const tests = kinds.filter((k) => k in spec);
-      if (tests.length > 1 && !tests.every((k) => k === "min" || k === "max")) throw new CheckError(`${where}: "json-field" takes one of ${kinds.join(", ")} (only min and max go together; found ${tests.join(", ")})`);
+      const pair = (...of: string[]) => tests.every((k) => of.includes(k));
+      if (tests.length > 1 && !pair("min", "max") && !pair("min-items", "max-items")) throw new CheckError(`${where}: "json-field" takes one of ${kinds.join(", ")} (only min and max go together, and min-items and max-items; found ${tests.join(", ")})`);
+      const [least, most] = ["min-items", "max-items"].map((k) => (k in spec ? itemCount(spec[k], `${where}: "json-field" ${k}`) : undefined));
       const match = Object.fromEntries(tests.filter((k) => ["icontains", "regex", "min", "max"].includes(k)).map((k) => [k, spec[k]]));
       for (const [k, v] of Object.entries(match)) if (v === undefined || v === null) throw new CheckError(`${where}: "json-field" ${k} needs a value`);
       if (Object.keys(match).length) checkMatcher(match, `${where}: "json-field"`);
@@ -231,6 +239,7 @@ export function parseCheck(entry: unknown, where: string): Check {
         ...("equals" in spec ? { equals: spec.equals } : {}),
         ...("one-of" in spec ? { oneOf: spec["one-of"] as unknown[] } : {}),
         ...("contains" in spec ? { contains: String(spec.contains) } : {}),
+        ...(least === undefined && most === undefined ? {} : { items: [least, most] as [number?, number?] }),
         ...(Object.keys(match).length ? { match } : {}),
       };
     }
@@ -360,6 +369,7 @@ export function describe(check: Check): string {
       if ("equals" in check) return `${at} = ${shorten(JSON.stringify(check.equals), 30)}`;
       if (check.oneOf) return `${at} one-of ${check.oneOf.map((v) => shorten(JSON.stringify(v), 20)).join(", ")}`;
       if (check.contains !== undefined) return `${at} contains "${shorten(check.contains, 30)}"`;
+      if (check.items) return `${at} with ${itemsWanted(check.items)}`;
       if (check.match) return `${at} ${describeWant(check.match, 30)}`;
       return `${at} exists`;
     }
@@ -685,6 +695,13 @@ function shorten(text: string, max = 60) {
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
 
+/** How a person reads a number of items: "3 items or more", "1 to 5 items". */
+function itemsWanted([least, most]: [number?, number?]): string {
+  const n = (count: number) => `${count} item${count === 1 ? "" : "s"}`;
+  if (least !== undefined && most !== undefined) return least === most ? n(least) : `${least} to ${n(most)}`;
+  return least !== undefined ? `${n(least)} or more` : `at most ${n(most!)}`;
+}
+
 type FieldCheck = Extract<Check, { type: "json-field" }>;
 
 /** What is wrong with the field a json-field check names, or with each one when its path has [*]. Empty when all is well. */
@@ -716,6 +733,11 @@ function valueProblem(check: FieldCheck, node: unknown, at: string): string | un
       if (!node.some((item) => item === check.contains || (typeof item === "number" && String(item) === check.contains))) return `${at} is ${shown}, with no item "${check.contains}"`;
     } else if (typeof node !== "string") return `${at} is ${shown}, not text`;
     else if (!node.includes(check.contains)) return `${at} does not contain "${check.contains}"`;
+  }
+  if (check.items) {
+    if (!Array.isArray(node)) return `${at} is ${shown}, not a list`;
+    const [least = 0, most = Infinity] = check.items;
+    if (node.length < least || node.length > most) return `${at} has ${node.length} item${node.length === 1 ? "" : "s"}, not ${itemsWanted(check.items)}`;
   }
   if (check.match) {
     // strict about types, like equals: code that compares or adds the value would trip over "0.9"
