@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fileCache, memoryCache } from "../src/cache.js";
+import { judgeRequest } from "../src/judge.js";
 import { formatPlan, planRun } from "../src/plan.js";
 import { anthropicProvider, openaiCompatibleProvider, type Completion, type Provider, type Request } from "../src/providers.js";
 import { formatAnswers } from "../src/report.js";
@@ -142,6 +143,21 @@ describe("mock-tools", () => {
     for (const bad of ["{ in-turn: [] }", "{ in-turn: [pending, done] }", "{ in-turn: [{ args: { a: 1 }, result: 1 }] }"]) expect(() => gives(bad), bad).toThrow(/mock-tools a: "in-turn" must be a list/);
   });
 
+  it("lets a tool fail, once or always", async () => {
+    const model = says({ toolCalls: [call("find")] }, { toolCalls: [call("find")] }, { toolCalls: [call("refund")] }, "Sorry.");
+    const c = await only(`[{ name: a, vars: { q: x, id: 7 }, mock-tools: { find: { in-turn: [{ fails: "timed out on {{q}}" }, { result: 7 }] }, refund: { fails: no access } }, expect: [{ contains: Sorry }] }]`, model);
+    expect(c.toolCalls!.map(({ result, failed }) => [result, failed])).toEqual([["timed out on x", true], ["7", undefined], ["no access", true]]);
+    const shown = formatAnswers({ version: 1, ranAt: "", quality: 1, passed: 1, total: 1, suites: [{ name: "a", file: "a", model: "m", quality: 1, passed: 1, total: 1, ms: 1, cases: [c] }] });
+    expect(shown).toContain("refund({}) -> failed: no access");
+    const request = { ...model.sent[3], temperature: 0 };
+    // Claude is told which results are errors
+    const bodies: Anthropic.MessageCreateParams[] = [];
+    const client = { messages: { create: async (body: Anthropic.MessageCreateParams) => (bodies.push(body), { content: [], usage: {} }) } } as unknown as Anthropic;
+    await anthropicProvider("claude-haiku-5-5", client).complete(request);
+    expect(bodies[0].messages.flatMap((m) => m.content).filter((b) => typeof b !== "string" && b.type === "tool_result").map((b) => (b as Anthropic.ToolResultBlockParam).is_error)).toEqual([true, undefined, true]);
+    expect(judgeRequest("r", "q", "a", [], [], request.toolResults).prompt).toContain("refund({}) failed with:\nno access");
+  });
+
   it("refuses what can't work", () => {
     const one = (mocks: string) => () => parseSuite(`prompt: Hi\ntools: [{ name: a }]\ncases: [{ name: x, mock-tools: ${mocks}, expect: [{ contains: a }] }]`, "a.yaml");
     expect(one("{ b: 1 }")).toThrow(/names "b", but the file's tools are a/);
@@ -149,6 +165,9 @@ describe("mock-tools", () => {
     expect(one("{ a: { file: nope.json } }")).toThrow(/nope.json, which could not be read/);
     expect(one("{ a: [{ args: 1, result: 2 }] }")).toThrow(/result 1: "args" must be a map/);
     expect(one('{ a: [{ args: { b: { regex: "(" } }, result: 2 }] }')).toThrow(/regex is not valid/);
+    expect(one("{ a: { fails: { code: 500 } } }")).toThrow(/mock-tools a: "fails" must be the error/);
+    expect(() => parseSuite("prompt: Hi\ntools: [{ name: a }]\ncases: [{ tool-results: [{ call: a, result: 1, fails: x }], expect: [{ contains: a }] }]", "a.yaml")).toThrow(/"tool-results" must be a list/);
+    expect(parseSuite("prompt: Hi\ntools: [{ name: a }]\ncases: [{ tool-results: [{ call: a, fails: x }], expect: [{ contains: a }] }]", "a.yaml").cases[0].toolResults).toEqual([{ name: "a", input: {}, result: "x", failed: true }]);
     expect(one('{ a: "{{who}}" }')).toThrow(/no var called "who"/);
   });
 });

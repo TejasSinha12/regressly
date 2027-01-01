@@ -81,6 +81,8 @@ export interface Mock {
 
 export interface Given {
   result: string;
+  /** The call failed, and the result is the error. */
+  failed?: true;
 }
 
 /** A turn as written: which files `attach` names, and what is in its tool results, can depend on the case's vars. */
@@ -421,6 +423,7 @@ function appFiles(path: string, read: ReadText): AppFiles {
  *   tool-results:
  *     - { call: get_order, args: { order_id: "123" }, result: { status: shipped } }
  * A list inside the list holds calls the model made at once, in one message.
+ * `fails: timed out` in place of a result is a call that went wrong.
  * A result is text, { file: path } or any other value, which is sent as JSON. Texts can use the case's vars.
  */
 function toolResultsOf(value: unknown, vars: Record<string, string>, tools: Tool[], where: string, file: string, read: ReadText): ToolResult[] {
@@ -431,13 +434,13 @@ function toolResultsOf(value: unknown, vars: Record<string, string>, tools: Tool
   const calls = value.flatMap((step) => (Array.isArray(step) ? step.map((entry, n) => ({ entry, together: n > 0 })) : [{ entry: step, together: false }]));
   return calls.map(({ entry, together }, i): ToolResult => {
     const at = `${where}, tool result ${i + 1}`;
-    if (!isMap(entry) || typeof entry.call !== "string" || !entry.call.trim() || entry.result === undefined) throw new SuiteError(`${at}: ${shape}`);
-    checkKeys(entry, ["call", "args", "result"], at);
+    if (!isMap(entry) || typeof entry.call !== "string" || !entry.call.trim() || (entry.result === undefined) === (entry.fails === undefined)) throw new SuiteError(`${at}: ${shape}`);
+    checkKeys(entry, ["call", "args", "result", "fails"], at);
     const name = entry.call.trim();
     if (!tools.some((tool) => tool.name === name)) throw new SuiteError(`${where}: "tool-results" names "${name}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
     const args = entry.args ?? {};
     if (!isMap(args)) throw new SuiteError(`${at}: "args" must be a map of argument: value`);
-    return { name, input: fillDeep(args, vars, where), result: resultText(entry.result, vars, at, file, read), ...(together ? { together: true as const } : {}) };
+    return { name, input: fillDeep(args, vars, where), ...givenOf(entry, vars, at, file, read), ...(together ? { together: true as const } : {}) };
   });
 }
 
@@ -462,8 +465,15 @@ function resultText(value: unknown, vars: Record<string, string>, at: string, fi
   return typeof filled === "string" ? filled : JSON.stringify(filled);
 }
 
+/** One outcome of a call: `result: ...`, or `fails: timed out`. */
+function givenOf(entry: Record<string, unknown>, vars: Record<string, string>, at: string, file: string, read: ReadText): Given {
+  if (!("fails" in entry)) return { result: resultText(entry.result, vars, at, file, read) };
+  if (typeof entry.fails !== "string" || !entry.fails.trim()) throw new SuiteError(`${at}: "fails" must be the error the model gets, e.g. fails: timed out`);
+  return { result: render(entry.fails, vars, at), failed: true };
+}
+
 /** The keys that say what a call gets; an entry has one of them. */
-const GIVES = ["result", "in-turn"];
+const GIVES = ["result", "fails", "in-turn"];
 
 /**
  * `mock-tools:` what each tool gives back when the model calls it:
@@ -482,11 +492,11 @@ function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], wh
     if (!tools.some((t) => t.name === tool)) throw new SuiteError(`${where}: "mock-tools" names "${tool}", but ${tools.length ? `the file's tools are ${tools.map((t) => t.name).join(", ")}` : 'the file has no "tools:" list'}`);
     // a list of other things is what the tool gives back, like search results
     const entry = (g: unknown): g is Record<string, unknown> => isMap(g) && GIVES.filter((k) => k in g).length === 1 && Object.keys(g).every((k) => k === "args" || GIVES.includes(k));
-    const inTurn = isMap(given) && Object.keys(given).join() === "in-turn";
+    const alone = isMap(given) && /^(?:in-turn|fails)$/.test(Object.keys(given).join());
     const byArgs = Array.isArray(given) && given.length > 0 && given.every(entry);
-    if (!byArgs && !inTurn) return [{ tool, gives: [{ result: resultText(given, vars, at, file, read) }] }];
-    return ((inTurn ? [given] : given) as Record<string, unknown>[]).map(({ args, ...gives }, i) => {
-      const nth = inTurn ? at : `${at}, result ${i + 1}`;
+    if (!byArgs && !alone) return [{ tool, gives: [{ result: resultText(given, vars, at, file, read) }] }];
+    return ((alone ? [given] : given) as Record<string, unknown>[]).map(({ args, ...gives }, i) => {
+      const nth = alone ? at : `${at}, result ${i + 1}`;
       const turns = gives["in-turn"];
       if (turns !== undefined && !(Array.isArray(turns) && turns.length && turns.every((t) => entry(t) && !("args" in t) && !("in-turn" in t)))) throw new SuiteError(`${nth}: "in-turn" must be a list of what each call gets, e.g. in-turn: [{ result: pending }, { result: done }]`);
       if (args !== undefined && !isMap(args)) throw new SuiteError(`${nth}: "args" must be a map of argument: value`);
@@ -497,7 +507,7 @@ function mocksOf(value: unknown, vars: Record<string, string>, tools: Tool[], wh
       } catch (error) {
         throw error instanceof CheckError ? new SuiteError(error.message) : error;
       }
-      return { tool, ...(wanted ? { args: wanted } : {}), gives: ((turns as Record<string, unknown>[] | undefined) ?? [gives]).map((g) => ({ result: resultText(g.result, vars, nth, file, read) })) };
+      return { tool, ...(wanted ? { args: wanted } : {}), gives: ((turns as Record<string, unknown>[] | undefined) ?? [gives]).map((g) => givenOf(g, vars, nth, file, read)) };
     });
   });
 }

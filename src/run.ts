@@ -8,7 +8,7 @@ import { priceOf, providerFor, ProviderError, type Completion, type Provider, ty
 import { checksFor, render, type Case, type Mock, type Step, type Suite } from "./suite.js";
 
 /** A tool call of the model, with what mock-tools gave back. `together`: made in the same message as the one before it. */
-export type MadeCall = ToolCall & { result?: string; together?: true };
+export type MadeCall = ToolCall & { result?: string; failed?: true; together?: true };
 
 export interface CaseResult {
   name: string;
@@ -357,7 +357,7 @@ async function converse(job: Job, first: Request, options: RunOptions): Promise<
     answers.push(answer);
     const results = stopped(answer) || answers.length > MAX_ROUNDS ? undefined : mockResults(answer, mocks, madeSince(start, request));
     // an app only says which tools it called, one after the other
-    calls.push(...(answer.toolCalls ?? []).map((call, i) => ({ ...call, ...(results ? { result: results[i].result } : {}), ...(i && !isExec(job.provider.id) ? { together: true as const } : {}) })));
+    calls.push(...(answer.toolCalls ?? []).map((call, i) => ({ ...call, ...(results ? { result: results[i].result, ...(results[i].failed ? { failed: true as const } : {}) } : {}), ...(i && !isExec(job.provider.id) ? { together: true as const } : {}) })));
     if (!results) break;
     request = { ...request, toolResults: [...(request.toolResults ?? []), ...results] };
   }

@@ -55,6 +55,8 @@ export interface OutputSchema {
 /** A tool the model already called in this turn, and what the app gave back. */
 export interface ToolResult extends ToolCall {
   result: string;
+  /** The tool did not work, and the result is its error. Claude is told so; OpenAI's API has no mark for it, only the text. */
+  failed?: true;
   /** Called in the same message as the entry before it: models often ask for several tools at once. */
   together?: true;
   /** On the first call of a message the model itself wrote in this run: that message, see Completion. */
@@ -178,7 +180,7 @@ function claudeSteps(results?: ToolResult[], prefix?: string): Anthropic.Message
     const ids = written?.flatMap((block) => (block.type === "tool_use" ? [block.id] : [])) ?? step.map((t) => t.id);
     return [
       { role: "assistant", content: written ?? step.map((t) => ({ type: "tool_use", id: t.id, name: t.name, input: t.input })) },
-      { role: "user", content: step.map((t, i) => ({ type: "tool_result", tool_use_id: ids[i], content: t.result })) },
+      { role: "user", content: step.map((t, i) => ({ type: "tool_result", tool_use_id: ids[i], content: t.result, ...(t.failed ? { is_error: true } : {}) })) },
     ];
   });
 }

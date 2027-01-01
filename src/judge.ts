@@ -27,7 +27,7 @@ export function judgeRequest(rule: string, prompt: string, answer: string, histo
   const names = (list: Attachment[]) => list.map((a) => inside(a.name)).join(", ");
   const before = history.flatMap((t) => t.attachments ?? []);
   const all = [...before, ...attachments];
-  const looked = (list: ToolResult[]) => list.map((t) => inside(`${formatToolCall(t, 2000)} returned:\n${t.result}`)).join("\n\n");
+  const looked = (list: ToolResult[]) => list.map((t) => inside(`${formatToolCall(t, 2000)} ${t.failed ? "failed with" : "returned"}:\n${t.result}`)).join("\n\n");
   const earlier = history.length
     ? `<earlier_messages>\n${history.map((t) => `${t.role}${t.attachments?.length ? ` (sent ${names(t.attachments)})` : ""}: ${inside(t.content)}${t.toolResults?.length ? `\n\n(assistant called) ${looked(t.toolResults)}` : ""}`).join("\n\n")}\n</earlier_messages>\n\n`
     : "";

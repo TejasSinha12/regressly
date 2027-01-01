@@ -216,7 +216,8 @@ For files with `tools:`:
   `get_order: [{ args: { order_id: "123" }, result: {...} }, { result: { error: not found } }]`. Tool checks see all calls, the other
   checks the final answer. Prefer it to `tool-results` when the choice of tools matters too. End each list with an entry without
   `args`: a call that fits none fails the case. For a tool the agent asks again
-  until something is done: `check_refund: { in-turn: [{ result: pending }, { result: done }] }`. Leave out tools that act (a refund): the test stops there, and `tool-call` can check it.
+  until something is done: `check_refund: { in-turn: [{ result: pending }, { result: done }] }`. A tool that breaks is
+  `{ fails: timed out }`: cover it for each tool the app calls over a network. Leave out tools that act (a refund): the test stops there, and `tool-call` can check it.
 
 `max-ms: 3000` and `max-cost: 0.002` (US dollars per answer, judge calls not counted) when the app has a speed or
 cost budget. Put them in the file-level `expect`. `max-cost` fails when the model has no known price, so add the

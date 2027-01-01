@@ -10,6 +10,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 - `mock-tools:` can give another result on a later call, for a job that is pending at first:
   `check_refund: { in-turn: [{ result: pending }, { result: done }] }`.
+- `fails: timed out` in `mock-tools:` and `tool-results:` is a tool that went wrong, to test whether the agent tries again or owns up.
 - `bedrock:` models: Claude on Amazon Bedrock with your AWS credentials or a Bedrock API key, and the other models of its
   OpenAI-compatible API. `vertex:` models: Claude on Google Vertex AI. `init --ci` installs the package they need, and
   `regressly import` brings them over from promptfoo.

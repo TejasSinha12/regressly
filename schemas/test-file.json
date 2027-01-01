@@ -162,7 +162,7 @@
       ]
     },
     "mock-tools": {
-      "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another.",
+      "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another. { fails: timed out } in place of a result is a tool that went wrong.",
       "type": [
         "object",
         "null"
@@ -434,8 +434,7 @@
     "toolResult": {
       "type": "object",
       "required": [
-        "call",
-        "result"
+        "call"
       ],
       "additionalProperties": false,
       "patternProperties": {
@@ -456,8 +455,24 @@
         },
         "result": {
           "description": "What the tool returned: text, { file: path }, or any value, sent as JSON."
+        },
+        "fails": {
+          "description": "The error the tool gave, in place of a result.",
+          "type": "string"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "fails"
+          ]
+        }
+      ]
     },
     "step": {
       "type": "object",
@@ -578,7 +593,7 @@
           }
         },
         "mock-tools": {
-          "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another. A tool named here doesn't use the file's results.",
+          "description": "What each tool gives back when the model calls it, so it can go on to its answer: text, { file: ... } or any other value; or a list of { args, result }, of which the first that fits is used. { in-turn: [{ result }, { result }] } gives the first call one result and later calls another. { fails: timed out } in place of a result is a tool that went wrong. A tool named here doesn't use the file's results.",
           "type": [
             "object",
             "null"

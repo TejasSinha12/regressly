@@ -444,6 +444,9 @@ May 9." No real model was called.)*
 - A tool whose answer changes, such as a job that is pending at first, has its results `in-turn:`, the last one for every later call:
   `check_refund: { in-turn: [{ result: pending }, { result: done }] }`. It can have `args` beside it in a list, and then counts the
   calls with these arguments.
+- `fails: timed out` in place of a `result` is a call that went wrong, here and in `tool-results:`. Claude is told that it is an error;
+  OpenAI's API only takes the text. To see if the agent tries again:
+  `get_order: { in-turn: [{ fails: timed out }, { result: { status: shipped } }] }`.
 - `mock-tools:` stands at the top of the file or in a case. A tool named in the case doesn't use the file's results.
 - Tool checks see every call on the way. The other checks look at the answer after the last one, not at what the model says
   between its calls. Time and cost are those of all calls together.
