@@ -827,6 +827,54 @@ function percentFormat(source: string, tokens: Token[], literal: Literal, percen
   return used && used !== items.length ? undefined : { literal: so, next };
 }
 
+/** {}, {0} and {:.2f} of a text with .format(): the value comes from its place in the call. */
+const BY_PLACE = /\{(\d*)(?:![rsa])?(?::[^{}]*)?\}/;
+
+/**
+ * "You are a {}. Be {}.".format(role, tone): the values filled in by their place, as vars named after the code there. `open` is
+ * the "(" of the call. Undefined when the call doesn't say what goes where: .format(*parts).
+ */
+function formatPlaces(source: string, tokens: Token[], literal: Literal, open: number): Literal | undefined {
+  const close = matching(tokens, open);
+  const items: [from: number, to: number][] = [];
+  for (let i = open + 1; i < close; ) {
+    const end = itemEnd(tokens, i);
+    if (end === undefined || end === i) return undefined;
+    const first = (tokens[i] as Other).text;
+    if (first === "*") return undefined;
+    // name=value comes after them
+    if (tokens[i].kind === "word" && (tokens[i + 1] as Other | undefined)?.text === "=") break;
+    items.push([i, end]);
+    i = (tokens[end] as Other).text === "," ? end + 1 : end;
+  }
+  const so: Literal = { ...literal, plain: undefined, template: "", vars: literal.plain === undefined ? [...literal.vars] : [], filled: literal.plain === undefined ? { ...literal.filled } : {} };
+  // without {{ in the text every brace in the template is still as it was written, but for the {{name}} of its vars
+  const text = literal.plain ?? literal.template;
+  const parts = literal.plain === undefined ? /\{\{\w+\}\}|\{(\d*)(?:![rsa])?(?::[^{}]*)?\}/g : /\{\{|\}\}|\{(?:(\d*)|([A-Za-z_]\w*)[^{}]*?)(?:![rsa])?(?::[^{}]*)?\}/g;
+  let from = 0;
+  let used = 0;
+  for (const m of text.matchAll(parts)) {
+    so.template += text.slice(from, m.index);
+    from = m.index + m[0].length;
+    if (literal.plain !== undefined && (m[0] === "{{" || m[0] === "}}")) so.template += m[0][0];
+    else if (m[2]) {
+      const placeholder = plainVar(m[2], so);
+      so.template += placeholder;
+    } else if (m[1] === undefined) so.template += m[0];
+    else {
+      const item = items[m[1] ? Number(m[1]) : used++];
+      if (!item) return undefined;
+      const value = tokens[item[0]];
+      const code = source.slice(value.start, tokens[item[1] - 1].end);
+      const known = constantIn(code);
+      const placeholder = known ?? (IDENT.test(code) ? plainVar(code, so) : fillWithVar(code, `{${code}}`, so.vars, so.filled));
+      so.template += placeholder;
+    }
+  }
+  so.template += text.slice(from);
+  return so;
+}
+
 function tokenText(t: Token | undefined): string {
   if (!t) return "the end of the file";
   return t.kind === "string" ? "a string" : t.text;
@@ -1367,7 +1415,12 @@ function readAt(source: string, name: string, path: string, language: Language, 
       template = text;
       literal = { ...literal, vars, filled };
     }
-    else if (method !== "format" && !((dollars || constant) && /^(?:safe_)?substitute$/.test(method))) {
+    else if (method === "format" && language === "python" && !added && BY_PLACE.test(literal.plain ?? template)) {
+      const places = formatPlaces(source, tokens, { ...literal, template }, k + 2);
+      if (!places) throw new CodeError(`${where}: the prompt is built with code (a string with {} in it, then .format()). regressly can read a prompt written as one string; copy this one into the test file.`);
+      literal = places;
+      template = places.template;
+    } else if (method !== "format" && !((dollars || constant) && /^(?:safe_)?substitute$/.test(method))) {
       const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
       error.text = literal.template;
       throw error;
