@@ -49,8 +49,23 @@ const FORMATS: Record<string, (text: string) => boolean> = {
   cidrv4: (text) => isNetwork(text, isIPv4, 32),
   cidrv6: (text) => isNetwork(text, isIPv6, 128),
   regex: isRegex,
+  jwt: (text) => isJwt(text),
   uuid4: (text) => /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(text),
 };
+/** Names zod gives a pattern of its own: .startsWith("x") is format "starts_with" with the pattern ^x.*, which is what is checked. */
+const BY_PATTERN = new Set(["starts_with", "ends_with", "includes", "lowercase", "uppercase", "nanoid", "cuid", "cuid2", "ulid", "xid", "ksuid", "emoji", "hex", "mac"]);
+const hasPattern = (schema: Schema) => typeof schema.pattern === "string" || (Array.isArray(schema.allOf) && schema.allOf.some((part) => isMap(part) && typeof part.pattern === "string"));
+/** Three parts with dots between, the first of them JSON that names how it is signed. */
+function isJwt(text: string): boolean {
+  const parts = text.split(".");
+  if (parts.length !== 3 || !parts.every((part) => /^[\w-]*$/.test(part)) || !parts[0]) return false;
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as unknown;
+    return isMap(header) && typeof header.alg === "string";
+  } catch {
+    return false;
+  }
+}
 /** Formats that say how an app keeps a value, which no answer can break: OpenAPI's, and Pydantic's for a secret. */
 const NOTES = new Set(["int32", "int64", "float", "double", "password"]);
 
@@ -170,7 +185,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.$ref !== undefined && !resolveRef(schema.$ref, root as Schema)) {
     throw new SchemaError(`${path}: "$ref" points to ${JSON.stringify(schema.$ref)}, which is not in this schema. Write it like "#/$defs/Address"`);
   }
-  if (schema.format !== undefined && !(typeof schema.format === "string" && (Object.hasOwn(FORMATS, schema.format) || NOTES.has(schema.format)))) {
+  if (schema.format !== undefined && !(typeof schema.format === "string" && (Object.hasOwn(FORMATS, schema.format) || NOTES.has(schema.format) || (BY_PATTERN.has(schema.format) && hasPattern(schema))))) {
     throw new SchemaError(`${path}: unknown format ${JSON.stringify(schema.format)}. Formats: ${Object.keys(FORMATS).join(", ")}`);
   }
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
@@ -267,7 +282,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     if (typeof schema.maxLength === "number" && length > schema.maxLength) errors.push(`${path} is ${length} characters, longer than ${schema.maxLength}`);
     if (typeof schema.pattern === "string" && !regexOf(schema.pattern).test(value)) errors.push(`${path} does not match /${schema.pattern}/`);
   }
-  if (typeof value === "string" && typeof schema.format === "string" && !NOTES.has(schema.format) && !FORMATS[schema.format]?.(value)) {
+  if (typeof value === "string" && typeof schema.format === "string" && FORMATS[schema.format] && !FORMATS[schema.format](value)) {
     errors.push(`${path} is ${JSON.stringify(value.length > 40 ? value.slice(0, 39) + "…" : value)}, not a valid ${schema.format}`);
   }
   if (typeof value === "number") {

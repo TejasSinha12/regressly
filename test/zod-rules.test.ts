@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { answerSchema } from "../src/answer.js";
+import { schemaErrors, validateSchema } from "../src/schema.js";
 
 // what the real zod writes for each of these, saved by scripts/zod-rules.mjs
 const saved = JSON.parse(readFileSync(new URL("./fixtures/zod/rules.json", import.meta.url), "utf8")) as { zod: string; schemas: Record<string, object> };
@@ -18,6 +19,31 @@ const read = (code: string) => answerSchema(`${before}export const S = ${code};\
 
 describe(`zod ${saved.zod}`, () => {
   for (const [code, schema] of Object.entries(saved.schemas)) it(code, () => expect(read(code)).toEqual(schema));
+});
+
+describe("the json-schema check", () => {
+  for (const [code, schema] of Object.entries(saved.schemas)) it(`takes ${code}`, () => expect(() => validateSchema(schema)).not.toThrow());
+
+  const errors = (code: string, a: string) => schemaErrors(read(`z.object({ a: ${code} })`), { a });
+  it("tells an answer that breaks the rule from one that keeps it", () => {
+    for (const [code, good, bad] of [
+      ['z.string().startsWith("INV-")', "INV-12", "12"],
+      ['z.string().startsWith("a").endsWith("z")', "abz", "ab"],
+      ["z.string().lowercase()", "abc", "aBc"],
+      ["z.nanoid()", "a".repeat(21), "short"],
+      ["z.emoji()", "🧡", "heart"],
+      ["z.jwt()", "eyJhbGciOiJIUzI1NiJ9.e30.abc", "a.b.c"],
+      ["z.iso.datetime({ offset: true })", "2027-01-01T10:00:00+05:30", "2027-01-01"],
+      ["z.iso.datetime({ local: true })", "2027-01-01T10:00", "10:00"],
+    ]) {
+      expect(errors(code, good), code).toEqual([]);
+      expect(errors(code, bad), code).not.toEqual([]);
+    }
+  });
+
+  it("refuses a name of zod's without the pattern that says what it means", () => {
+    expect(() => validateSchema({ type: "string", format: "nanoid" })).toThrow('unknown format "nanoid"');
+  });
 });
 
 describe("an enum", () => {
