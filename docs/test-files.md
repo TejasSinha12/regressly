@@ -107,7 +107,7 @@ cases:
     expect: [{ icontains: closed }]
 ```
 
-Python `{name}` placeholders (f-strings, `.format`, LangChain templates) and JS/TS `${name}` become vars. Constants,
+Python `{name}` placeholders (f-strings, `.format`, LangChain templates) and `$name` ones of a `string.Template`, and JS/TS `${name}` become vars. Constants,
 functions, methods and arrow functions work, as do `dedent(...)`, `.strip()` and strings joined inside parentheses.
 
 **Code inside a placeholder** becomes a var named after the code, and the test gives it a fixed value. That also

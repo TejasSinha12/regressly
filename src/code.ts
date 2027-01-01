@@ -836,7 +836,7 @@ function filledConstant(source: string, tokens: Token[], from: number, start: nu
   const word = tokens[at] as Other | undefined;
   if (word?.kind !== "word") return undefined;
   const text = (n: number) => (tokens[n] as Other | undefined)?.text;
-  const isCall = (n: number) => text(n) === "." && text(n + 2) === "(" && (/^(?:format|replace|replaceAll)$/.test(text(n + 1) ?? "") || Object.hasOwn(TRIMS, text(n + 1) ?? ""));
+  const isCall = (n: number) => text(n) === "." && text(n + 2) === "(" && (/^(?:format|replace|replaceAll|substitute|safe_substitute)$/.test(text(n + 1) ?? "") || Object.hasOwn(TRIMS, text(n + 1) ?? ""));
   let part: CodePrompt | undefined;
   let next = at + 1;
   let label = word.text;
@@ -926,6 +926,22 @@ function withTemplateVars(literal: Literal, language: Language, where: string, f
   // LangChain's PromptTemplate.fromTemplate("Hi {name}") in JS
   if (language === "js" && format) template = fromFormat(template, vars);
   template = template.replace(/\{\{\s*([A-Za-z_][\w.]*)\s*\}\}/g, (_, name: string) => {
+    if (!vars.includes(name)) vars.push(name);
+    return `{{${name}}}`;
+  });
+  return { ...literal, template, vars };
+}
+
+/** Is the Template of a Python file the one of the standard library, and not Jinja's? Its text has $name, and {name} is text. */
+const stringTemplate = (source: string) => /^[ \t]*from[ \t]+string[ \t]+import\b[^\n]*\bTemplate\b/m.test(source);
+
+/** The $name and ${name} of a string.Template as vars. $$ is a dollar sign, and "$5" is text. */
+function withDollarVars(literal: Literal): Literal {
+  const vars: string[] = [];
+  const text = literal.plain ?? literal.template.replace(/\{\{(\w+)\}\}/g, "{$1}");
+  const template = text.replace(/\$(?:(\$)|([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/g, (_, dollar: string | undefined, bare: string, braced: string) => {
+    if (dollar) return "$";
+    const name = bare ?? braced;
     if (!vars.includes(name)) vars.push(name);
     return `{{${name}}}`;
   });
@@ -1056,7 +1072,8 @@ function readAt(source: string, name: string, path: string, language: Language, 
     throw new CodeError(`${where} is looked up when the app runs, with ${lookup}(${text}). Set it in the test instead`);
   }
   const { literal: first, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
-  let literal = constant ? first : withTemplateVars(first, language, where, wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
+  const dollars = !constant && language === "python" && wrappers.at(-1) === "Template" && (wrappers.at(-2) === "string" || stringTemplate(source));
+  let literal = constant ? first : dollars ? withDollarVars(first) : withTemplateVars(first, language, where, wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;
@@ -1101,7 +1118,7 @@ function readAt(source: string, name: string, path: string, language: Language, 
       template = text;
       literal = { ...literal, vars, filled };
     }
-    else if (method !== "format") {
+    else if (method !== "format" && !((dollars || constant) && /^(?:safe_)?substitute$/.test(method))) {
       const error = new CodeError(`${where}: the prompt is built with code (a string, then .${method}()). regressly can read a prompt written as one string; copy this one into the test file.`);
       error.text = literal.template;
       throw error;

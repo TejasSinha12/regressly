@@ -567,3 +567,32 @@ it("a regular expression inside ${...} opens no string either", () => {
   expect(tokenize(code, "js").filter((t) => t.kind === "string").map((t) => code.slice(0, t.start).split("\n").length)).toEqual([1, 2, 3]);
   expect(extractPrompt(code, "systemPrompt", "a.ts").template).toBe("You are here.");
 });
+
+describe("a string.Template", () => {
+  const source = `from string import Template
+
+T = Template("Write a poem about $topic for \${who}. It costs $5, or $$9. Answer as {\\"poem\\": ...}, {who}.")
+JSON_T = string.Template('Reply with {{"a": $a}}')
+
+def ask(topic):
+    return T.substitute(topic=topic, who="you")
+
+def short(topic):
+    return Template("A poem about $topic, please.").safe_substitute(topic=topic)
+`;
+  const at = (name: string) => extractPrompt(source, name, "app.py");
+
+  it("has its $name as vars, and {name} as text", () => {
+    expect(at("T")).toMatchObject({ template: 'Write a poem about {{topic}} for {{who}}. It costs $5, or $9. Answer as {"poem": ...}, {who}.', vars: ["topic", "who"] });
+    expect(at("JSON_T").template).toBe('Reply with {{"a": {{a}}}}');
+  });
+
+  it("is read where substitute() fills it", () => {
+    expect(at("ask")).toMatchObject({ vars: ["topic", "who"], inlined: ["T"] });
+    expect(at("short").template).toBe("A poem about {{topic}}, please.");
+  });
+
+  it("is not Jinja's Template", () => {
+    expect(extractPrompt('from jinja2 import Template\nT = Template("Pay $price for {{ item }}")\n', "T", "app.py").template).toBe("Pay $price for {{item}}");
+  });
+});
