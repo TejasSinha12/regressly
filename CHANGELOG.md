@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- `json-schema`: `multipleOf` is exact. 8.75000000000001 passed as a multiple of 0.25, and any number below a billionth as a multiple of 1.
 - `json-schema`: a time zone such as `+24:00` or `+10:60`, a second 60 in the middle of a day, and a duration that mixes weeks with other parts are refused.
 - `json-schema`: format `uri` refuses an address that can't work: a port that isn't a number, a lone `%`, a place left open such as `https://example.com/{id}`.
 - `json-schema`: format `email` refuses addresses no mail server takes, such as `joe@example..com`, `<joe@example.com>` and `joe@example.com.`, and takes a quoted name. Found with the official JSON Schema test suite.

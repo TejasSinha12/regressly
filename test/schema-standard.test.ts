@@ -29,3 +29,18 @@ describe("the formats", () => {
   format("date-time", ["2027-01-01T10:00:00Z", "2027-01-01 10:00", "1998-12-31T23:59:60Z", "1998-12-31T15:59:60.123-08:00"], ["1990-12-31T15:59:59-24:00", "1990-12-31T10:00:00+10:60", "1998-12-31T23:58:60Z", "2027-02-29T10:00:00Z"]);
   format("duration", ["P1W", "P4DT12H30M5S", "PT0.5S", "P1Y", "PT36H"], ["P1Y2W", "P1W2D", "P1WT1H", "P", "P1DT", "PT1D"]);
 });
+
+describe("multipleOf", () => {
+  it("is exact for decimals, and for very large and small numbers", () => {
+    for (const [of, good, bad] of [
+      [0.1, [0.3, 0.7, 1, 0, -0.3], [0.35]],
+      [0.01, [19.99, 4.35, 1e21], [19.995]],
+      [0.25, [8.75], [8.75000000000001]],
+      [1, [3, 1e300], [1e-20, 2.5]],
+      [1e-8, [0.00000012], [1.5e-9]],
+    ] as [number, number[], number[]][]) {
+      for (const n of good) expect(fits({ multipleOf: of }, n), `${n} of ${of}`).toBe(true);
+      for (const n of bad) expect(fits({ multipleOf: of }, n), `${n} of ${of}`).toBe(false);
+    }
+  });
+});

@@ -94,6 +94,18 @@ function isJwt(text: string): boolean {
 /** Formats that say how an app keeps a value, which no answer can break: OpenAPI's, and Pydantic's for a secret. */
 const NOTES = new Set(["int32", "int64", "float", "double", "password"]);
 
+/** Counted in whole numbers of the smallest decimal, as 0.3 / 0.1 is 2.9999999999999996 to a computer. */
+function isMultiple(value: number, of: number): boolean {
+  const parts = [value, of].map((n) => {
+    const [digits, exponent] = n.toExponential().split("e");
+    const [whole, decimals = ""] = digits.split(".");
+    return { digits: BigInt(whole + decimals), power: Number(exponent) - decimals.length };
+  });
+  const least = Math.min(...parts.map((p) => p.power));
+  const [a, b] = parts.map((p) => p.digits * 10n ** BigInt(p.power - least));
+  return a % b === 0n;
+}
+
 function isNetwork(text: string, isAddress: (text: string) => boolean, most: number): boolean {
   const [address, bits, ...more] = text.split("/");
   return isAddress(address) && !more.length && /^\d{1,3}$/.test(bits ?? "") && Number(bits) <= most;
@@ -317,9 +329,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
   }
   if (typeof value === "number") {
     if (typeof schema.multipleOf === "number") {
-      // 0.3 / 0.1 is 2.9999999999999996, so allow for how computers store decimals
-      const times = value / schema.multipleOf;
-      if (Math.abs(times - Math.round(times)) > 1e-9 * Math.max(1, Math.abs(times))) errors.push(`${path} is ${value}, not a multiple of ${schema.multipleOf}`);
+      if (!isMultiple(value, schema.multipleOf)) errors.push(`${path} is ${value}, not a multiple of ${schema.multipleOf}`);
     }
     if (typeof schema.minimum === "number" && value < schema.minimum) errors.push(`${path} is ${value}, below ${schema.minimum}`);
     if (typeof schema.maximum === "number" && value > schema.maximum) errors.push(`${path} is ${value}, above ${schema.maximum}`);
