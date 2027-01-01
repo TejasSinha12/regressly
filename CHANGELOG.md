@@ -20,6 +20,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- zod: a description given to an object before `.strict()`, `.extend()`, `.partial()` and the like is left out, since zod loses it there too.
+- zod objects: `.pick()`, `.omit()`, `.required()`, `.merge()`, `.safeExtend()`, `.keyof()`, `.loose()`, `.strip()`, `.catchall()` and `.and()` of two objects with different fields are read.
 - zod: `.catch("x")` is the default the model sees, and `.readonly()` is noted, as zod writes them. `.prefault()`, `.normalize()` and `.overwrite()` work too.
 - zod: `.startsWith()`, `.endsWith()` and `.includes()`, and a second `.regex()`, are in the schema as zod writes them. They were left out without a word. `.lowercase()` and `.uppercase()` work too. Checked against the output of zod 4.6.7.
 - Jinja prompts may be built on another template with `{% extends "base.j2" %}` and blocks of their own.

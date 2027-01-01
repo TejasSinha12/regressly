@@ -56,6 +56,8 @@ const SAFE = Number.MAX_SAFE_INTEGER;
 /** Methods that change nothing the model sees. */
 const NO_SCHEMA = new Set(["trim", "normalize", "overwrite", "toLowerCase", "toUpperCase", "refine", "superRefine", "transform", "brand", "finite", "safe"]);
 
+const NEW_OBJECT = new Set(["strict", "passthrough", "loose", "strip", "catchall", "partial", "required", "extend", "pick", "omit"]);
+
 export function zodToSchema(chain: ZodCall[], fail: (what: string) => never): ZodSchema {
   const calls = chain.filter((c) => c.method !== "coerce");
   const [base, ...rest] = calls;
@@ -380,6 +382,11 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
       const required = Array.isArray(key.enum) ? { required: key.enum.map(String) } : {};
       return new ZodSchema({ type: "object", propertyNames: key, additionalProperties: value, ...required });
     }
+    case "intersection": {
+      const [a, b] = [0, 1].map((k) => schemaArg(args[k], "each side of z.intersection()", fail));
+      if (a.schema.type !== "object" || b.schema.type !== "object") fail("z.intersection() of something that isn't two objects");
+      return intersection(a, b, fail);
+    }
     case "optional":
       return new ZodSchema(schemaArg(first, "z.optional()'s argument", fail).schema, true);
     case "nullable":
@@ -422,6 +429,8 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
   const { method, args = [] } = call;
   const schema = { ...s.schema };
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
+  // zod makes a new object for each of these, and a description or other notes given before them are gone
+  if (type === "object" && NEW_OBJECT.has(method)) for (const key of Object.keys(schema)) if (!["type", "properties", "required", "additionalProperties"].includes(key)) delete schema[key];
   const n = args[0];
   const num = (): number => (typeof n === "number" ? n : fail(`.${method}() needs a number written out in the file`));
   const changed = (to: Record<string, unknown>) => new ZodSchema(to, s.optional, false, s.defaulted);
@@ -514,6 +523,40 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       if (defaulted.length) out[DEFAULTED] = defaulted;
       return new ZodSchema(out, s.optional, false, s.defaulted);
     }
+    case "safeExtend":
+      return modify(s, { method: "extend", args }, fail);
+    case "merge":
+    case "and": {
+      const other = schemaArg(n, `.${method}()'s argument`, fail);
+      if (type !== "object" || other.schema.type !== "object") break;
+      return method === "merge" ? merged(s, other, fail) : intersection(s, other, fail);
+    }
+    case "pick":
+    case "omit":
+    case "required": {
+      if (type !== "object") break;
+      if (n === undefined ? method !== "required" : !isMap(n) || n instanceof ZodSchema) fail(`.${method}() needs its fields written out in the file, like { name: true }`);
+      const named = n === undefined ? Object.keys(schema.properties as object) : Object.keys(n as object).filter((k) => (n as Json)[k] === true);
+      const unknown = named.find((k) => !(k in (schema.properties as object)));
+      if (unknown) fail(`.${method}() of "${unknown}", which the object doesn't have (zod refuses it)`);
+      const fields = Object.entries(zodFields(s, fail)).filter(([k]) => method === "required" || named.includes(k) === (method === "pick"));
+      const all = fields.map(([k, field]) => [k, method === "required" && named.includes(k) ? new ZodSchema(field.schema) : field]);
+      return changed(withFields(schema, objectSchema(Object.fromEntries(all), fail).schema));
+    }
+    case "keyof":
+      if (type !== "object") break;
+      return new ZodSchema({ type: "string", enum: Object.keys(schema.properties as object) });
+    case "loose":
+      if (type !== "object") break;
+      return set("additionalProperties", {});
+    case "strip": {
+      if (type !== "object") break;
+      const { additionalProperties: _, ...rest } = schema as Record<string | symbol, unknown>;
+      return changed(rest as Json);
+    }
+    case "catchall":
+      if (type !== "object") break;
+      return set("additionalProperties", schemaArg(n, ".catchall()'s argument", fail).schema);
     case "nonempty":
       return set(type === "array" ? "minItems" : "minLength", 1);
     case "length": {
@@ -549,6 +592,26 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       return set("multipleOf", num());
   }
   return fail(`.${method}() is a zod method regressly can't copy yet${type ? ` (on a ${type})` : ""}`);
+}
+
+/** An object schema with other fields: its rule for unknown keys stays as it was. */
+function withFields(schema: Json, fields: Json): Json {
+  const { properties: _, required: __, [DEFAULTED]: ___, ...rest } = schema as Record<string | symbol, unknown>;
+  return { ...(rest as Json), ...fields };
+}
+
+/** a.merge(b): the fields of both, those of b first, and b's rule for unknown keys. */
+function merged(a: ZodSchema, b: ZodSchema, fail: (what: string) => never): ZodSchema {
+  const fields = objectSchema({ ...zodFields(a, fail), ...zodFields(b, fail) }, fail).schema;
+  return new ZodSchema({ ...fields, ...("additionalProperties" in b.schema ? { additionalProperties: b.schema.additionalProperties } : {}) });
+}
+
+/** a.and(b): zod 4.6 writes two plain objects as one. With a field in both, or more than fields in one, it writes an allOf. */
+function intersection(a: ZodSchema, b: ZodSchema, fail: (what: string) => never): ZodSchema {
+  const [left, right] = [zodFields(a, fail), zodFields(b, fail)];
+  const more = [a, b].some(({ schema }) => Object.keys(schema).some((k) => !["type", "properties", "required"].includes(k)));
+  if (more || Object.keys(left).some((k) => k in right)) fail("two zod objects joined with .and() that share a field or have more than fields");
+  return new ZodSchema(objectSchema({ ...left, ...right }, fail).schema);
 }
 
 /** A number limit. It replaces the other kind on the same side (`.gt(0)` on an int drops the safe-integer minimum). */
