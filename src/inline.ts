@@ -38,6 +38,8 @@ interface Body {
 
 const text = (t: Token | undefined) => (t && t.kind !== "string" ? t.text : undefined);
 const ROLES = new Set(["system", "user", "developer", "assistant"]);
+/** Who LangChain says a message is from, and the role that is. */
+const SPEAKERS: Record<string, string> = { system: "system", human: "user", user: "user", ai: "assistant", assistant: "assistant" };
 const NOT_METHODS = new Set(["if", "for", "while", "switch", "catch", "function", "return", "await", "new", "typeof", "with", "super"]);
 
 /** The functions and methods of a file, with the tokens of their bodies. */
@@ -150,6 +152,12 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
     }
     const key = word(tokens[i]);
     const mark = text(tokens[i + 1]);
+    // LangChain's ("system", "You are a planner.") in Python, and ["system", "You are a planner."] in JS
+    if (tokens[i].kind === "string" && mark === "," && text(tokens[i - 1]) === (language === "python" ? "(" : "[") && /^[[,(]$/.test(text(tokens[i - 2]) ?? "") && Object.hasOwn(SPEAKERS, key ?? "")) {
+      const start = textAt(i + 2);
+      if (start !== undefined) found.push({ root: around(i), key: SPEAKERS[key!], at: tokens[i + 2].start, text: start });
+      continue;
+    }
     if (!key || !/^[A-Za-z_$][\w$]*$/.test(key)) continue;
     let value = i + 2;
     if (mark === ":") {
@@ -181,6 +189,7 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
 export function inlinePlaces(source: string, name: string, language: Language): number[] {
   const dot = name.lastIndexOf(".");
   const [root, key] = dot < 0 ? [undefined, name] : [name.slice(0, dot), name.slice(dot + 1)];
-  if (!new RegExp(`\\b${key.replace(/\$/g, "\\$")}\\b`).test(source)) return [];
+  const written = [key, ...Object.keys(SPEAKERS).filter((word) => SPEAKERS[word] === key)].map((word) => word.replace(/\$/g, "\\$"));
+  if (!new RegExp(`\\b(?:${written.join("|")})\\b`).test(source)) return [];
   return inlinePrompts(source, language).filter((p) => p.root === root && p.key === key).map((p) => p.at);
 }

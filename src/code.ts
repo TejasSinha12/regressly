@@ -1138,7 +1138,9 @@ function readAt(source: string, name: string, path: string, language: Language, 
   }
   const { literal: first, next } = joined ?? joinLiterals(source, tokens, i, where, language, parens > 0);
   const dollars = !constant && language === "python" && wrappers.at(-1) === "Template" && (wrappers.at(-2) === "string" || stringTemplate(source));
-  let literal = constant ? first : dollars ? withDollarVars(first) : withTemplateVars(first, language, where, wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
+  // ChatPromptTemplate.from_messages([("system", "You translate to {language}.")])
+  const inChat = /\bfrom_?[mM]essages\b/.test(source) && /[([]\s*(["'])(?:system|human|user|ai|assistant)\1\s*,[\s(]*$/.test(source.slice(Math.max(0, first.start - 60), first.start));
+  let literal = constant ? first : dollars ? withDollarVars(first) : withTemplateVars(first, language, where, inChat || wrappers.some((w) => language === "js" ? w === "fromTemplate" : /^from_template$|PromptTemplate$/.test(w)) || (language === "python" && (tokens[next + 1] as Other | undefined)?.text === "format"));
   // "...".format(...) fills the same {name} placeholders; any other method or % means code builds the prompt
   const isDoc = language === "python" && /\bclass[ \t]+\w+\([^()]*\)\s*:\s*$/.test(source.slice(Math.max(0, literal.start - 200), literal.start));
   let template = isDoc ? cleandoc(literal.template) : wrappers.includes("dedent") ? dedent(literal.template) : literal.template;

@@ -164,3 +164,24 @@ class Editor(BaseModel):
     expect(() => extractPrompt(code, "Editor", "a.py")).toThrow('no function, variable or field called "Editor"');
   });
 });
+
+describe("LangChain's chat prompts", () => {
+  const py = `from langchain_core.prompts import ChatPromptTemplate
+TRANSLATE = ChatPromptTemplate.from_messages([
+    ("system", "You are a translator. Translate {text} to {language}. Answer as {{\\"text\\": ...}}."),
+    ("human", "{text}"),
+])
+PAIRS = [("size", "You are not a message, only a pair of texts in a list.")]
+`;
+  const js = `const chat = ChatPromptTemplate.fromMessages([
+  ["system", "You are a translator. Translate to {language}."],
+  ["human", "{text}"],
+]);
+`;
+  it("are called by their constant and the role", () => {
+    expect(inlinePrompts(py, "python").map((p) => `${p.root}.${p.key}`)).toEqual(["TRANSLATE.system", "TRANSLATE.user"]);
+    expect(extractPrompt(py, "TRANSLATE.system", "a.py").template).toBe('You are a translator. Translate {{text}} to {{language}}. Answer as {"text": ...}.');
+    expect(extractPrompt(js, "chat.system", "a.ts")).toMatchObject({ template: "You are a translator. Translate to {{language}}.", vars: ["language"] });
+    expect(extractPrompt(js, "chat.user", "a.ts").template).toBe("{{text}}");
+  });
+});
