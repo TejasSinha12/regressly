@@ -739,7 +739,7 @@ async function writeWorkflow() {
   for (const folder of folders) if (!(await exists(folder))) throw new UsageError(`No ${folder} here, and a workflow needs tests to run. Start with: regressly init`);
   // the project may be a folder of a bigger repo, whose workflows are all at its top
   const { top, prefix } = await repoOf();
-  const { text, files, secrets, local, apps } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
+  const { text, files, secrets, local, google, apps } = await githubWorkflow(folders, { model: config.model, judgeModel: config.judgeModel, file: config.file, prefix });
   // this workflow compares with the branch the pull request goes to, and an app can't be run as it was there
   if (apps.length) throw new UsageError(`init --ci can't write a workflow for tests that run your app (${apps[0]}). Save a baseline and give the action "compare: .regressly/baseline.json": https://github.com/TejasSinha12/regressly/blob/main/docs/models.md#your-whole-app`);
   const file = join(top, ".github/workflows/prompts.yml");
@@ -748,6 +748,7 @@ async function writeWorkflow() {
   await writeFile(file, text);
   console.log(`Wrote ${file}. It runs when a pull request changes the tests${files.length ? ` or one of the ${files.length} file${files.length === 1 ? "" : "s"} they read: ${files.slice(0, 8).join(", ")}${files.length > 8 ? ", ..." : ""}` : ""}.`);
   if (secrets.length) console.log(`Add ${secrets.join(", ").replace(/, (?=[^,]*$)/, " and ")} to the repo's secrets on GitHub: Settings, Secrets and variables, Actions.`);
+  if (google.length) console.log(`${google.join(" and ")} needs a login to Google Cloud: add a step with google-github-actions/auth before the regressly step, and "id-token: write" to permissions.`);
   if (local.length) console.log(`${local.join(" and ")} runs on your own machine, which GitHub can't reach: set a hosted model for the workflow with "args: --model <provider:model>".`);
 }
 

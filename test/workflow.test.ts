@@ -61,6 +61,16 @@ describe("regressly init --ci (built)", () => {
     expect(parse(await readFile(join(at, ".github/workflows/prompts.yml"), "utf8")).on.pull_request.paths).toEqual(["regressly/**", "app/totals/**", "one.mjs"]);
   });
 
+  it("installs Anthropic's package for a cloud, and says that Google needs a login", async () => {
+    const at = join(dir, "clouds");
+    await mkdir(join(at, "regressly"), { recursive: true });
+    await writeFile(join(at, "regressly/a.yaml"), "model: bedrock:us.anthropic.claude-haiku-5-5\njudge-model: vertex:claude-opus-5-5\nprompt: Hi\ncases: [{ expect: [{ judge: polite }] }]\n");
+    const out = await cli(at, "init", "--ci");
+    expect(out.stdout).toContain("Add AWS_BEARER_TOKEN_BEDROCK, AWS_REGION and ANTHROPIC_VERTEX_PROJECT_ID to");
+    expect(out.stdout).toContain("vertex:claude-opus-5-5 needs a login to Google Cloud");
+    expect(parse(await readFile(join(at, ".github/workflows/prompts.yml"), "utf8")).jobs.prompts.steps.at(-2)).toEqual({ run: "npm install --no-save @anthropic-ai/bedrock-sdk @anthropic-ai/vertex-sdk" });
+  });
+
   it("is written at the top of the repo for a project in a folder of it", async () => {
     await cli(join(dir, "mono/apps/bot"), "init", "--ci");
     const flow = parse(await readFile(join(dir, "mono/.github/workflows/prompts.yml"), "utf8"));

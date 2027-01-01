@@ -6,7 +6,10 @@ import { HOSTED } from "./providers.js";
 import { findSuiteFiles, parseSuite } from "./suite.js";
 
 /** The secrets each provider's key is kept in. A local Ollama has none, and can't be reached from GitHub's machines. */
-const KEYS: Record<string, string | string[]> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", azure: ["AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT"], ...Object.fromEntries(Object.entries(HOSTED).map(([kind, { key }]) => [kind, key])) };
+const KEYS: Record<string, string | string[]> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", azure: ["AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT"], bedrock: ["AWS_BEARER_TOKEN_BEDROCK", "AWS_REGION"], vertex: "ANTHROPIC_VERTEX_PROJECT_ID", ...Object.fromEntries(Object.entries(HOSTED).map(([kind, { key }]) => [kind, key])) };
+
+/** Anthropic's package for a cloud, which isn't part of regressly. */
+const packageOf = (model: string) => (model.startsWith("vertex:") ? "@anthropic-ai/vertex-sdk" : /^bedrock:.*anthropic\./.test(model) ? "@anthropic-ai/bedrock-sdk" : undefined);
 
 /** The line that says a workflow is ours to write again. */
 export const WRITTEN_BY = "# Written by: regressly init --ci.";
@@ -22,6 +25,8 @@ export interface Workflow {
   secrets: string[];
   /** Models that can't run there. */
   local: string[];
+  /** Models that need a login to Google Cloud, which is a step only the user can write. */
+  google: string[];
   /** Commands that run the app itself, which can't be compared with another branch. */
   apps: string[];
 }
@@ -53,6 +58,7 @@ export async function githubWorkflow(testFolders: string[], settings: { model?: 
   const files = [...read].filter((file) => !inFolders(file)).sort();
   const providers = [...new Set([...models].map((m) => m.split(":")[0]))];
   const secrets = providers.flatMap((p) => KEYS[p] ?? []);
+  const packages = [...new Set([...models].flatMap((m) => packageOf(m) ?? []))].sort();
   const paths = [...(settings.file ? [literal(settings.file)] : []), ...folders, ...[...appFolders].sort().map((f) => (f ? `${literal(f)}/**` : "**")), ...files.map(literal)].map((p) => literal(prefix) + p);
   const text = `# Tests the prompts on every pull request that can change an answer, and comments what got worse.
 ${WRITTEN_BY} Run it again after a test points at a new file, to update paths.
@@ -76,7 +82,7 @@ jobs:
           path: ${prefix}.regressly/cache
           key: regressly-\${{ github.head_ref }}-\${{ github.sha }}
           restore-keys: regressly-
-      - uses: TejasSinha12/regressly@main
+${packages.length ? `      - run: npm install --no-save ${packages.join(" ")} # Claude on a cloud needs it\n${prefix ? `        working-directory: ${prefix.replace(/\/$/, "")}\n` : ""}` : ""}      - uses: TejasSinha12/regressly@main
 ${prefix ? `        with: { working-directory: ${prefix.replace(/\/$/, "")} }\n` : ""}${secrets.length ? `        env:\n${secrets.map((s) => `          ${s}: \${{ secrets.${s} }}`).join("\n")}\n` : ""}`;
-  return { text, files, secrets, local: [...models].filter((m) => m.startsWith("ollama:")), apps: [...models].filter(isExec) };
+  return { text, files, secrets, local: [...models].filter((m) => m.startsWith("ollama:")), google: [...models].filter((m) => m.startsWith("vertex:")), apps: [...models].filter(isExec) };
 }
