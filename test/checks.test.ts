@@ -458,3 +458,14 @@ it("reads JSON in a fence on one line", () => {
   expect(run({ "json-field": { path: "a", equals: 1 } }, '```json {"a": 1}```').pass).toBe(true);
   expect(run({ json: true }, '```{"a": 1} or {"a": 2}```').pass).toBe(false);
 });
+
+it("ends-with takes one text or a list, before trailing spaces", () => {
+  expect(run({ "ends-with": "?" }, "Which order is it?\n").pass).toBe(true);
+  expect(run({ "ends-with": ["</answer>", "Bye."] }, "<answer>4</answer>").pass).toBe(true);
+  expect(run({ "ends-with": ["?", "!"] }, "I can look that up for you. Which order number do you have. Thanks")).toEqual({
+    check: 'ends-with "?" or "!"',
+    pass: false,
+    reason: 'answer ends with "der number do you have. Thanks", not "?" or "!"',
+  });
+  expect(() => parseCheck({ "ends-with": [] }, "t")).toThrow(/needs text or a list/);
+});

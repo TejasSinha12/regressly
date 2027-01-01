@@ -732,6 +732,17 @@
             }
           ]
         },
+        "ends-with": {
+          "description": "The answer ends with this text, or one of them.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "$ref": "#/definitions/texts"
+            }
+          ]
+        },
         "regex": {
           "description": "The answer matches this pattern, e.g. /order (number|id)/i.",
           "type": "string"
