@@ -556,7 +556,7 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       return text;
     }
     i = j + quote.length;
-    return unescape(body, raw);
+    return unescape(body, raw, language);
   }
 
   /** A template whose placeholders are all constants written out, `Max ${LIMIT} rows`, with them filled in. */
@@ -567,16 +567,16 @@ function readOwn(source: string, name: string, path: string, seen: Set<string>, 
       if (m[1] === undefined && !/^\$?\{$/.test(m[0])) {
         // an escape is part of the text; {{ and }} are one brace
         if (m[0].startsWith("\\")) continue;
-        text += unescape(body.slice(last, m.index), raw) + m[0][0];
+        text += unescape(body.slice(last, m.index), raw, language) + m[0][0];
       } else {
         const word = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(m[1] ?? "")?.[1];
         const filled = word && m[0].endsWith("}") ? constantText(word, from) : undefined;
         if (filled === undefined) fail(from, what);
-        text += unescape(body.slice(last, m.index), raw) + filled;
+        text += unescape(body.slice(last, m.index), raw, language) + filled;
       }
       last = m.index + m[0].length;
     }
-    return text + unescape(body.slice(last), raw);
+    return text + unescape(body.slice(last), raw, language);
   }
 
   /** A constant's value as a template writes it: text, or a number. Undefined for anything else. */

@@ -666,3 +666,24 @@ RULES = "Use numbers.\\n"
     expect(() => extractPrompt("function f(x) {\n  let p = 'You are kind.';\n  for (const y of x) {\n    p += y;\n  }\n  return p;\n}\n", "f", "a.js")).toThrow("returns p, not a string");
   });
 });
+
+describe("escapes in a string", () => {
+  const read = (code: string, path: string) => extractPrompt(`P = ${code}\n`, "P", path).template;
+
+  it("are the signs they stand for, in both languages", () => {
+    for (const path of ["a.py", "a.ts"]) {
+      expect(read(String.raw`"Don\u2019t. \u2022 caf\xe9\tend \\ \"ok\""`, path)).toBe("Don’t. • café\tend \\ \"ok\"");
+    }
+    expect(read(String.raw`"\U0001F600 \101 \N{BULLET} {x}"`, "a.py")).toBe("😀 A • {{x}}");
+    expect(read(String.raw`f"\u2022 {x}"`, "a.py")).toBe("• {{x}}");
+    expect(read(String.raw`"\u{1F600}"`, "a.ts")).toBe("😀");
+    expect(read("`\\u2022 ${x} \\${y}`", "a.ts")).toBe("• {{x}} ${y}");
+  });
+
+  it("keep their backslash in Python when it means nothing, and lose it in JS", () => {
+    expect(read(String.raw`"\d \$ \*"`, "a.py")).toBe(String.raw`\d \$ \*`);
+    expect(read(String.raw`"\d \$ \*"`, "a.ts")).toBe("d $ *");
+    expect(read("String.raw`\\d \\u2022 ${x}`", "a.ts")).toBe(String.raw`\d \u2022 {{x}}`);
+    expect(read(String.raw`r"\d \u2022"`, "a.py")).toBe(String.raw`\d \u2022`);
+  });
+});

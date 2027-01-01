@@ -135,28 +135,26 @@ function plainVar(name: string, so: Template): string {
   return `{{${name}}}`;
 }
 
-export function unescape(body: string, raw: boolean): string {
+/** The signs people write by name in Python, "\N{BULLET}". The full list has 150,000. */
+const NAMED: Record<string, string> = { BULLET: "•", "EM DASH": "—", "EN DASH": "–", "HORIZONTAL ELLIPSIS": "…", "NO-BREAK SPACE": "\u00a0", "ZERO WIDTH SPACE": "\u200b", "LEFT SINGLE QUOTATION MARK": "‘", "RIGHT SINGLE QUOTATION MARK": "’", "LEFT DOUBLE QUOTATION MARK": "“", "RIGHT DOUBLE QUOTATION MARK": "”", "RIGHTWARDS ARROW": "→", "DEGREE SIGN": "°", "CHECK MARK": "✓", "EURO SIGN": "€" };
+
+const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v" };
+
+/** What an escape in a string stands for: \n, \u2019, \x41, and \101 in Python. An unknown one keeps its backslash in Python, and loses it in JS. */
+export function unescape(body: string, raw: boolean, language: Language = "python"): string {
   if (raw) return body;
-  return body.replace(/\\(\r?\n|.)/g, (_, c: string) => {
-    switch (c) {
-      case "n":
-        return "\n";
-      case "t":
-        return "\t";
-      case "r":
-        return "\r";
-      case "\\":
-      case "'":
-      case '"':
-      case "`":
-      case "$":
-      case "{":
-      case "}":
-        return c;
-      default:
-        // a backslash at the end of a line continues the string
-        return c === "\n" || c === "\r\n" ? "" : "\\" + c;
-    }
+  const python = language === "python";
+  const code = python ? /\\(?:(\r?\n)|x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|N\{([^{}]+)\}|([0-7]{1,3})|(.))/g : /\\(?:(\r?\n)|x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]{1,6})\}|(?!)()|(0)(?!\d)|(.))/g;
+  return body.replace(code, (whole, line?: string, x?: string, u?: string, long?: string, named?: string, octal?: string, c?: string) => {
+    // a backslash at the end of a line continues the string
+    if (line) return "";
+    const hex = x ?? u ?? long;
+    if (hex !== undefined) return parseInt(hex, 16) > 0x10ffff ? whole : String.fromCodePoint(parseInt(hex, 16));
+    if (named !== undefined) return NAMED[named.toUpperCase()] ?? whole;
+    if (octal !== undefined) return String.fromCharCode(parseInt(octal, 8));
+    if (Object.hasOwn(ESCAPES, c!)) return ESCAPES[c!]!;
+    if (!python) return c!;
+    return c === "a" ? "\x07" : /[\\'"]/.test(c!) ? c! : whole;
   });
 }
 
@@ -205,10 +203,10 @@ function pythonTemplate(body: string, raw: boolean, fString: boolean): Pick<Lite
 }
 
 /** Turn a JS template literal body into a regressly template: ${name} is a placeholder. */
-function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" | "vars" | "filled"> {
+function jsTemplate(body: string, backtick: boolean, raw: boolean): Pick<Literal, "template" | "vars" | "filled"> {
   const vars: string[] = [];
   const filled: Record<string, string> = {};
-  if (!backtick) return { template: unescape(body, false), vars, filled };
+  if (!backtick) return { template: unescape(body, raw, "js"), vars, filled };
   let out = "";
   let last = 0;
   // ${...} with no nested braces; the tokenizer already matched nested ones
@@ -225,7 +223,7 @@ function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" |
         else if (body[j] === "}") depth--;
       }
       const inside = body.slice(i + 2, j - 1).trim();
-      out += unescape(body.slice(last, i), false);
+      out += unescape(body.slice(last, i), raw, "js");
       if (IDENT.test(inside)) {
         const so = { template: out, vars, filled };
         const placeholder = plainVar(inside, so);
@@ -237,7 +235,7 @@ function jsTemplate(body: string, backtick: boolean): Pick<Literal, "template" |
       i = j - 1;
     }
   }
-  out += unescape(body.slice(last), false);
+  out += unescape(body.slice(last), raw, "js");
   return { template: out, vars, filled };
 }
 
@@ -338,7 +336,7 @@ export function tokenize(source: string, language: Language, from = 0, to = sour
       }
     } else if (c === "'" || c === '"' || c === "`") {
       const end = endOf(source, i, c, language);
-      tokens.push({ kind: "string", start: i, end, ...jsTemplate(source.slice(i + 1, end - 1), c === "`") });
+      tokens.push({ kind: "string", start: i, end, ...jsTemplate(source.slice(i + 1, end - 1), c === "`", c === "`" && /\bString\s*\.\s*raw\s*$/.test(source.slice(Math.max(0, i - 20), i))) });
       i = end;
       continue;
     }

@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- A prompt with `\u2019`, `\xe9` or `\N{BULLET}` in the code is tested with the sign it stands for. The model was sent the escape itself, which is not what the app sends.
 - Read a prompt a function puts together with `+=`, when every call adds the same parts.
 - Read the messages of a LangChain chat prompt: `{ file: app.py, name: TRANSLATE.system }` for `ChatPromptTemplate.from_messages([("system", "...")])`, in Python and JS.
 - Read a Python prompt filled with `%`: `"Write about %s in %(lang)s." % ...` has its values as vars.
