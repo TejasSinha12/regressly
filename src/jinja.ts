@@ -85,8 +85,30 @@ function piecesOf(template: string, blocks: Blocks): Piece[] {
     if (part) pieces.push({ kind: "text", text: part });
   };
   for (const m of source.matchAll(TAG)) {
+    // what stands between raw and endraw is text, whatever tags it seems to have
+    if (m.index < from) continue;
     const isTag = m[7] === undefined;
     text(m.index, [m[1], m[4], m[6]].includes("-"), !!blocks.lstrip && isTag && m[1] !== "+");
+    if (m[2]?.trim() === "raw") {
+      const begin = m.index + m[0].length;
+      const end = /\{%([-+]?)\s*endraw\s*([-+]?)%\}/g;
+      end.lastIndex = begin;
+      const close = end.exec(source);
+      if (!close) throw new JinjaError("a template with a {% raw %} that has no {% endraw %}");
+      let inside = source.slice(begin, close.index);
+      if (m[3] === "-") inside = inside.trimStart();
+      if (close[1] === "-") inside = inside.trimEnd();
+      else if (blocks.lstrip && close[1] !== "+") inside = inside.replace(/(^|\n)[^\S\n]+$/, "$1");
+      if (inside) pieces.push({ kind: "text", text: inside });
+      from = end.lastIndex;
+      trimNext = close[2] === "-";
+      starts = false;
+      if (blocks.trim && !close[2] && source[from] === "\n") {
+        from++;
+        starts = true;
+      }
+      continue;
+    }
     if (m[2] !== undefined) pieces.push({ kind: "tag", text: m[2].trim() });
     if (m[7] !== undefined) pieces.push({ kind: "value", text: m[7].trim() });
     from = m.index + m[0].length;

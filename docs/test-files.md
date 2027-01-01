@@ -44,7 +44,8 @@ kept as Jinja does by default. When the app's Jinja `Environment` sets `trim_blo
 gets empty lines the app doesn't send: `jinja: { trim-blocks: true, lstrip-blocks: true }`. `regressly scan` prints
 this for you when it finds the settings in the code. `{% include "system/rules.md" %}`
 is read from the file's own folder or one above it. `{{ tone if tone else "calm" }}`, `{% set who = name ~ "!" %}`
-(also with a list or a map) and `words[tone]` are filled in too. A file with macros or `{% extends %}` is refused: test its
+(also with a list or a map) and `words[tone]` are filled in too, and
+`{% raw %}` keeps its part as written. A file with macros or `{% extends %}` is refused: test its
 finished text.
 
 For a prompt in a **YAML or JSON config file**, name the keys that lead to it. CrewAI keeps its prompts this way:

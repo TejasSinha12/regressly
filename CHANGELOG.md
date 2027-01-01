@@ -18,6 +18,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   `regressly import` brings them over from promptfoo.
 - Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
   instead of with whatever its checks made of half an answer.
+- A Jinja prompt can have `{% raw %}`, for a part that shows the model `{{ }}` itself.
 - A Jinja prompt can use the filters `title`, `capitalize`, `replace`, `first`, `last`, `string` and `safe`.
 - A Jinja prompt can use `{{ tone | default("calm", true) }}`, which also fills in for an empty value, and `d`, its short name.
 - A Jinja prompt can use `{{ order | tojson(indent=2) }}`, and give the other filters' arguments by name.

@@ -149,3 +149,21 @@ describe("what a filter is given", () => {
     expect(() => asJinja("{% if a | tojson(size=2) %}A{% endif %}")).toThrow("{% if a | tojson(size=2) %}");
   });
 });
+
+describe("{% raw %} in a Jinja prompt", () => {
+  const filled = (text: string, blocks = {}) => fillJinja(asJinja(text, undefined, undefined, blocks), { name: "Ada" }).text;
+
+  it("keeps what is inside as it is written", () => {
+    expect(filled("{{ name }}: {% raw %}{{ name }} {% if %} {# x #}{% endraw %} {{ name }}")).toBe("Ada: {{ name }} {% if %} {# x #} Ada");
+    expect(jinjaVars("{% raw %}{{ a }}{% endraw %}{{ b }}{% raw %}{{ c }}{% endraw %}")).toEqual(["b"]);
+  });
+
+  it("minds the white space signs and settings", () => {
+    expect(filled("A {%- raw -%} {{ x }} {%- endraw -%} B")).toBe("A{{ x }}B");
+    expect(filled("{% raw %}\n{{ x }}\n{% endraw %}\nB", { trim: true })).toBe("\n{{ x }}\nB");
+  });
+
+  it("must end", () => {
+    expect(() => asJinja("{% raw %}{{ a }}")).toThrow("no {% endraw %}");
+  });
+});
