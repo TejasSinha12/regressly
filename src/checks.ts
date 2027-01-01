@@ -563,7 +563,8 @@ const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scrip
 export function countWords(text: string): number {
   let count = 0;
   for (const part of text.split(/\s+/)) {
-    if (!part) continue;
+    // the dash of a bullet, a # or an emoji is no word
+    if (!/[\p{L}\p{N}]/u.test(part)) continue;
     // Chinese, Japanese and Thai have no spaces, so a whole paragraph would count as one word
     if (NO_SPACES.test(part)) count += [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(part)].filter((s) => s.isWordLike).length;
     else count++;

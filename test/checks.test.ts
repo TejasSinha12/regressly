@@ -165,6 +165,7 @@ group("checks", () => {
   it("word limits", () => {
     expect(countWords("  one two\nthree ")).toBe(3);
     expect(countWords("")).toBe(0);
+    expect(countWords("## Plan\n- one\n* two — three 👍 & 4")).toBe(5);
     expect(run({ "max-words": 2 }, "one two three").reason).toBe("answer has 3 words (max 2)");
     expect(run({ "min-words": 2 }, "one two three").pass).toBe(true);
     expect(run({ "max-sentences": 1 }, "One. Two is long. Three.").reason).toBe('answer has 3 sentences (max 1); the first one too many: "Two is long."');
@@ -327,7 +328,7 @@ group("words in languages without spaces", () => {
     expect(countWords("返金は三十日以内に可能です")).toBeGreaterThan(4);
     expect(countWords("คืนเงินได้ภายในสามสิบวัน")).toBeGreaterThan(3);
     expect(run({ "max-words": 3 }, "我们提供三十天内的退款服务").pass).toBe(false);
-    expect(countWords("Refunds take 30 days - well-known, isn't it?")).toBe(8);
+    expect(countWords("Refunds take 30 days - well-known, isn't it?")).toBe(7);
   });
 });
 
