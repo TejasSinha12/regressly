@@ -142,6 +142,29 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
     while (text(tokens[n]) === "(") n++;
     return tokens[n]?.kind === "string" || (language === "js" && text(tokens[n]) === "[" && isJoined(tokens, n)) ? tokens[n].start : undefined;
   };
+  // the role of the message whose content starts at token `i`
+  const roleBefore = (i: number) => {
+    let back = i - 1;
+    while (back > i - 4 && /^(?:,|as|const)$/.test(text(tokens[back]) ?? "")) back--;
+    const role = word(tokens[back]);
+    return role && ROLES.has(role) && word(tokens[back - 2]) === "role" ? role : undefined;
+  };
+  // the key of the list of blocks that the "text" at token `i` is in, or the role when that is the content of a message
+  const blockOwner = (i: number) => {
+    let at = i - 1;
+    for (let depth = 0; at >= 0 && at > i - 2000; at--) {
+      const t = text(tokens[at]);
+      if (t === "[" && depth === -1) break;
+      if (t === "}" || t === ")" || t === "]") depth++;
+      else if (t === "{" || t === "(" || t === "[") depth--;
+      // the block itself is open, and nothing around it but the list
+      if (depth < -1) return undefined;
+    }
+    const block = tokens.slice(at + 1, i + 40).findIndex((t, n, all) => word(t) === "type" && text(all[n + 1]) === ":" && word(all[n + 2]) === "text");
+    const named = word(tokens[at - 2]);
+    if (text(tokens[at]) !== "[" || block < 0 || !/^[:=]$/.test(text(tokens[at - 1]) ?? "") || !named) return undefined;
+    return named === "content" ? roleBefore(at - 2) : named === "system" ? named : undefined;
+  };
   for (let i = 0; i + 2 < tokens.length; i++) {
     if (text(tokens[i - 1]) === "class") {
       // class Polish(dspy.Signature): """..."""
@@ -169,15 +192,17 @@ export function inlinePrompts(source: string, language: Language): InlinePrompt[
     const start = textAt(value);
     if (start === undefined) continue;
     const root = around(i);
+    // system: [{ type: "text", text: "You are ..." }], as Claude takes it to cache the prompt: the text is the system prompt
+    const owner = key === "text" ? blockOwner(i) : undefined;
+    if (owner !== undefined) {
+      found.push({ root, key: owner, at: tokens[value].start, text: start });
+      continue;
+    }
     // { role: "system", content: "..." }, also with "as const" after the role
-    if (key === "content") {
-      let back = i - 1;
-      while (back > i - 4 && /^(?:,|as|const)$/.test(text(tokens[back]) ?? "")) back--;
-      const role = word(tokens[back]);
-      if (role && ROLES.has(role) && word(tokens[back - 2]) === "role") {
-        found.push({ root, key: role, at: tokens[value].start, text: start });
-        continue;
-      }
+    const role = key === "content" ? roleBefore(i) : undefined;
+    if (role) {
+      found.push({ root, key: role, at: tokens[value].start, text: start });
+      continue;
     }
     found.push({ root, key, at: tokens[value].start, text: start });
   }

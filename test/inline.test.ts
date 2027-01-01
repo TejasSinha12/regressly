@@ -185,3 +185,27 @@ PAIRS = [("size", "You are not a message, only a pair of texts in a list.")]
     expect(extractPrompt(js, "chat.user", "a.ts").template).toBe("{{text}}");
   });
 });
+
+describe("a prompt given as blocks of text", () => {
+  const ts = `export async function run(q: string) {
+  return client.messages.create({
+    system: [
+      { type: "text", text: "You are a planner. Answer in one line.", cache_control: { type: "ephemeral" } },
+      { type: "text", text: \`The rules: \${RULES}\` },
+    ],
+    messages: [{ role: "user", content: [{ type: "image", source: img }, { type: "text", text: \`Plan this: \${q}\` }] }],
+  });
+}
+const button = { label: [{ kind: "x", text: "Press me." }] };
+`;
+  const py = 'def run(q):\n    return client.messages.create(system=[{"type": "text", "text": "You are a planner.", "cache_control": {"type": "ephemeral"}}], messages=[{"role": "user", "content": [{"type": "text", "text": f"Plan this: {q}"}]}])\n';
+
+  it("is called by what the blocks are given as", () => {
+    expect(inlinePrompts(ts, "js").filter((p) => p.root === "run" && !/^(?:type|role)$/.test(p.key)).map((p) => p.key)).toEqual(["system", "system", "user"]);
+    expect(extractPrompt(ts, "run.system", "a.ts")).toMatchObject({ template: "You are a planner. Answer in one line.", returns: 2 });
+    expect(extractPrompt(ts, "run.system", "a.ts", 2).template).toBe("The rules: {{RULES}}");
+    expect(extractPrompt(ts, "run.user", "a.ts").template).toBe("Plan this: {{q}}");
+    expect(inlinePrompts(ts, "js").filter((p) => p.root === "button").map((p) => p.key)).toEqual(["kind", "text"]);
+    expect([extractPrompt(py, "run.system", "a.py").template, extractPrompt(py, "run.user", "a.py").template]).toEqual(["You are a planner.", "Plan this: {{q}}"]);
+  });
+});
