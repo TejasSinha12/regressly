@@ -1,4 +1,4 @@
-import { formatToolCall, plain, type CheckResult } from "./checks.js";
+import { cutAt, formatToolCall, plain, type CheckResult } from "./checks.js";
 import type { Comparison, SuiteChange } from "./compare.js";
 import type { RunResult } from "./run.js";
 
@@ -23,8 +23,7 @@ export function formatMs(ms: number): string {
 }
 
 export function shorten(text: string, max = 100): string {
-  const one = plain(text).replace(/\s+/g, " ").trim();
-  return one.length > max ? one.slice(0, max - 1) + "…" : one;
+  return cutAt(plain(text).replace(/\s+/g, " ").trim(), max);
 }
 
 /**

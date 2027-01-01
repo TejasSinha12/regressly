@@ -690,9 +690,11 @@ export function plain(text: string): string {
   return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "");
 }
 
+/** The first `max` characters of a text. An emoji is two of them, and half of one shows as a broken character. */
+export const cutAt = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "")}…` : text);
+
 function shorten(text: string, max = 60) {
-  const one = plain(text).replace(/\s+/g, " ").trim();
-  return one.length > max ? one.slice(0, max - 1) + "…" : one;
+  return cutAt(plain(text).replace(/\s+/g, " ").trim(), max);
 }
 
 /** How a person reads a number of items: "3 items or more", "1 to 5 items". */

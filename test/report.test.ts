@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../src/compare.js";
-import { formatCost, formatMarkdown, formatRun } from "../src/report.js";
+import { formatCost, formatMarkdown, formatRun, shorten } from "../src/report.js";
 import type { CaseResult, RunResult } from "../src/run.js";
 
 const kase = (name: string, pass: boolean, reason?: string): CaseResult => ({
@@ -99,4 +99,9 @@ describe("several checks that fail for one reason", () => {
     expect(formatRun(runOf([broken]))).toContain("✗ ticket\n      - answer is not valid JSON (2 checks)\n      - answer has 9 words (max 5)\n\n");
     expect(formatMarkdown(runOf([broken]))).toContain("  - `answer is not valid JSON (2 checks)`\n  - `answer has 9 words (max 5)`\n\n");
   });
+});
+
+it("never cuts an emoji in half", () => {
+  for (const at of [7, 8, 9]) expect(shorten(`${"a".repeat(at)}🎉🎉🎉`, 10)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  expect(shorten("aaaaaaaa🎉🎉🎉", 10)).toBe("aaaaaaaa…");
 });
