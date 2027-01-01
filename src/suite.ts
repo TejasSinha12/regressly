@@ -569,7 +569,8 @@ function oneTool(entry: unknown, at: string): Tool {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(t.name)) throw new SuiteError(`${at}: tool name "${t.name}" may only use letters, digits, _ and -, up to 64 characters`);
   // OpenAI's Responses API has type: function beside the name; Claude's own word for such a tool is custom
   const plain = t.type === "function" || t.type === "custom";
-  const extra = Object.keys(t).filter((k) => !(k === "type" && plain) && !["name", "description", "input_schema", "parameters", "strict"].includes(k));
+  // Claude's prompt caching and streaming settings change the price and the speed of a call, not what the model is asked
+  const extra = Object.keys(t).filter((k) => !(k === "type" && plain) && !["name", "description", "input_schema", "parameters", "strict", "cache_control", "eager_input_streaming"].includes(k));
   if (extra.length) throw new SuiteError(`${at} ("${t.name}"): unknown field ${extra.map((k) => `"${k}"`).join(", ")}; ${TOOL_SHAPE}`);
   if (t.description !== undefined && typeof t.description !== "string") throw new SuiteError(`${at} ("${t.name}"): "description" must be text`);
   const schema = t.input_schema ?? t.parameters ?? { type: "object", properties: {} };

@@ -18,6 +18,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   `regressly import` brings them over from promptfoo.
 - Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
   instead of with whatever its checks made of half an answer.
+- Fixed: a Claude tool with `cache_control` on it, as apps with prompt caching write it, was refused.
 - Fixed: `no-new: links` and `links-to` did not see a bare link to another country's site, such as `acme.co.uk` or `acme.com.au`.
 - `no-new: numbers` knows a time in another spelling: `9:00 AM` and `17:00` in the answer are fine for `9am-5pm` in the prompt.
 - `no-new: numbers` reads `twenty-four`, `third` and `dozen` in the prompt: a correct `24` in the answer was called made up.

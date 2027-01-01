@@ -541,3 +541,10 @@ describe("app-files", () => {
     expect(() => files("{ file: a }")).toThrow(/"app-files" must be a file or folder/);
   });
 });
+
+it("takes a Claude tool with its prompt caching setting", () => {
+  const tools = (more: string) => parseSuite(`model: f:a\nprompt: hi\ntools: [{ name: g, ${more} input_schema: { type: object, properties: {} } }]\ncases: [{ name: a, expect: [{ contains: a }] }]`, "t.yaml").tools;
+  expect(tools("cache_control: { type: ephemeral },")).toEqual(tools(""));
+  // examples are part of what the model reads, so leaving them out silently would test another tool
+  expect(() => tools("input_examples: [{}],")).toThrow(/unknown field "input_examples"/);
+});
