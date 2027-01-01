@@ -688,3 +688,9 @@ describe("escapes in a string", () => {
     expect(read(String.raw`r"\d \u2022"`, "a.py")).toBe(String.raw`\d \u2022`);
   });
 });
+
+it("reads a getter and an overridden method of a class", () => {
+  const source = "export class Agent extends Base {\n  get system() {\n    return `You are ${this.name}. Be short.`;\n  }\n  protected override intro(x: string): string {\n    return `Hello ${x}, ask me.`;\n  }\n  override readonly title = \"Write a title.\";\n}\n";
+  const text = (name: string) => extractPrompt(source, name, "a.ts").template;
+  expect([text("system"), text("Agent.system"), text("Agent.intro"), text("title")]).toEqual(["You are {{name}}. Be short.", "You are {{name}}. Be short.", "Hello {{x}}, ask me.", "Write a title."].map((t) => t.replace("{{name}}", "{{this_name}}")));
+});

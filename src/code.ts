@@ -409,8 +409,8 @@ const DEFINITIONS: Record<Language, [before: string, after: string, isFunction: 
   js: [
     ["(?:^|[\\s;])(?:async[ \\t]+)?function\\*?[ \\t]+", "[ \\t]*[(<]", true],
     ["(?:^|[\\s;(])(?:export[ \\t]+)?(?:const|let|var)[ \\t]+", "\\b[^=\\n]*=(?!=)", false],
-    ["^[ \\t]*(?:(?:public|private|protected|static|readonly|async)[ \\t]+)*", "[ \\t]*\\([^)]*\\)[^{\\n]*\\{", true],
-    ["^[ \\t]*(?:(?:public|private|protected|static|readonly)[ \\t]+)*[\"']?", "[\"']?[ \\t]*[:=](?!=)", false],
+    ["^[ \\t]*(?:(?:public|private|protected|static|readonly|async|override|get)[ \\t]+)*", "[ \\t]*\\([^)]*\\)[^{\\n]*\\{", true],
+    ["^[ \\t]*(?:(?:public|private|protected|static|readonly|override)[ \\t]+)*[\"']?", "[\"']?[ \\t]*[:=](?!=)", false],
   ],
 };
 const DEFINED = Object.fromEntries(
@@ -1435,7 +1435,7 @@ function namedOf(source: string, name: string, language: Language): { index: num
   return method?.isFunction ? method : undefined;
 }
 
-const BEFORE_NAME = /(?<=^[ \t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|def|function\*?)[ \t]+)*["']?)/my;
+const BEFORE_NAME = /(?<=^[ \t]*(?:(?:export|const|let|var|async|static|public|private|protected|readonly|override|get|def|function\*?)[ \t]+)*["']?)/my;
 const AFTER_NAME = /["']?[ \t]*(?:[:(]|=(?!=))/my;
 
 const holders = { source: "", names: [] as string[] };

@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- Read a prompt in a getter (`get system() { ... }`) or an `override` method of a TypeScript class.
 - `cases: { file: shared.yaml }` reads cases from a YAML file, so test files for several prompts can share them.
 - The JUnit report drops the color codes of an app's output whole, instead of leaving `[31m` in the text.
 - Import from promptfoo: `not-starts-with` becomes the check of that name, and `g-eval` becomes `judge`.

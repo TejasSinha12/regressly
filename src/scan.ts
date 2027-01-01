@@ -224,9 +224,9 @@ function candidates(source: string, path: string): string[] {
       : [
           /(?:^|[\s;])(?:async[ \t]+)?function\*?[ \t]+([A-Za-z_$][\w$]*)/gm,
           /(?:^|[\s;(])(?:export[ \t]+)?(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)\b[^=\n]*=(?!=)/gm,
-          /^[ \t]*(?:(?:public|private|protected|static|readonly|async)[ \t]+)*([A-Za-z_$][\w$]*)[ \t]*\([^)\n]*\)[^{\n;]*\{/gm,
+          /^[ \t]*(?:(?:public|private|protected|static|readonly|async|override|get)[ \t]+)*([A-Za-z_$][\w$]*)[ \t]*\([^)\n]*\)[^{\n;]*\{/gm,
           /^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class[ \t]+([A-Za-z_$][\w$]*)[ \t]+extends\b/gm,
-          /^[ \t]*(?:(?:public|private|protected|static|readonly)[ \t]+)*["']?([A-Za-z_$][\w$]*)["']?[ \t]*[:=](?!=)/gm,
+          /^[ \t]*(?:(?:public|private|protected|static|readonly|override)[ \t]+)*["']?([A-Za-z_$][\w$]*)["']?[ \t]*[:=](?!=)/gm,
         ];
   const names: string[] = [];
   for (const pattern of patterns) for (const m of source.matchAll(pattern)) if (!names.includes(m[1])) names.push(m[1]);
