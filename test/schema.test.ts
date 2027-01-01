@@ -227,3 +227,26 @@ describe("if, then and else", () => {
     expect(() => validateSchema({ if: {}, then: { typ: "string" } })).toThrow(/schema.then uses "typ"/);
   });
 });
+
+describe("the formats of zod, Pydantic and OpenAPI", () => {
+  const fits = (format: string, value: unknown) => {
+    validateSchema({ format });
+    return !schemaErrors({ format }, value).length;
+  };
+
+  it("checks a phone number, a network and encoded text", () => {
+    expect(["+14155552671", "4155552671"].map((v) => fits("e164", v))).toEqual([true, false]);
+    expect(["10.0.0.0/8", "10.0.0.0", "10.0.0.0/33"].map((v) => fits("cidrv4", v))).toEqual([true, false, false]);
+    expect(["::1/128", "::1/129"].map((v) => fits("cidrv6", v))).toEqual([true, false]);
+    expect(["aGk=", "aGk", "a b="].map((v) => fits("base64", v))).toEqual([true, false, false]);
+    expect(["/help?a=1", "two words"].map((v) => fits("uri-reference", v))).toEqual([true, false]);
+    expect(["^a+$", "(a"].map((v) => fits("regex", v))).toEqual([true, false]);
+    expect(["7c9e6679-7425-40de-944b-e07fc1f90ae7", "7c9e6679-7425-10de-944b-e07fc1f90ae7"].map((v) => fits("uuid4", v))).toEqual([true, false]);
+  });
+
+  it("takes those that only say how a value is kept", () => {
+    expect(fits("double", 1.5)).toBe(true);
+    expect(fits("password", "x")).toBe(true);
+    expect(() => validateSchema({ type: "string", contentEncoding: "base64" })).not.toThrow();
+  });
+});

@@ -18,6 +18,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   `regressly import` brings them over from promptfoo.
 - Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
   instead of with whatever its checks made of half an answer.
+- `json-schema` knows more formats that zod, Pydantic and OpenAPI write: `e164`, `cidrv4`, `cidrv6`, `base64`, `base64url`, `uri-reference`,
+  `regex`, `uuid4`, and `int32`, `double` and the like, which say nothing about the answer.
 - `json-schema` takes `if`, `then` and `else`: "a refund needs an amount, anything else needs a reason".
 - Fixed: naming a test file twice, once as `./tests/a.yaml`, stopped the run with "both called".
 - Fixed: a Claude tool with `cache_control` on it, as apps with prompt caching write it, was refused.

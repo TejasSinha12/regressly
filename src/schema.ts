@@ -17,7 +17,7 @@ const KEYWORDS = new Set([
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
   "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
-  "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator",
+  "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType",
 ]);
 
 /** A real calendar day, so 2026-02-30 is not a date. */
@@ -41,7 +41,31 @@ const FORMATS: Record<string, (text: string) => boolean> = {
   uuid: (text) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(text),
   ipv4: isIPv4,
   ipv6: isIPv6,
+  // what zod 4 and Pydantic write besides JSON Schema's own
+  "uri-reference": (text) => !/\s/.test(text),
+  e164: (text) => /^\+[1-9]\d{6,14}$/.test(text),
+  base64: (text) => text.length % 4 === 0 && /^[A-Za-z\d+/]*={0,2}$/.test(text),
+  base64url: (text) => /^[\w-]*={0,2}$/.test(text),
+  cidrv4: (text) => isNetwork(text, isIPv4, 32),
+  cidrv6: (text) => isNetwork(text, isIPv6, 128),
+  regex: isRegex,
+  uuid4: (text) => /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(text),
 };
+/** Formats that say how an app keeps a value, which no answer can break: OpenAPI's, and Pydantic's for a secret. */
+const NOTES = new Set(["int32", "int64", "float", "double", "password"]);
+
+function isNetwork(text: string, isAddress: (text: string) => boolean, most: number): boolean {
+  const [address, bits, ...more] = text.split("/");
+  return isAddress(address) && !more.length && /^\d{1,3}$/.test(bits ?? "") && Number(bits) <= most;
+}
+
+function isRegex(text: string): boolean {
+  try {
+    return !!regexOf(text);
+  } catch {
+    return false;
+  }
+}
 
 function typeOf(value: unknown): string {
   if (value === null) return "null";
@@ -146,7 +170,7 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (schema.$ref !== undefined && !resolveRef(schema.$ref, root as Schema)) {
     throw new SchemaError(`${path}: "$ref" points to ${JSON.stringify(schema.$ref)}, which is not in this schema. Write it like "#/$defs/Address"`);
   }
-  if (schema.format !== undefined && !(typeof schema.format === "string" && Object.hasOwn(FORMATS, schema.format))) {
+  if (schema.format !== undefined && !(typeof schema.format === "string" && (Object.hasOwn(FORMATS, schema.format) || NOTES.has(schema.format)))) {
     throw new SchemaError(`${path}: unknown format ${JSON.stringify(schema.format)}. Formats: ${Object.keys(FORMATS).join(", ")}`);
   }
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
@@ -243,7 +267,7 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
     if (typeof schema.maxLength === "number" && length > schema.maxLength) errors.push(`${path} is ${length} characters, longer than ${schema.maxLength}`);
     if (typeof schema.pattern === "string" && !regexOf(schema.pattern).test(value)) errors.push(`${path} does not match /${schema.pattern}/`);
   }
-  if (typeof value === "string" && typeof schema.format === "string" && !FORMATS[schema.format]?.(value)) {
+  if (typeof value === "string" && typeof schema.format === "string" && !NOTES.has(schema.format) && !FORMATS[schema.format]?.(value)) {
     errors.push(`${path} is ${JSON.stringify(value.length > 40 ? value.slice(0, 39) + "…" : value)}, not a valid ${schema.format}`);
   }
   if (typeof value === "number") {
