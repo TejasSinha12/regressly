@@ -14,6 +14,17 @@ const problem = (text: string) => {
 };
 
 describe("a YAML mistake", () => {
+  it("says what to do about the slips of a test file", () => {
+    const said = (yaml: string) => problem(yaml).split("\n")[0];
+    expect(said("prompt: x\n---\nprompt: y\n")).toBe("the file has multiple documents, at line 2 (a test file is one document: move what comes after the --- to a file of its own)");
+    expect(said("- contains: x\n  contains: y\n")).toBe("Map keys must be unique, at line 2 (the key is there twice; remove one, or start a new list item with a dash)");
+    expect(said("a: *bold*\n")).toContain('a "*" at the start of a text has a meaning in YAML; put quotes around the text');
+    for (const text of ["@you", "%d things", "`hi`"]) expect(said(`a: ${text}\n`)).toContain("(put quotes around the text)");
+    expect(said("a: |You are kind\n")).toContain("the text starts on the next line, indented");
+    expect(said('a: "Hi" there\n')).toContain("quotes must go around the whole text");
+    expect(said('a: "\\d+"\n')).toContain("use single quotes, or none");
+  });
+
   it("is shown on its line, with the line before it and how to fix it", () => {
     expect(problem("model: echo\nprompt: Note: be kind\n")).toBe('Nested mappings are not allowed in compact mappings, at line 2 (a ": " inside a text starts a new key; put quotes around the text)\n\n  1 | model: echo\n> 2 | prompt: Note: be kind\n');
     expect(problem("cases:\n\t- name: x\n")).toContain("(indent with spaces)");

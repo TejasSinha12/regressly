@@ -6,6 +6,19 @@ const HINTS: [words: RegExp, hint: string][] = [
   [/Unexpected flow-(?:seq|map)-start/, 'a "[" or "{" inside { ... } or [ ... ] starts a new list or map; put quotes around that text, e.g. path: "items[0].sku"'],
   // prompt: Note: be kind
   [/Nested mappings are not allowed in compact mappings/, 'a ": " inside a text starts a new key; put quotes around the text'],
+  // two files in one
+  [/multiple documents/, "a test file is one document: move what comes after the --- to a file of its own"],
+  // contains: twice in one check, or a case copied without its dash
+  [/Map keys must be unique/, "the key is there twice; remove one, or start a new list item with a dash"],
+  // not-contains: *bold*
+  [/Unresolved alias|Aliased anchor not found/, 'a "*" at the start of a text has a meaning in YAML; put quotes around the text'],
+  [/Plain value cannot start with/, "put quotes around the text"],
+  // prompt: |You are kind
+  [/Block scalar header includes extra characters/, 'after a "|" or ">", the text starts on the next line, indented'],
+  // prompt: "Hi" there
+  [/Unexpected scalar at node end/, "quotes must go around the whole text, or around none of it"],
+  // regex: "\\d+"
+  [/Invalid escape sequence/, "use single quotes, or none: in double quotes a backslash must be written twice"],
   [/Tabs are not allowed as indentation/, "indent with spaces"],
   [/without - indicator|All mapping items must start at the same column|Implicit keys need to be on a single line|Implicit map keys need to be followed by map values/, "check that the line starts at the same column as its neighbours, and that its key ends with a colon"],
 ];
@@ -31,7 +44,10 @@ function openedAt(what: string, lines: string[]): { line: number; what: string }
 /** A YAML mistake in words a person can act on: what is wrong, the line it is on with its neighbours, and often how to fix it. */
 export function yamlProblem(error: unknown, text: string): string {
   const { message, linePos } = error as YAMLParseError;
-  const said = message.split("\n")[0].replace(/ at line \d+, column \d+:?$/, "");
+  const said = message
+    .split("\n")[0]
+    .replace(/ at line \d+, column \d+:?$/, "")
+    .replace(/^Source contains multiple documents.*/, "the file has multiple documents");
   const lines = text.split(/\r?\n/);
   const opened = openedAt(said, lines);
   const what = opened?.what ?? said;
