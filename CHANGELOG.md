@@ -20,6 +20,7 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
   instead of with whatever its checks made of half an answer.
 - Check `language` knows Danish, Norwegian and Finnish.
 - Check `language` knows Danish, Norwegian, Finnish, Czech, Romanian and Hungarian.
+- zod: `z.tuple([...])` and its `.rest()` are read, and sent as each SDK does. `json-schema` takes the older form of a tuple too, a list under `items` with `additionalItems`.
 - zod tools for the OpenAI Agents SDK, LangChain JS and Anthropic's SDK: base64 and a text with two patterns make the Agents SDK leave out every limit, and the default of a `.prefault()` is not sent. Checked against the output of each SDK for 55 schemas.
 - `json-schema`: the formats zod names after a pattern (`starts_with`, `lowercase`, `nanoid`...) are taken and checked by that pattern, and `jwt` is checked as a token.
 - zod: `z.int32()`, `z.uint32()`, `z.float32()`, `z.float64()`, `z.xor()`, `z.never()`, `z.partialRecord()` and `z.preprocess()` are read.

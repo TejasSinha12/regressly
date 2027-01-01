@@ -209,7 +209,7 @@ model call; a cached answer keeps the time of the call that made it, so add `--n
 counts the answer, not the judge's calls, and fails when the model has no known price (add one under `prices:`).
 
 `json-schema` supports what Pydantic and zod write: `type`, `properties`, `required`, `additionalProperties`, `items`,
-`prefixItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
+`prefixItems`, `additionalItems`, `enum`, `const`, the length, range and item limits, `multipleOf`, `uniqueItems`, `pattern`, `format` (dates,
 email, uuid, uri...), `$ref` to `$defs`, `anyOf`, `oneOf`, `allOf`, `not`, `if` / `then` / `else`, `contains`, `patternProperties`, `dependentRequired`
 and the property counts. Any other keyword is an error rather than
 silently skipped. `language` knows en, es, fr, de, pt, it, nl, pl, sv, da, no, fi, cs, ro, hu, tr, id, vi, hi, mr, bn, ta, te, gu, pa, kn, ml, ur,

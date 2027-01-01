@@ -1324,6 +1324,154 @@
      "type": "string"
     }
    }
+  },
+  "z.object({ a: z.tuple([z.string(), z.number()]) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "additionalItems": false,
+     "minItems": 2,
+     "maxItems": 2
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.tuple([z.string()], z.number()) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": [
+      {
+       "type": "string"
+      }
+     ],
+     "additionalItems": {
+      "type": "number"
+     },
+     "minItems": 1
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.tuple([z.string()]).rest(z.int()).describe(\"d\") })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": [
+      {
+       "type": "string"
+      }
+     ],
+     "additionalItems": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "minItems": 1,
+     "description": "d"
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.tuple([z.string(), z.number().optional()]).optional() })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "additionalItems": false,
+     "minItems": 1,
+     "maxItems": 2
+    }
+   }
+  },
+  "z.object({ a: z.array(z.tuple([z.string(), z.object({ q: z.string().default(\"x\"), w: z.int() })])) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "q": {
+          "default": "x",
+          "type": "string"
+         },
+         "w": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "w"
+        ]
+       }
+      ],
+      "additionalItems": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
+   },
+   "required": [
+    "a"
+   ]
+  },
+  "z.object({ a: z.tuple([z.string(), z.union([z.string(), z.null()])]) })": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "array",
+     "items": [
+      {
+       "type": "string"
+      },
+      {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     ],
+     "additionalItems": false,
+     "minItems": 2,
+     "maxItems": 2
+    }
+   },
+   "required": [
+    "a"
+   ]
   }
  },
  "sent": {
@@ -2639,6 +2787,161 @@
      }
     },
     "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number()]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "additionalItems": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()], z.number()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       }
+      ],
+      "additionalItems": {
+       "type": "number"
+      },
+      "minItems": 1
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()]).rest(z.int()).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       }
+      ],
+      "additionalItems": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
+      "minItems": 1,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number().optional()]).optional() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "additionalItems": false,
+      "minItems": 1,
+      "maxItems": 2
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.tuple([z.string(), z.object({ q: z.string().default(\"x\"), w: z.int() })])) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "q": {
+           "default": "x",
+           "type": "string"
+          },
+          "w": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          }
+         },
+         "required": [
+          "w"
+         ],
+         "additionalProperties": false
+        }
+       ],
+       "additionalItems": false,
+       "minItems": 2,
+       "maxItems": 2
+      }
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.union([z.string(), z.null()])]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       },
+       {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      ],
+      "additionalItems": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
    }
   },
   "langchain": {
@@ -3932,6 +4235,162 @@
      "a",
      "b",
      "c"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number()]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()], z.number()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       }
+      ],
+      "items": {
+       "type": "number"
+      },
+      "minItems": 1
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()]).rest(z.int()).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       }
+      ],
+      "items": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
+      "minItems": 1,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number().optional()]).optional() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "items": false,
+      "minItems": 1,
+      "maxItems": 2
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.tuple([z.string(), z.object({ q: z.string().default(\"x\"), w: z.int() })])) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "q": {
+           "default": "x",
+           "type": "string"
+          },
+          "w": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          }
+         },
+         "required": [
+          "q",
+          "w"
+         ],
+         "additionalProperties": false
+        }
+       ],
+       "items": false,
+       "minItems": 2,
+       "maxItems": 2
+      }
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.union([z.string(), z.null()])]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
     ],
     "additionalProperties": false
    }
@@ -5237,6 +5696,103 @@
      "b"
     ],
     "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number()]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()], z.number()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 1
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()]).rest(z.int()).describe(\"d\") })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": [
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 1,
+      "description": "d"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.tuple([z.string(), z.object({ q: z.string().default(\"x\"), w: z.int() })])) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "q": {
+           "type": "string"
+          },
+          "w": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "q",
+          "w"
+         ],
+         "additionalProperties": false
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      }
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
    }
   },
   "anthropic": {
@@ -6508,6 +7064,138 @@
       "type": "string"
      }
     },
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number()]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string()], z.number()) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       }
+      ],
+      "items": {
+       "type": "number"
+      },
+      "minItems": 1
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.number().optional()]).optional() })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "items": false,
+      "minItems": 1,
+      "maxItems": 2
+     }
+    },
+    "additionalProperties": false
+   },
+   "z.object({ a: z.array(z.tuple([z.string(), z.object({ q: z.string().default(\"x\"), w: z.int() })])) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "q": {
+           "default": "x",
+           "type": "string"
+          },
+          "w": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          }
+         },
+         "required": [
+          "q",
+          "w"
+         ],
+         "additionalProperties": false
+        }
+       ],
+       "items": false,
+       "minItems": 2,
+       "maxItems": 2
+      }
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "additionalProperties": false
+   },
+   "z.object({ a: z.tuple([z.string(), z.union([z.string(), z.null()])]) })": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "required": [
+     "a"
+    ],
     "additionalProperties": false
    }
   }

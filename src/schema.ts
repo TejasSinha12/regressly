@@ -3,7 +3,7 @@ import { isIPv4, isIPv6 } from "node:net";
 /**
  * A small JSON Schema checker for the `json-schema` check. It covers the parts apps use to describe a model's JSON
  * answer, and all that Pydantic and zod write for one: type, properties, required, additionalProperties, items,
- * prefixItems, enum, const, lengths, ranges, pattern, format, $ref to $defs, anyOf, oneOf, allOf, and if with then and else.
+ * prefixItems and additionalItems, enum, const, lengths, ranges, pattern, format, $ref to $defs, anyOf, oneOf, allOf, and if with then and else.
  * Errors name the place in the answer, e.g. `$.items[2].price must be a number`.
  */
 
@@ -15,7 +15,7 @@ const TYPES = ["string", "number", "integer", "boolean", "object", "array", "nul
 const KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern",
-  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
+  "multipleOf", "uniqueItems", "minProperties", "maxProperties", "dependentRequired", "patternProperties", "not", "if", "then", "else", "contains", "minContains", "maxContains", "prefixItems", "additionalItems", "propertyNames", "format", "$ref", "$defs", "definitions", "anyOf", "oneOf", "allOf",
   // accepted and ignored, so schemas copied from an app still load. A discriminator (Pydantic) only repeats what oneOf says
   "$schema", "$id", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "discriminator", "contentEncoding", "contentMediaType",
 ]);
@@ -166,7 +166,12 @@ export function validateSchema(schema: unknown, path = "schema", root: unknown =
   if (dependent !== undefined && !(isMap(dependent) && Object.values(dependent).every((list) => Array.isArray(list) && list.every((k) => typeof k === "string")))) {
     throw new SchemaError(`${path}.dependentRequired must be a map of key: [keys it needs]`);
   }
-  if (schema.items !== undefined && typeof schema.items !== "boolean") validateSchema(schema.items, `${path}.items`, root);
+  // a tuple as older JSON Schema (and zod's draft 7) has it: a list under items, and additionalItems for the rest
+  if (Array.isArray(schema.items)) schema.items.forEach((s, i) => validateSchema(s, `${path}.items[${i}]`, root));
+  else if (schema.additionalItems !== undefined) throw new SchemaError(`${path}.additionalItems only counts when items is a list, one schema for each place`);
+  if (isMap(schema.additionalItems)) validateSchema(schema.additionalItems, `${path}.additionalItems`, root);
+  else if (schema.additionalItems !== undefined && typeof schema.additionalItems !== "boolean") throw new SchemaError(`${path}.additionalItems must be a schema, or true or false`);
+  if (schema.items !== undefined && typeof schema.items !== "boolean" && !Array.isArray(schema.items)) validateSchema(schema.items, `${path}.items`, root);
   for (const key of ["not", "if", "then", "else"]) if (schema[key] !== undefined) validateSchema(schema[key], `${path}.${key}`, root);
   if (schema.if === undefined && (schema.then !== undefined || schema.else !== undefined)) throw new SchemaError(`${path} has "${schema.then !== undefined ? "then" : "else"}" without an "if", so it would never count`);
   if (schema.contains !== undefined) validateSchema(schema.contains, `${path}.contains`, root);
@@ -310,9 +315,9 @@ function errorsIn(schema: Schema, value: unknown, path: string, root: Schema, re
       if (n > max) errors.push(`${path} has ${n} items like ${show(schema.contains)}, more than ${max}`);
     }
     // a tuple: the first items have their own schemas, and `items` is for the rest
-    const fixed = (schema.prefixItems ?? []) as Schema[];
-    value.slice(0, schema.items === false ? fixed.length + 1 : undefined).forEach((item, i) => {
-      const own = fixed[i] ?? schema.items;
+    const [fixed, others] = (Array.isArray(schema.items) ? [schema.items, schema.additionalItems] : [schema.prefixItems ?? [], schema.items]) as [Schema[], unknown];
+    value.slice(0, others === false ? fixed.length + 1 : undefined).forEach((item, i) => {
+      const own = fixed[i] ?? others;
       if (own as unknown === false) errors.push(`${path} has ${value.length} items, but only ${fixed.length} are allowed`);
       if (isMap(own)) errors.push(...errorsIn(own, item, `${path}[${i}]`, root, new Set()));
     });

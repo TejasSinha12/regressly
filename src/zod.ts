@@ -121,8 +121,8 @@ function compact(schema: Record<string, unknown>): Record<string, unknown> {
   for (const mark of [DEFAULTED, PREFAULT]) if (mark in schema) out[mark] = (schema as Record<symbol, unknown>)[mark];
   for (const [key, value] of Object.entries(schema)) {
     if (key === "properties" && value && typeof value === "object") out[key] = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, compact(v as Record<string, unknown>)]));
-    else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out[key] = value.map((v) => compact(v as Record<string, unknown>));
-    else if (["items", "additionalProperties", "propertyNames"].includes(key) && value && typeof value === "object" && !Array.isArray(value)) out[key] = compact(value as Record<string, unknown>);
+    else if (["anyOf", "oneOf", "items"].includes(key) && Array.isArray(value)) out[key] = value.map((v) => compact(v as Record<string, unknown>));
+    else if (["items", "additionalItems", "additionalProperties", "propertyNames"].includes(key) && value && typeof value === "object" && !Array.isArray(value)) out[key] = compact(value as Record<string, unknown>);
     else out[key] = value;
   }
   const options = out.anyOf;
@@ -168,7 +168,7 @@ function outputField(schema: Json): Json {
 
 /** zod's "output" schema: a field with a default always has a value once it is parsed, so it is required. */
 export function outputSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const out = outputField(schema);
+  const out = outputField(Array.isArray(schema.items) ? newerTuple(schema) : schema);
   const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
   const inner = (v: unknown) => (isMap(v) ? outputSchema(v) : v);
   if (isMap(out.properties)) {
@@ -178,6 +178,8 @@ export function outputSchema(schema: Record<string, unknown>): Record<string, un
   }
   for (const key of ["items", "additionalProperties"]) if (key in out) out[key] = inner(out[key]);
   for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as unknown[]).map(inner);
+  // closeObjects() knows the older tuple only
+  if (Array.isArray(out.prefixItems)) out.prefixItems = (out.prefixItems as Json[]).map((item) => closeObjects(outputSchema(item)));
   return out;
 }
 
@@ -186,7 +188,7 @@ export function outputSchema(schema: Record<string, unknown>): Record<string, un
  * default is required (it always has a value once parsed), and every object is closed, loose ones too.
  */
 export function langchainSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const out = outputField(schema);
+  const out = outputField(Array.isArray(schema.items) ? newerTuple(schema) : schema);
   const types = ([] as unknown[]).concat(out.type);
   if (types.includes("object") && out.properties && typeof out.properties === "object") {
     const defaulted = ((schema as Record<symbol, unknown>)[DEFAULTED] as string[] | undefined) ?? [];
@@ -200,7 +202,7 @@ export function langchainSchema(schema: Record<string, unknown>): Record<string,
   }
   if (isMap(out.$defs)) out.$defs = Object.fromEntries(Object.entries(out.$defs).map(([k, v]) => [k, langchainSchema(v as Record<string, unknown>)]));
   if (out.items && typeof out.items === "object" && !Array.isArray(out.items)) out.items = langchainSchema(out.items as Record<string, unknown>);
-  for (const key of ["anyOf", "allOf", "oneOf"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(langchainSchema);
+  for (const key of ["anyOf", "allOf", "oneOf", "prefixItems"]) if (Array.isArray(out[key])) out[key] = (out[key] as Record<string, unknown>[]).map(langchainSchema);
   return out;
 }
 
@@ -232,8 +234,8 @@ function needsAgentsFallback(schema: Json): boolean {
     const required = new Set([...((schema.required as string[]) ?? []), ...(((schema as Record<symbol, unknown>)[DEFAULTED] as string[]) ?? [])]);
     if (Object.entries(props).some(([k, v]) => !required.has(k) && !acceptsNull(v))) return true; // .optional() without .nullable()
   }
-  // OpenAI's strict mode has no allOf (two patterns on one text) and no contentEncoding (base64)
-  if ("allOf" in schema || "contentEncoding" in schema) return true;
+  // OpenAI's strict mode has no allOf (two patterns on one text), no contentEncoding (base64) and no tuples
+  if ("allOf" in schema || "contentEncoding" in schema || Array.isArray(schema.items)) return true;
   const children = [...Object.values(props ?? {}), ...(isMap(schema.items) ? [schema.items] : []), ...["anyOf", "oneOf", "allOf"].flatMap((k) => (Array.isArray(schema[k]) ? (schema[k] as Json[]) : []))];
   return children.some(needsAgentsFallback);
 }
@@ -259,10 +261,13 @@ function agentsStrict(schema: Json): Json {
 function agentsFallback(schema: Json): Json {
   const out: Json = {};
   for (const [key, value] of Object.entries(schema)) {
-    if (AGENTS_DROPPED.includes(key)) continue;
+    // the limits of a tuple stay, unlike those of a list
+    const tuple = Array.isArray(schema.items);
+    if (key === "additionalItems" || (AGENTS_DROPPED.includes(key) && !(tuple && /^(?:min|max)Items$/.test(key)))) continue;
     if (key === "type" && Array.isArray(value)) out.anyOf = value.map((t) => ({ type: t === "integer" ? "number" : t }));
     else if (key === "type") out.type = value === "integer" ? "number" : value;
     else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) out.anyOf = (value as Json[]).map(agentsFallback);
+    else if (key === "items" && Array.isArray(value)) out.items = (value as Json[]).map(agentsFallback);
     else if (key === "items" && isMap(value)) out.items = agentsFallback(value);
     else if (key === "additionalProperties" && isMap(value) && !isMap(schema.properties)) out.additionalProperties = agentsFallback(value);
     else if (key === "properties" || key === "required" || key === "additionalProperties") continue;
@@ -372,6 +377,16 @@ function textRule(schema: Record<string, unknown>, name: string | undefined, pat
   return withPattern({ ...rest, ...(name ? { format: name } : {}) }, pattern);
 }
 
+/** z.tuple([a, b], rest): any number of items more, all of one kind. */
+function withRest({ maxItems: _, ...tuple }: Json, rest: ZodSchema): ZodSchema {
+  return new ZodSchema({ ...tuple, additionalItems: rest.schema });
+}
+
+/** A tuple as the newer JSON Schema has it: prefixItems, and items for the rest. */
+function newerTuple({ items, additionalItems, ...schema }: Json): Json {
+  return { ...schema, prefixItems: items, items: additionalItems };
+}
+
 function schemaArg(value: unknown, what: string, fail: (what: string) => never): ZodSchema {
   if (value instanceof ZodSchema) return value;
   return fail(`${what} must be a zod schema`);
@@ -430,6 +445,15 @@ function baseSchema(method: string, args: unknown[], fail: (what: string) => nev
       return schemaArg(first, "z.lazy()'s function must return a schema; it", fail);
     case "array":
       return new ZodSchema({ type: "array", items: schemaArg(first, "z.array()'s item", fail).schema });
+    case "tuple": {
+      if (!Array.isArray(first)) return fail("z.tuple() needs a list of schemas");
+      const items = first.map((s) => schemaArg(s, "each z.tuple() item", fail));
+      // items at the end that may be left out
+      let least = items.length;
+      while (least && (items[least - 1].optional || items[least - 1].defaulted)) least--;
+      const tuple = { type: "array", items: items.map((s) => s.schema), additionalItems: false, ...(least ? { minItems: least } : {}), maxItems: items.length };
+      return args[1] instanceof ZodSchema ? withRest(tuple, args[1]) : new ZodSchema(tuple);
+    }
     case "union":
       if (!Array.isArray(first)) fail("z.union() needs a list of schemas");
       return new ZodSchema({ anyOf: (first as unknown[]).map((s) => schemaArg(s, "each z.union() option", fail).schema) });
@@ -541,6 +565,9 @@ function modify(s: ZodSchema, call: ZodCall, fail: (what: string) => never): Zod
       return new ZodSchema({ default: n, ...schema, ...(schema.default !== undefined ? { default: n } : {}) }, true, false, true);
     case "array":
       return new ZodSchema({ type: "array", items: schema }, false);
+    case "rest":
+      if (!Array.isArray(schema.items)) break;
+      return withRest(schema, schemaArg(n, ".rest()'s argument", fail));
     case "or":
       return new ZodSchema({ anyOf: [schema, schemaArg(n, ".or()'s argument", fail).schema] });
     case "int": {

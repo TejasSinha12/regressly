@@ -60,6 +60,15 @@ describe("the json-schema check", () => {
     }
   });
 
+  it("checks a tuple by place, and the rest", () => {
+    const pair = { type: "array", items: [{ type: "string" }, { type: "number" }], additionalItems: false, minItems: 2 };
+    expect(schemaErrors(pair, ["a", 1])).toEqual([]);
+    expect(schemaErrors(pair, ["a", "b"])).toEqual(["$[1] must be a number, got string"]);
+    expect(schemaErrors(pair, ["a", 1, 2])).toEqual(["$ has 3 items, but only 2 are allowed"]);
+    expect(schemaErrors({ ...pair, additionalItems: { type: "boolean" } }, ["a", 1, 2])).toEqual(["$[2] must be a boolean, got number"]);
+    expect(() => validateSchema({ type: "array", items: { type: "string" }, additionalItems: false })).toThrow("additionalItems only counts when items is a list");
+  });
+
   it("refuses a name of zod's without the pattern that says what it means", () => {
     expect(() => validateSchema({ type: "string", format: "nanoid" })).toThrow('unknown format "nanoid"');
   });
