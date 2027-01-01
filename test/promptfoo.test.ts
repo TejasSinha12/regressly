@@ -30,9 +30,34 @@ describe("a promptfoo assertion", () => {
     expect(checks({ type: "llm-rubric", value: "Is polite" })).toEqual([{ judge: "Is polite" }]);
   });
   it("is named when regressly has nothing like it", () => {
-    for (const a of [{ type: "python", value: "len(output) > 3" }, { type: "similar", value: "x" }, { type: "not-is-json" }, { type: "contains", value: "file://x.txt" }, { type: "contains", value: "x", transform: "output.a" }, { type: "bleu", value: "x" }]) {
+    for (const a of [{ type: "python", value: "len(output.split()) > 3" }, { type: "similar", value: "x" }, { type: "not-is-json" }, { type: "contains", value: "file://x.txt" }, { type: "contains", value: "x", transform: "output.a" }, { type: "bleu", value: "x" }]) {
       expect(checksOf(a), a.type).toHaveProperty("left");
     }
+  });
+  it("of one line of code becomes checks when it only looks for texts or at the length", () => {
+    const js = (value: string) => checksOf({ type: "javascript", value });
+    expect(js("output.length >= 50")).toEqual({ checks: [{ "min-chars": 50 }] });
+    expect(js("return typeof output === 'string' && output.trim().length > 0 && output.length < 500;\n")).toEqual({ checks: [{ "min-chars": 1 }, { "max-chars": 499 }] });
+    expect(js("output.toLowerCase().includes('next') || output.toLowerCase().includes(\"it's\")")).toEqual({ checks: [{ "icontains-any": ["next", "it's"] }] });
+    expect(js("(output.includes('a && b') || output.includes('c)')) && !output.includes('d')")).toEqual({ checks: [{ "contains-any": ["a && b", "c)"] }, { "not-contains": "d" }] });
+    expect(js("output.startsWith('Ahoy')")).toEqual({ checks: [{ "starts-with": "Ahoy" }] });
+    expect(checksOf({ type: "python", value: "'refund' in output.lower() and len(output) <= 80 and 'x' not in output" })).toEqual({ checks: [{ icontains: "refund" }, { "max-chars": 80 }, { "not-contains": "x" }] });
+    for (const code of [
+      "output.length > 10 ? 1 : 0",
+      "output.length >= context.vars.min",
+      "output.includes('a') && JSON.parse(output).b",
+      "output.includes('a') || output.length > 3",
+      "output.includes('a') || !output.includes('b')",
+      "output.includes('a') || output.toLowerCase().includes('b')",
+      "output.toLowerCase().includes('Paris')",
+      "output.includes(context.vars.city)",
+      "output.includes('a\\n')",
+      "const n = output.length;\nreturn n > 3",
+      "typeof output === 'string'",
+      "output.length < 1",
+      "(output.includes('a')) || (output.includes('b'))",
+    ]) expect(js(code), code).toHaveProperty("left");
+    expect(checksOf({ type: "javascript", value: "output.length > 3", threshold: 0.5 })).toHaveProperty("left");
   });
   it("about tool calls becomes a tool check when it means the same", () => {
     const t = (kind: string, value: unknown) => checksOf({ type: kind, value });

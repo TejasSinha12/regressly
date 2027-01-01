@@ -134,13 +134,76 @@ export function checksOf(assertion: Dict): { checks: Spec[] } | { left: string }
     case "similar":
       return left("it compares meaning with an embedding model; similar-to compares words, and judge asks a model");
     case "javascript":
-    case "python":
+    case "python": {
+      const same = typeof value === "string" && threshold === undefined ? codeChecks(value) : undefined;
+      if (same) return { checks: same };
+      return left("it runs code; a run check can do that");
+    }
     case "ruby":
     case "webhook":
       return left("it runs code; a run check can do that");
     default:
       return left("regressly has no such check");
   }
+}
+
+const QUOTED = String.raw`'(?:[^'\\\n]|\\['"\\])*'|"(?:[^"\\\n]|\\['"\\])*"`;
+/** output.includes("x") and 'x' in output, in any case when the output is lowercased first. */
+const HAS = new RegExp(String.raw`^(?:(!\s*)?output(\.toLowerCase\(\))?\.includes\(\s*(${QUOTED})\s*\)|(${QUOTED}) (not )?in output(\.lower\(\))?)$`);
+const SIZE = /^(?:output(?:\.trim\(\))?\.length|len\(output(?:\.strip\(\))?\))\s*(>=|<=|>|<)\s*(\d+)$/;
+const START = new RegExp(String.raw`^output(?:\.trim\(\)|\.strip\(\))?\.(?:startsWith|startswith)\(\s*(${QUOTED})\s*\)$`);
+
+/** The parts of an expression between an operator, but not inside quotes or brackets. */
+function splitAt(code: string, operator: RegExp): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (const m of code.matchAll(new RegExp(`${QUOTED}|[([{]|[)\\]}]|${operator.source}`, "g"))) {
+    if (/^[([{]$/.test(m[0])) depth++;
+    else if (/^[)\]}]$/.test(m[0])) depth--;
+    else if (!/^["']/.test(m[0]) && !depth) {
+      out.push(code.slice(from, m.index).trim());
+      from = m.index + m[0].length;
+    }
+  }
+  return [...out, code.slice(from).trim()];
+}
+
+/**
+ * The checks that a line of code stands for, when it only looks for texts in the answer or at its length, as many do:
+ * output.length < 500 && output.includes("refund"). Undefined when any part of it does more, since half a check would mislead.
+ */
+export function codeChecks(code: string): Spec[] | undefined {
+  const line = code.trim().replace(/^return\b/, "").replace(/;$/, "").trim();
+  const out: Spec[] = [];
+  for (const part of splitAt(line, /&&|\band\b/)) {
+    const either = splitAt(/^\(.*\)$/.test(part) && splitAt(part.slice(1, -1), /\)/).length === 1 ? part.slice(1, -1).trim() : part, /\|\||\bor\b/);
+    const found = either.map((e) => {
+      const m = HAS.exec(e);
+      if (!m) return undefined;
+      const text = (m[3] ?? m[4]).slice(1, -1).replace(/\\(.)/g, "$1");
+      const anyCase = !!(m[2] ?? m[6]);
+      // a capital can't be found in a text without any
+      return !text || (anyCase && text !== text.toLowerCase()) ? undefined : { text, anyCase, not: !!(m[1] ?? m[5]) };
+    });
+    const [one] = found;
+    if (one && found.every((f) => f && f.anyCase === one.anyCase && (found.length === 1 || !f.not))) {
+      const check = one.anyCase ? "icontains" : "contains";
+      out.push(found.length === 1 ? { [`${one.not ? "not-" : ""}${check}`]: one.text } : { [`${check}-any`]: found.map((f) => f!.text) });
+      continue;
+    }
+    if (either.length > 1) return undefined;
+    const size = SIZE.exec(part);
+    const start = START.exec(part)?.[1].slice(1, -1).replace(/\\(.)/g, "$1");
+    if (size) {
+      const n = Number(size[2]) + (size[1] === ">" ? 1 : size[1] === "<" ? -1 : 0);
+      if (n < 1) return undefined;
+      out.push({ [size[1].startsWith(">") ? "min-chars" : "max-chars"]: n });
+    } else if (start) out.push({ "starts-with": start });
+    // an answer is always text here
+    else if (!/^typeof output === ["']string["']$/.test(part)) return undefined;
+  }
+  return out.length ? out : undefined;
 }
 
 const TOOL_LEFT: Record<string, string> = {
