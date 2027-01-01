@@ -73,10 +73,13 @@ like the AI SDK does; a `name:` inside the call wins. An OpenAI Agents SDK tool 
 `import { tool } from "@openai/agents"`) is named as that SDK names it: its `name:` with spaces and dashes turned into
 `_` (`"get-weather"` is sent as `get_weather`), or, with no `name:`, its `execute` function's name (`execute` for an
 arrow function). A constant that is a function returning `tool(...)` (a tool that needs the session) works the same
-way, and so does a zod schema kept in a constant, even with more calls on it (`sku.describe("SKU")`). Common zod types and methods are known (`string`, `number`, `int`,
-`enum`, `array`, `object`, `union`, `discriminatedUnion`, `record`, `literal`, `optional`, `nullable`, `default`,
-`describe`, `min`/`max`, `regex`, `email`, `uuid`, `datetime`, `extend`, `partial`, ...). Anything else, or an enum
-imported from a package, is refused by name, never guessed, so a test never offers the model a different tool
+way, and so does a zod schema kept in a constant, even with more calls on it (`sku.describe("SKU")`).
+
+Nearly all of zod is known: texts with their rules (`min`, `regex`, `startsWith`) and formats (`email`, `uuidv4`,
+`z.iso.datetime({ offset: true })`), numbers, `enum` and `literal` (an `enum` of TypeScript too), `array`, `tuple`, `record`,
+`union` and `discriminatedUnion`, objects and what makes a new one of them (`extend`, `pick`, `omit`, `partial`, `required`,
+`merge`, `catchall`), `optional`, `nullable`, `default` and `catch`. Anything else (`pipe`, `stringbool`, `templateLiteral`), or an
+enum imported from a package, is refused by name, never guessed, so a test never offers the model a different tool
 than the app does. Checks JSON Schema can't say (`refine`, `transform`) are left out; the model doesn't see them
 either.
 
@@ -104,7 +107,8 @@ its name. Text filled in with constants (`` `At most ${MAX} results.` ``), sprea
 small functions that only return a schema (`pathArg("The file")`) are filled in.
 
 The check lives in `test/fixtures/zod/`: a file of tools using every zod type and method regressly knows, and the
-output the real libraries gave for it (saved by `scripts/zod-schemas.mjs`). regressly's schemas are identical,
+output the real libraries gave for it (saved by `scripts/zod-schemas.mjs`), and a list of single schemas with what zod and
+four of the SDKs make of each (`rules.json`, saved by `scripts/zod-rules.mjs`). regressly's schemas are identical,
 apart from the `$schema` line the libraries add. That check found and fixed real differences: integers get zod's
 safe-integer range, string formats get zod's patterns, a union of plain types becomes a type list, `.partial({ a:
 true })` makes only the fields it lists optional, and `z.date()` and `z.bigint()` are refused, because zod itself
