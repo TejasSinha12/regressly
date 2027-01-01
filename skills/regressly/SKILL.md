@@ -127,7 +127,7 @@ the TODO check, which fails until you do, and add cases.
   checks them with `tool-call` and `no-tool-call` (below). `regressly test --list` shows the tools each file loaded.
 
 ```yaml
-model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, azure:, gemini:, groq:, mistral:, deepseek:, xai:, together:, openrouter:, ollama:)
+model: anthropic:claude-opus-5-5    # the model the app really uses (anthropic:, openai:, azure:, bedrock:, vertex:, gemini:, groq:, mistral:, deepseek:, xai:, together:, openrouter:, ollama:)
 system: You are the support assistant for Acme...
 prompt: "Customer question: {{question}}"
 expect:                            # checks for every case

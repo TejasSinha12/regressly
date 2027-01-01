@@ -103,6 +103,8 @@ Models
   xai:<model>         xAI (XAI_API_KEY)                together:<model> Together AI (TOGETHER_API_KEY)
   openrouter:<model>  OpenRouter (OPENROUTER_API_KEY)
   azure:<deployment>  OpenAI models on Azure (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT)
+  bedrock:<model id>  Claude and others on Amazon Bedrock (AWS_REGION and AWS credentials)
+  vertex:<model>      Claude on Google Vertex AI (Google credentials)
   ollama:<model>      local Ollama (OLLAMA_HOST)       echo             returns the prompt, free
   exec:<command>      your app: gets the prompt as standard input, and what it prints is the answer
 

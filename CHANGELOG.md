@@ -8,6 +8,8 @@ The first release. Until it is on npm, `npx github:TejasSinha12/regressly` runs 
 
 **Run and compare**
 
+- `bedrock:` models: Claude on Amazon Bedrock with your AWS credentials or a Bedrock API key, and the other models of its
+  OpenAI-compatible API. `vertex:` models: Claude on Google Vertex AI.
 - Claude Opus 5.6 and Sonnet 5.6 can stop because their answer never fit the output schema. Such a case now fails with that reason,
   instead of with whatever its checks made of half an answer.
 - Check `valid-tool-calls: true`: every call names a tool the model was offered, with arguments that fit that tool's schema. Finds the

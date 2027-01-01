@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Attachment } from "./attach.js";
+import { bedrockProvider, vertexProvider } from "./clouds.js";
 import { execProvider } from "./exec.js";
 import type { Effort, Turn } from "./suite.js";
 
@@ -201,18 +202,45 @@ function openaiSteps(results?: ToolResult[], prefix?: string) {
   });
 }
 
+/** The part of Anthropic's client that is used. The clouds' clients have it too. */
+export type Client = { messages: Pick<Anthropic["messages"], "create" | "stream"> };
+
+/** Where Claude is asked: Anthropic's own API or a cloud's. Each has its own client, credentials and prices. */
+export interface ClaudeAt {
+  /** As in "anthropic:claude-opus-5-5". */
+  kind: string;
+  /** Who answers, in error messages. */
+  name: string;
+  connect(): Promise<Client>;
+  /** What to do when the credentials are refused, and when there are none. */
+  rejected: string;
+  missing: string;
+}
+
+const ANTHROPIC: ClaudeAt = {
+  kind: "anthropic",
+  name: "Claude",
+  connect: async () => new Anthropic(),
+  rejected: "Set ANTHROPIC_API_KEY to a valid key.",
+  missing: "If no key is set, set ANTHROPIC_API_KEY or run `ant auth login`.",
+};
+
 /** Claude, through Anthropic's official SDK. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile). */
-export function anthropicProvider(model: string, client?: Anthropic): Provider {
+export function anthropicProvider(model: string, client?: Client, at = ANTHROPIC): Provider {
+  let connected: Promise<Client> | undefined;
+  const { name } = at;
+  // a cloud's name for the model has more around it: "us.anthropic.claude-haiku-4-5-20251001-v1:0", "claude-haiku-4-5@20251001"
+  const plain = /claude-[a-z0-9-]+/.exec(model)?.[0].replace(/-v\d+$/, "") ?? model;
   return {
-    id: `anthropic:${model}`,
+    id: `${at.kind}:${model}`,
     async complete(request) {
       const start = performance.now();
       try {
         // created on first use, so a missing key is reported as a clear error for this model only
-        client ??= new Anthropic();
+        const { messages } = client ?? (await (connected ??= at.connect()));
         // No temperature: current Claude models reject it. Thinking is left at the model's default (adaptive).
         const outputConfig = {
-          ...(request.effort && !NO_EFFORT.test(model) ? { effort: request.effort } : {}),
+          ...(request.effort && !NO_EFFORT.test(plain) ? { effort: request.effort } : {}),
           ...(request.outputSchema ? { format: { type: "json_schema" as const, schema: request.outputSchema.claude ?? request.outputSchema.schema } } : {}),
         };
         const params: Anthropic.MessageCreateParamsNonStreaming = {
@@ -229,7 +257,7 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
             ...claudeSteps(request.toolResults),
           ],
         };
-        const response = request.maxTokens > STREAM_ABOVE ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
+        const response = request.maxTokens > STREAM_ABOVE ? await messages.stream(params).finalMessage() : await messages.create(params);
         const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
         const toolCalls = response.content.flatMap((block) => (block.type === "tool_use" ? [{ name: block.name, input: block.input }] : []));
         const { input_tokens: inputTokens, output_tokens: outputTokens } = response.usage;
@@ -237,7 +265,8 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           text,
           inputTokens,
           outputTokens,
-          cost: priceOf(model, inputTokens, outputTokens),
+          // a cloud has prices of its own
+          ...(at === ANTHROPIC ? { cost: priceOf(model, inputTokens, outputTokens) } : {}),
           ms: Math.round(performance.now() - start),
           refused: response.stop_reason === "refusal" || undefined,
           truncated: response.stop_reason === "max_tokens" || response.stop_reason === "model_context_window_exceeded" || undefined,
@@ -245,14 +274,17 @@ export function anthropicProvider(model: string, client?: Anthropic): Provider {
           ...(toolCalls.length ? { toolCalls, message: response.content } : {}),
         };
       } catch (error) {
-        if (error instanceof Anthropic.AuthenticationError) throw new ProviderError("Claude rejected the API key. Set ANTHROPIC_API_KEY to a valid key.");
-        if (error instanceof Anthropic.NotFoundError) throw new ProviderError(`Claude has no model called "${model}". Check the model name in your test file.`);
-        if (error instanceof Anthropic.BadRequestError) throw new ProviderError(`Claude rejected the request: ${error.message}`);
-        if (error instanceof Anthropic.RateLimitError) throw new ProviderError("Claude rate limit hit, even after retries. Run with a lower --concurrency.");
-        if (error instanceof Anthropic.APIError) throw new ProviderError(`Claude API error ${error.status ?? ""}: ${error.message}`.trim());
+        if (error instanceof ProviderError) throw error;
+        // by status, not by class: a cloud's client can come with its own copy of the SDK, whose classes are others
+        const { status, message: said } = error as { status?: unknown; message: string };
+        if (status === 401) throw new ProviderError(`${name} rejected the ${at === ANTHROPIC ? "API key" : "credentials"}. ${at.rejected}`);
+        if (status === 403 && at !== ANTHROPIC) throw new ProviderError(`${name} does not let you use "${model}": ${said}. ${at.rejected}`);
+        if (status === 404) throw new ProviderError(`${name} has no model called "${model}". Check the model name in your test file${at === ANTHROPIC ? "" : ", and that it is offered in your region"}.`);
+        if (status === 400) throw new ProviderError(`${name} rejected the request: ${said}`);
+        if (status === 429) throw new ProviderError(`${name} rate limit hit, even after retries. Run with a lower --concurrency.`);
+        if (typeof status === "number" || (at === ANTHROPIC && error instanceof Anthropic.APIError)) throw new ProviderError(`${name} API error ${status ?? ""}: ${said}`);
         // the SDK reports missing credentials with a plain Error, before any request is sent
-        const message = (error as Error).message.replace(/\.$/, "");
-        throw new ProviderError(`Could not call Claude: ${message}. If no key is set, set ANTHROPIC_API_KEY or run \`ant auth login\`.`);
+        throw new ProviderError(`Could not call ${name}: ${said.replace(/\.$/, "")}. ${at.missing}`);
       }
     },
   };
@@ -472,6 +504,8 @@ export const HOSTED: Record<string, { url: string; key: string }> = {
  *   openai:<model>               OpenAI (OPENAI_API_KEY; OPENAI_BASE_URL for compatible servers)
  *   gemini: / groq: / mistral: ...   the other hosted ones in HOSTED, through their OpenAI-compatible APIs (GEMINI_API_KEY and so on)
  *   azure:<deployment>           OpenAI models on Azure (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT)
+ *   bedrock:<model id>           Claude and others on Amazon Bedrock (AWS_REGION, and AWS credentials or AWS_BEARER_TOKEN_BEDROCK)
+ *   vertex:<claude model>        Claude on Google Vertex AI (Google credentials, ANTHROPIC_VERTEX_PROJECT_ID)
  *   ollama:<model>               a local Ollama (OLLAMA_HOST, default http://127.0.0.1:11434)
  */
 export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch): Provider {
@@ -505,10 +539,14 @@ export function providerFor(spec: string, env: NodeJS.ProcessEnv = process.env, 
       // two resources can have a deployment of the same name, so the address is part of what a saved answer is found by
       return openaiCompatibleProvider(spec, model, url!, secret("AZURE_OPENAI_API_KEY"), fetchImpl, url);
     }
+    case "bedrock":
+      return bedrockProvider(model, env, fetchImpl);
+    case "vertex":
+      return vertexProvider(model, env, fetchImpl);
     case "ollama": {
       return openaiCompatibleProvider(spec, model, `${ollamaUrl(env.OLLAMA_HOST)}/v1`, undefined, fetchImpl, env.OLLAMA_HOST);
     }
     default:
-      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, azure, ${Object.keys(HOSTED).join(", ")}, ollama, exec or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
+      throw new ProviderError(`Unknown provider "${kind}". Use anthropic, openai, azure, bedrock, vertex, ${Object.keys(HOSTED).join(", ")}, ollama, exec or echo. For another OpenAI-compatible server, use openai: with OPENAI_BASE_URL.`);
   }
 }

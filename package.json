@@ -52,7 +52,21 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "yaml": "^2.9.1"
   },
+  "peerDependencies": {
+    "@anthropic-ai/bedrock-sdk": ">=0.29.0 <2",
+    "@anthropic-ai/vertex-sdk": ">=0.14.0 <2"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/bedrock-sdk": {
+      "optional": true
+    },
+    "@anthropic-ai/vertex-sdk": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.2",
+    "@anthropic-ai/vertex-sdk": "^1.2.3",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
