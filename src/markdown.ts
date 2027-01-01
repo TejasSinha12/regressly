@@ -4,6 +4,9 @@ const SIGNS: [kind: string, sign: RegExp][] = [
   // 2 ** 3 and __init__ are not bold
   ["bold text", /\*\*(?=[^\s*])[^*\n]+\*\*|(?<![\p{L}\p{N}_])__(?=[^\s_])[^_\n]*[ \t][^_\n]*__(?![\p{L}\p{N}_])/u],
   ["italic text", /(?<![*\p{L}\p{N}\\])\*(?=[^\s*])[^*\n]*[^\s*]\*(?![*\p{L}\p{N}])/u],
+  // only around several words: _name_ may be a placeholder
+  ["italic text", /(?<![\p{L}\p{N}_\\])_(?=[^\s_])[^_\n]*[ \t][^_\n]*(?<=\S)_(?![\p{L}\p{N}_])/u],
+  ["struck-out text", /~~(?=[^\s~])[^~\n]+~~/],
   ["a list", /^[ \t]*[-*+][ \t]+\S.*$/m],
   ["code", /```.*|`[^`\n]+`/],
   ["a link", /\[[^\]\n]+\]\([^)\s]+\)/],
@@ -14,8 +17,10 @@ const SIGNS: [kind: string, sign: RegExp][] = [
 
 /** Each kind of Markdown in a text, with the first piece of it. Numbered lists are left out: people write "1." in plain text too. */
 export function markdownIn(text: string): { kind: string; example: string }[] {
-  return SIGNS.flatMap(([kind, sign]) => {
-    const match = sign.exec(text);
-    return match ? [{ kind, example: match[0].trim() }] : [];
-  });
+  const found = new Map<string, string>();
+  for (const [kind, sign] of SIGNS) {
+    const match = found.has(kind) ? null : sign.exec(text);
+    if (match) found.set(kind, match[0].trim());
+  }
+  return [...found].map(([kind, example]) => ({ kind, example }));
 }

@@ -31,3 +31,10 @@ describe("no-markdown", () => {
     expect(() => parseCheck({ "no-markdown": false }, "a")).toThrow(/takes true/);
   });
 });
+
+it("finds _italic words_ and ~~struck-out~~ ones, once each", () => {
+  expect(markdownIn("It is *free* and _really quick_, not ~~$9~~.")).toEqual([{ kind: "italic text", example: "*free*" }, { kind: "struck-out text", example: "~~$9~~" }]);
+  expect(kinds("It is _really quick_.")).toEqual(["italic text"]);
+  // names in code, a blank to fill in, and about 5
+  expect(kinds("Set my_var and your_other_var, or _name_. Sign here: ____ or ~5 ~ 6")).toEqual([]);
+});
